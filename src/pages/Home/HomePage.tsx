@@ -6,8 +6,8 @@ export const HomePage: React.FC = () => {
   const { navigate } = useGame();
   const entries = [
     { title: '理論教學', english: 'LEARN THE FUNDAMENTALS', description: '從溫室效應與氣體基礎，到 Scope 分類、組織邊界和排放源辨識。', icon: BookOpen, tone: 'theory', action: () => navigate({ page: 'theory', chapter: 1 }), detail: '三個互動章節' },
-    { title: '工廠盤查', english: 'EXPLORE THE FACTORY', description: '走訪模擬製造廠區，調查能源、製程、運輸和價值鏈排放。', icon: Building2, tone: 'factory', action: () => navigate({ page: 'scene', scene: 'factory', tab: 'map' }), detail: '8 個調查區域' },
-    { title: '學校盤查', english: 'EXPLORE THE CAMPUS', description: '探索教學、宿舍與餐飲設施，分別盤查教職員及學生通勤。', icon: GraduationCap, tone: 'school', action: () => navigate({ page: 'scene', scene: 'school', tab: 'map' }), detail: '9 個調查區域' },
+    { title: '工廠盤查', english: 'EXPLORE THE FACTORY', description: '走訪模擬製造廠區，調查能源、製程、運輸和價值鏈排放。', icon: Building2, tone: 'factory', action: () => navigate({ page: 'scene', scene: 'factory', tab: 'area' }), detail: '8 個調查區域' },
+    { title: '學校盤查', english: 'EXPLORE THE CAMPUS', description: '探索教學、宿舍與餐飲設施，分別盤查教職員及學生通勤。', icon: GraduationCap, tone: 'school', action: () => navigate({ page: 'scene', scene: 'school', tab: 'area' }), detail: '9 個調查區域' },
   ];
 
   return (

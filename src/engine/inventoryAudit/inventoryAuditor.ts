@@ -8,6 +8,8 @@ import {
   ZoneDefinition,
 } from '../../types';
 import { roundStatutoryTCO2e } from '../calculations/calcEngine';
+import { SCOPE3_CATEGORIES } from '../../data/theory/theoryData';
+import { calculateSourceEmission } from '../calculations/sourceCalculator';
 
 export function getSourceAuditStatus(
   source: EmissionSourceDefinition,
@@ -166,14 +168,25 @@ export function auditFullInventory(
     sourceStatuses.push(...zr.sourceStatuses);
   }
 
+  for (const category of SCOPE3_CATEGORIES) {
+    if (!sceneState.selectedScope3Assessments[category.number]) {
+      issues.push({
+        dimension: '排放源辨識', severity: 'error',
+        message: `Scope 3 類別 ${category.number}「${category.nameZh}」尚未完成適用性評估。`,
+        reason: '組織完整性檢查需要逐項記錄適用、不適用或尚待判斷，不可把未檢視當成不適用。',
+        suggestion: '返回 Scope 3 單據階段，依組織活動和邊界完成本類別的判斷。',
+      });
+    }
+  }
+
   // 統計已通過項目的各 Scope 排放量
   for (const src of allSources) {
     const entry = sceneState.entries[src.id];
     const isDone = entry?.status === 'passed';
     if (isDone) {
       completedCount += 1;
-      const val = parseFloat(entry.answerInput);
-      const amount = Number.isNaN(val) ? src.expectedAnswerTCO2e : val;
+      const calculation = calculateSourceEmission(src, entry);
+      const amount = calculation?.supported ? calculation.tCO2e : 0;
       if (src.expectedScope === 'Scope 1') scope1 += amount;
       else if (src.expectedScope === 'Scope 2') scope2 += amount;
       else if (src.expectedScope === 'Scope 3') scope3 += amount;
@@ -183,6 +196,7 @@ export function auditFullInventory(
   const totalPassed =
     allSources.length > 0 &&
     zoneResults.every((z) => z.passed) &&
+    SCOPE3_CATEGORIES.every((category) => Boolean(sceneState.selectedScope3Assessments[category.number])) &&
     completedCount === allSources.length;
 
   return {

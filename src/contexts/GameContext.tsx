@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import {
   PageRoute,
   SceneId,
@@ -11,6 +11,7 @@ import { FACTORY_SOURCES, FACTORY_ZONES } from '../data/scenarios/factoryScenari
 import { SCHOOL_SOURCES, SCHOOL_ZONES } from '../data/scenarios/schoolScenario';
 import { validateSurveyEntry } from '../engine/validation/surveyValidator';
 import { auditFullInventory, auditZone } from '../engine/inventoryAudit/inventoryAuditor';
+import { calculateSourceEmission } from '../engine/calculations/sourceCalculator';
 
 function createEmptySceneState(): SceneState {
   return {
@@ -25,10 +26,15 @@ function createEmptySceneState(): SceneState {
 function getEmptyEntry(sourceId: string): SurveyEntryState {
   return {
     sourceId,
+    selectedSourceCategory: '',
     selectedScope: '',
     selectedScope3Category: '',
     activityInput: '',
     activityUnitInput: '',
+    commuteHeadcountInput: '',
+    commuteOneWayKmInput: '',
+    commuteDaysPerYearInput: '',
+    commuteVehicleCountInput: '',
     selectedFactorId: '',
     answerInput: '',
     gasTypeInput: '',
@@ -45,6 +51,28 @@ interface TheoryMemoryState {
   ch2DragChecked: boolean;
   ch3SelectedOrgUnit: string;
   ch3SelectedBoundaryApproach: 'equity' | 'financial' | 'operational';
+}
+
+interface SavedProgress {
+  version: 1;
+  route: PageRoute;
+  guideMode: boolean;
+  theoryState: TheoryMemoryState;
+  sceneStates: Record<SceneId, SceneState>;
+}
+
+const STORAGE_KEY = 'ghg-inventory-learning-progress-v1';
+
+function loadProgress(): SavedProgress | null {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw) as SavedProgress;
+    if (value.version !== 1 || !value.sceneStates?.factory || !value.sceneStates?.school) return null;
+    return value;
+  } catch {
+    return null;
+  }
 }
 
 interface GameContextValue {
@@ -94,12 +122,13 @@ interface GameContextValue {
 const GameContext = createContext<GameContextValue | null>(null);
 
 export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [route, setRoute] = useState<PageRoute>({ page: 'home' });
-  const [guideMode, setGuideMode] = useState<boolean>(true);
+  const [saved] = useState(loadProgress);
+  const [route, setRoute] = useState<PageRoute>(saved?.route ?? { page: 'home' });
+  const [guideMode, setGuideMode] = useState<boolean>(saved?.guideMode ?? true);
   const [activeSurveySourceId, setActiveSurveySourceId] = useState<string | null>(null);
   const [activeFactorSourceId, setActiveFactorSourceId] = useState<string | null>(null);
 
-  const [theoryState, setTheoryState] = useState<TheoryMemoryState>({
+  const [theoryState, setTheoryState] = useState<TheoryMemoryState>(saved?.theoryState ?? {
     ch1QuizAnswers: {},
     ch1QuizSubmitted: {},
     ch2DragAssignments: {},
@@ -108,16 +137,26 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     ch3SelectedBoundaryApproach: 'operational',
   });
 
-  const [sceneStates, setSceneStates] = useState<Record<SceneId, SceneState>>({
+  const [sceneStates, setSceneStates] = useState<Record<SceneId, SceneState>>(saved?.sceneStates ?? {
     factory: createEmptySceneState(),
     school: createEmptySceneState(),
   });
 
   const getSceneData = useCallback((scene: SceneId) => {
+    const sources = scene === 'factory' ? FACTORY_SOURCES : SCHOOL_SOURCES;
     return scene === 'factory'
-      ? { zones: FACTORY_ZONES, sources: FACTORY_SOURCES }
-      : { zones: SCHOOL_ZONES, sources: SCHOOL_SOURCES };
+      ? { zones: FACTORY_ZONES, sources: sources.filter((source) => source.commuteMode !== 'walk' && source.commuteMode !== 'bike') }
+      : { zones: SCHOOL_ZONES, sources: sources.filter((source) => source.commuteMode !== 'walk' && source.commuteMode !== 'bike') };
   }, []);
+
+  useEffect(() => {
+    try {
+      const progress: SavedProgress = { version: 1, route, guideMode, theoryState, sceneStates };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+    } catch {
+      // Private browsing or quota restrictions should not interrupt the in-session game.
+    }
+  }, [route, guideMode, theoryState, sceneStates]);
 
   const navigate = useCallback((next: PageRoute) => {
     setRoute(next);
@@ -146,6 +185,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ...patch,
           status: existing.status === 'pending' ? 'draft' : patch.status ?? 'draft',
         };
+        const source = getSceneData(scene).sources.find((item) => item.id === sourceId);
+        const calculated = source ? calculateSourceEmission(source, updated) : null;
+        if (source?.commuteMode && calculated?.supported) {
+          updated.activityInput = String(calculated.activityValue);
+          updated.activityUnitInput = calculated.activityUnit;
+        }
+        updated.answerInput = calculated?.supported ? calculated.tCO2e.toFixed(3) : '';
         return {
           ...prev,
           [scene]: {
@@ -160,7 +206,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
       });
     },
-    []
+    [getSceneData]
   );
 
   const submitEntry = useCallback(
@@ -168,9 +214,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setSceneStates((prev) => {
         const curScene = prev[scene];
         const existing = curScene.entries[source.id] ?? getEmptyEntry(source.id);
-        const feedback = validateSurveyEntry(source, existing);
+        const calculated = calculateSourceEmission(source, existing);
+        const answer = calculated?.supported ? calculated.tCO2e.toFixed(3) : '';
+        const candidate = { ...existing, answerInput: answer };
+        const feedback = validateSurveyEntry(source, candidate);
         const updated: SurveyEntryState = {
-          ...existing,
+          ...candidate,
           attempts: existing.attempts + 1,
           lastCheckedAt: new Date().toLocaleTimeString('zh-TW', { hour12: false }),
           status: feedback.passed ? 'passed' : 'error',
@@ -205,7 +254,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const { zones, sources } = getSceneData(scene);
         const zone = zones.find((z) => z.id === zoneId);
         if (!zone) return prev;
-        const result = auditZone(zone, sources, curScene);
+        const regionalSources = sources.filter((source) => source.zoneId === zoneId && !source.documentRef && !source.commuteMode);
+        const result = auditZone(zone, regionalSources, curScene);
         return {
           ...prev,
           [scene]: {

@@ -1,10 +1,8 @@
 import React, { useState } from 'react';
 import {
-  Bike,
   Bus,
   Car,
   CheckCircle2,
-  Footprints,
   Info,
   TrainFront,
   AlertCircle,
@@ -30,8 +28,6 @@ const MODE_ORDER: Array<{
   label: string;
   Icon: LucideIcon;
 }> = [
-  { mode: 'walk', label: '步行', Icon: Footprints },
-  { mode: 'bike', label: '自行車', Icon: Bike },
   { mode: 'motorcycle', label: '機車', Icon: MotorcycleIcon },
   { mode: 'car', label: '汽車', Icon: Car },
   { mode: 'bus', label: '公車', Icon: Bus },
@@ -138,7 +134,7 @@ export const CommuteView: React.FC<Props> = ({ sceneId }) => {
           <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />
           <div>
             <strong>通勤調查重點：</strong>
-            滑鼠懸停查看統計資訊，點擊交通方式開啟調查表。切記：步行與自行車僅記錄人數與距離，<strong>不套用燃料燃燒排放係數（排放量為 0）</strong>。
+            懸停查看模擬問卷摘要，點擊交通方式填寫人數、距離與年度通勤天數；系統會計算延人公里和排放量。
             {sceneId === 'school' && ' 學校場景已將「教職員工通勤」與「學生通勤」明確分開，不可混併統計！'}
           </div>
         </div>

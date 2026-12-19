@@ -6,7 +6,7 @@ export type CalculationMethod = '排放係數法' | '質量平衡法' | '直接�
 export type PageRoute =
   | { page: 'home' }
   | { page: 'theory'; chapter: 1 | 2 | 3 }
-  | { page: 'scene'; scene: SceneId; tab?: 'map' | 'scope3' | 'commute' | 'inventory' | 'results' }
+  | { page: 'scene'; scene: SceneId; tab?: 'area' | 'scope3' | 'commute' | 'inventory' | 'results'; zoneId?: string }
   | { page: 'settings'; scene?: SceneId };
 
 export type GHGGasCode = 'CO2' | 'CH4' | 'CH4_fossil' | 'N2O' | 'HFCs' | 'PFCs' | 'SF6' | 'NF3';
@@ -197,10 +197,15 @@ export interface Scope3CategoryInfo {
 
 export interface SurveyEntryState {
   sourceId: string;
+  selectedSourceCategory: EmissionSourceDefinition['sourceCategory'] | '';
   selectedScope: ScopeType | '';
   selectedScope3Category: number | '';
   activityInput: string;
   activityUnitInput: string;
+  commuteHeadcountInput: string;
+  commuteOneWayKmInput: string;
+  commuteDaysPerYearInput: string;
+  commuteVehicleCountInput: string;
   selectedFactorId: string;
   answerInput: string;
   gasTypeInput: string;

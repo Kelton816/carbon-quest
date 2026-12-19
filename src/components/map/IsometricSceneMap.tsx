@@ -11,6 +11,7 @@ interface Props {
   selectedZoneId: string;
   onSelectZone: (zoneId: string) => void;
   onOpenCommute: () => void;
+  focusZone?: boolean;
 }
 
 interface HoverInfo {
@@ -227,6 +228,7 @@ export const IsometricSceneMap: React.FC<Props> = ({
   selectedZoneId,
   onSelectZone,
   onOpenCommute,
+  focusZone = false,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const { sceneStates, openSurvey, guideMode } = useGame();
@@ -237,13 +239,14 @@ export const IsometricSceneMap: React.FC<Props> = ({
     targetZ: 2,
     zoom: 1,
   });
+  const focusTargetRef = useRef<[number, number]>([2, 2]);
 
   const zoomBy = (delta: number) => {
     cameraStateRef.current.zoom = Math.max(0.65, Math.min(2.1, cameraStateRef.current.zoom + delta));
   };
 
   const resetView = () => {
-    cameraStateRef.current = { targetX: 2, targetZ: 2, zoom: 1 };
+    cameraStateRef.current = { targetX: focusTargetRef.current[0], targetZ: focusTargetRef.current[1], zoom: 1 };
   };
 
   useEffect(() => {
@@ -252,12 +255,18 @@ export const IsometricSceneMap: React.FC<Props> = ({
 
     const width = container.clientWidth || 900;
     const height = container.clientHeight || 540;
+    const focusedZone = focusZone && zones.length === 1 ? zones[0] : null;
+    const focusX = focusedZone?.position[0] ?? 2;
+    const focusZ = focusedZone?.position[1] ?? 2;
+    focusTargetRef.current = [focusX, focusZ];
+    cameraStateRef.current.targetX = focusX;
+    cameraStateRef.current.targetZ = focusZ;
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(sceneId === 'factory' ? 0xeaf2ee : 0xeaf4f7);
 
     const aspect = width / height;
-    const frustumSize = 35;
+    const frustumSize = focusedZone ? Math.max(focusedZone.size[0], focusedZone.size[1]) * 1.8 + 4 : 35;
     const camera = new THREE.OrthographicCamera(
       (-frustumSize * aspect) / 2,
       (frustumSize * aspect) / 2,
@@ -298,16 +307,16 @@ export const IsometricSceneMap: React.FC<Props> = ({
     scene.add(fillLight);
 
     // A continuous site plinth, with the road network and planted perimeter drawn above it.
-    const groundGeo = new THREE.BoxGeometry(44, 0.8, 34);
+    const groundGeo = new THREE.BoxGeometry(focusedZone ? focusedZone.size[0] + 6 : 44, 0.8, focusedZone ? focusedZone.size[1] + 6 : 34);
     const groundMat = new THREE.MeshStandardMaterial({
       color: sceneId === 'factory' ? 0xcbd3cb : 0xc8d8cb,
       roughness: 0.96,
     });
     const ground = new THREE.Mesh(groundGeo, groundMat);
-    ground.position.set(2, -0.42, 2);
+    ground.position.set(focusX, -0.42, focusZ);
     ground.receiveShadow = true;
     scene.add(ground);
-    addLandscape(scene, zones, sceneId);
+    if (!focusedZone) addLandscape(scene, zones, sceneId);
     const interactiveMeshes: THREE.Object3D[] = [];
 
     // Zones pads
@@ -406,6 +415,8 @@ export const IsometricSceneMap: React.FC<Props> = ({
     };
 
     const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      renderer.domElement.setPointerCapture(e.pointerId);
       isDragging = true;
       moved = false;
       lastX = e.clientX;
@@ -420,8 +431,9 @@ export const IsometricSceneMap: React.FC<Props> = ({
         const panSpeed = 0.045 / cameraStateRef.current.zoom;
         cameraStateRef.current.targetX -= (dx + dy) * panSpeed * 0.7;
         cameraStateRef.current.targetZ -= (dy - dx) * panSpeed * 0.7;
-        cameraStateRef.current.targetX = Math.max(-14, Math.min(18, cameraStateRef.current.targetX));
-        cameraStateRef.current.targetZ = Math.max(-12, Math.min(16, cameraStateRef.current.targetZ));
+        const range = focusedZone ? 4 : 16;
+        cameraStateRef.current.targetX = Math.max(focusX - range, Math.min(focusX + range, cameraStateRef.current.targetX));
+        cameraStateRef.current.targetZ = Math.max(focusZ - range, Math.min(focusZ + range, cameraStateRef.current.targetZ));
         lastX = e.clientX;
         lastY = e.clientY;
         setHoverInfo(null);
@@ -445,6 +457,7 @@ export const IsometricSceneMap: React.FC<Props> = ({
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      if (!isDragging) return;
       if (!moved) {
         const hits = getIntersections(e.clientX, e.clientY);
         const srcHit = hits.find((h) => h.object.userData?.source);
@@ -453,7 +466,7 @@ export const IsometricSceneMap: React.FC<Props> = ({
           const src = srcHit.object.userData.source as EmissionSourceDefinition;
           onSelectZone(src.zoneId);
           openSurvey(src.id);
-        } else if (zoneHit) {
+        } else if (zoneHit && !focusedZone) {
           const z = zoneHit.object.userData.zone as ZoneDefinition;
           onSelectZone(z.id);
           if (z.isCommuteZone) onOpenCommute();
@@ -482,7 +495,8 @@ export const IsometricSceneMap: React.FC<Props> = ({
 
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('pointercancel', onPointerUp);
     renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('resize', onResize);
 
@@ -502,7 +516,8 @@ export const IsometricSceneMap: React.FC<Props> = ({
       cancelAnimationFrame(rafId);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('pointercancel', onPointerUp);
       renderer.domElement.removeEventListener('wheel', onWheel);
       window.removeEventListener('resize', onResize);
       scene.traverse((object) => {
@@ -519,7 +534,7 @@ export const IsometricSceneMap: React.FC<Props> = ({
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [sceneId, zones, sources, selectedZoneId, sceneStates, openSurvey, onSelectZone, onOpenCommute]);
+  }, [sceneId, zones, sources, selectedZoneId, sceneStates, openSurvey, onSelectZone, onOpenCommute, focusZone]);
 
   return (
     <div className="map-container">

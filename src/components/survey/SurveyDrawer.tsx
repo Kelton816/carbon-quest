@@ -11,7 +11,8 @@ import { useGame } from '../../contexts/GameContext';
 import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { SCOPE3_CATEGORIES } from '../../data/theory/theoryData';
 import { formatUnitLabel, getUnitConversion } from '../../engine/unitConversion/unitConverter';
-import { SceneId, ScopeType } from '../../types';
+import { calculateSourceEmission } from '../../engine/calculations/sourceCalculator';
+import { EmissionSourceDefinition, SceneId, ScopeType } from '../../types';
 
 interface Props {
   sceneId: SceneId;
@@ -37,15 +38,16 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId }) => {
 
   const zone = zones.find((z) => z.id === source.zoneId);
   const entry = getEntry(sceneId, source.id);
+  const calculation = calculateSourceEmission(source, entry);
   const conv = getUnitConversion(
     source.rawActivityValue,
     source.rawActivityUnit,
     source.calcActivityUnit
   );
   const selectedFactor = EF_BY_ID[entry.selectedFactorId];
-  const unitOptions = Array.from(
-    new Set([source.rawActivityUnit, source.calcActivityUnit, 'kg', 't', 'L', 'mL', 'm3', 'kWh', 'p-km', 't-km', 'TWD', 'TWD1000'])
-  ).slice(0, 6);
+  const unitOptions = Array.from(new Set([source.rawActivityUnit, source.calcActivityUnit]));
+  const commuteReady = Boolean(source.commuteMode);
+  const guideStep = !entry.selectedSourceCategory ? 1 : !entry.selectedScope ? 2 : (!commuteReady && !entry.activityInput) || (commuteReady && (!entry.commuteHeadcountInput || !entry.commuteOneWayKmInput || !entry.commuteDaysPerYearInput)) ? 3 : !entry.selectedFactorId ? 4 : 5;
 
   return (
     <div className="drawer-backdrop">
@@ -82,23 +84,34 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId }) => {
           </div>
 
           {/* 教學引導 */}
-          {guideMode && (
-            <div className="guide-banner" style={{ fontSize: 12.5 }}>
-              <Info size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-              <div>
-                <strong>觀察重點：</strong>{source.teachingObservation}
-                {conv.needsConversion && (
-                  <div style={{ marginTop: 4, color: 'var(--amber)' }}>
-                    <strong>單位換算提醒：</strong>原始單位為「{formatUnitLabel(source.rawActivityUnit)}」，但對應排放係數單位為「{formatUnitLabel(source.calcActivityUnit)}」，請先換算後再填寫與計算！
-                  </div>
-                )}
-              </div>
+          {guideMode && <div className="guide-banner" style={{ fontSize: 12.5 }}>
+            <Info size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+            <div><strong>第 {guideStep} 步 / 5：</strong>{[
+              '先依設備用途、能源和資料來源辨識排放源類型。',
+              '接著判斷排放發生在組織邊界內、來自外購能源，或屬於價值鏈活動。',
+              '依據模擬單據輸入活動數據；通勤數據會由人數、距離和天數自動換算。',
+              '查看係數的單位、年度、版本和適用條件，再選擇符合此活動的係數。',
+              '檢查系統即時計算的公式與結果，確認單位換算和數值合理後提交。',
+            ][guideStep - 1]}<div style={{ marginTop: 4 }}><strong>觀察重點：</strong>{source.teachingObservation}</div>
+              <div style={{ marginTop: 4, color: 'var(--text-muted)' }}><strong>判斷原理：</strong>{source.purpose}；Scope 判斷依排放活動與組織邊界，排放源類型則描述活動本身，兩者分開判斷。</div>
+              {conv.needsConversion && <div style={{ marginTop: 4, color: 'var(--amber)' }}><strong>單位提醒：</strong>{conv.explanation}</div>}
             </div>
-          )}
+          </div>}
 
-          {/* 1. Scope 分類 */}
+          {/* 1. 排放源辨識 */}
           <div className="form-group">
-            <label>1. 排放活動 Scope 分類</label>
+            <label>1. 辨識排放源／活動類型</label>
+            <select className="form-control" value={entry.selectedSourceCategory} onChange={(e) => updateEntryDraft(sceneId, source.id, { selectedSourceCategory: e.target.value as EmissionSourceDefinition['sourceCategory'] | '' })}>
+              <option value="">-- 先辨識活動類型 --</option>
+              <option value="固定燃燒">固定燃燒（鍋爐、爐具）</option><option value="移動燃燒">移動燃燒（組織控制車輛）</option>
+              <option value="製程排放">製程排放</option><option value="逸散排放">逸散排放（冷媒等）</option>
+              <option value="外購電力">外購電力</option><option value="外購蒸汽">外購蒸汽／能源</option><option value="價值鏈排放">價值鏈活動</option>
+            </select>
+          </div>
+
+          {/* 2. Scope 分類 */}
+          <div className="form-group">
+            <label>2. 排放活動 Scope 分類</label>
             <select
               className="form-control"
               value={entry.selectedScope}
@@ -138,42 +151,25 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId }) => {
             </div>
           )}
 
-          {/* 2. 活動數據與單位 */}
-          <div className="form-row">
-            <div className="form-group">
-              <label>2. 計算用活動數據（請自行填入）</label>
-              <input
-                type="number"
-                step="any"
-                className="form-control"
-                placeholder={`例：自行輸入${formatUnitLabel(source.calcActivityUnit)}數值`}
-                value={entry.activityInput}
-                onChange={(e) =>
-                  updateEntryDraft(sceneId, source.id, { activityInput: e.target.value })
-                }
-              />
+          {/* 3. 活動數據 */}
+          {commuteReady ? <div className="form-group">
+            <label>3. 通勤活動數據</label>
+            <div className="commute-input-grid">
+              <label>通勤人數<input type="number" min="0" className="form-control" value={entry.commuteHeadcountInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteHeadcountInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.headcount ?? 0} 人</small></label>
+              <label>單程距離（km）<input type="number" min="0" step="any" className="form-control" value={entry.commuteOneWayKmInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteOneWayKmInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.oneWayKm ?? 0} km</small></label>
+              <label>年度通勤天數<input type="number" min="0" className="form-control" value={entry.commuteDaysPerYearInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteDaysPerYearInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.daysPerYear ?? 0} 天</small></label>
+              {source.commuteMeta?.vehicleCount !== undefined && <label>車輛數<input type="number" min="0" className="form-control" value={entry.commuteVehicleCountInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteVehicleCountInput: e.target.value })} /><small>模擬資料：{source.commuteMeta.vehicleCount} 輛</small></label>}
             </div>
-            <div className="form-group">
-              <label>活動數據單位</label>
-              <select
-                className="form-control"
-                value={entry.activityUnitInput}
-                onChange={(e) =>
-                  updateEntryDraft(sceneId, source.id, { activityUnitInput: e.target.value })
-                }
-              >
-                <option value="">-- 選擇單位 --</option>
-                {unitOptions.map((u) => (
-                  <option key={u} value={u}>{formatUnitLabel(u)}</option>
-                ))}
-              </select>
-            </div>
-          </div>
+            <div className="calculation-data-note">年度延人公里由系統計算：人數 × 單程距離 × 2（來回）× 通勤天數。</div>
+          </div> : <div className="form-row">
+            <div className="form-group"><label>3. 活動數據</label><input type="number" step="any" className="form-control" placeholder={`輸入 ${formatUnitLabel(source.calcActivityUnit)} 數值`} value={entry.activityInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityInput: e.target.value })} /></div>
+            <div className="form-group"><label>活動數據單位</label><select className="form-control" value={entry.activityUnitInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityUnitInput: e.target.value })}><option value="">-- 選擇單位 --</option>{unitOptions.map((u) => <option key={u} value={u}>{formatUnitLabel(u)}</option>)}</select></div>
+          </div>}
 
           {/* 3. 排放係數選擇 */}
           <div className="form-group">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <label>3. 選擇適用排放係數</label>
+              <label>4. 選擇適用排放係數</label>
               {selectedFactor && (
                 <button
                   type="button"
@@ -214,23 +210,7 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId }) => {
             )}
           </div>
 
-          {/* 4. 計算結果 */}
-          <div className="form-group">
-            <label>4. 自行計算最終排放量（公噸 CO₂e / tCO₂e，容許誤差 ±{source.tolerance}）</label>
-            <input
-              type="number"
-              step="any"
-              className="form-control"
-              placeholder="請自行計算並填入 tCO₂e 數值（零排放請填 0）"
-              value={entry.answerInput}
-              onChange={(e) =>
-                updateEntryDraft(sceneId, source.id, { answerInput: e.target.value })
-              }
-            />
-            <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-              提示：依規定清冊呈現至小數點後三位；本系統不提供一鍵自動填入答案。
-            </span>
-          </div>
+          <div className="live-calculation" aria-live="polite"><div><span>5. 系統計算結果</span><strong>{calculation?.supported ? `${calculation.tCO2e.toFixed(3)} tCO₂e` : '輸入資料與係數後自動計算'}</strong></div>{calculation?.formula.map((line, index) => <p key={index}>{line}</p>)}{calculation && !calculation.supported && <p className="calculation-error">{calculation.error}</p>}</div>
 
           {/* 納入勾選 */}
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, cursor: 'pointer' }}>

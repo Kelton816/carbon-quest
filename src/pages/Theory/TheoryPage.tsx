@@ -140,7 +140,7 @@ export const TheoryPage: React.FC = () => {
         <button
           type="button"
           className="btn"
-          onClick={() => navigate({ page: 'scene', scene: 'factory', tab: 'map' })}
+          onClick={() => navigate({ page: 'scene', scene: 'factory', tab: 'area' })}
         >
           前往實際盤查操作
           <ArrowRight size={15} />

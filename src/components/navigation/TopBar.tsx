@@ -19,10 +19,10 @@ export const TopBar: React.FC = () => {
         <button type="button" className={`nav-btn ${route.page === 'theory' ? 'active' : ''}`} onClick={() => navigate({ page: 'theory', chapter: route.page === 'theory' ? route.chapter : 1 })}>
           <BookOpen size={16} />理論教學
         </button>
-        <button type="button" className={`nav-btn ${route.page === 'scene' && route.scene === 'factory' ? 'active' : ''}`} onClick={() => navigate({ page: 'scene', scene: 'factory', tab: 'map' })}>
+        <button type="button" className={`nav-btn ${route.page === 'scene' && route.scene === 'factory' ? 'active' : ''}`} onClick={() => navigate({ page: 'scene', scene: 'factory', tab: 'area' })}>
           <Building2 size={16} />工廠盤查
         </button>
-        <button type="button" className={`nav-btn ${route.page === 'scene' && route.scene === 'school' ? 'active' : ''}`} onClick={() => navigate({ page: 'scene', scene: 'school', tab: 'map' })}>
+        <button type="button" className={`nav-btn ${route.page === 'scene' && route.scene === 'school' ? 'active' : ''}`} onClick={() => navigate({ page: 'scene', scene: 'school', tab: 'area' })}>
           <GraduationCap size={16} />學校盤查
         </button>
       </nav>

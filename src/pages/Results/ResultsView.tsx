@@ -5,6 +5,7 @@ import { FACTORY_ORG_INFO } from '../../data/scenarios/factoryScenario';
 import { SCHOOL_ORG_INFO } from '../../data/scenarios/schoolScenario';
 import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { roundStatutoryTCO2e } from '../../engine/calculations/calcEngine';
+import { calculateSourceEmission } from '../../engine/calculations/sourceCalculator';
 import { SceneId } from '../../types';
 
 interface Props {
@@ -24,7 +25,8 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
   const passedItems = sources.filter((s) => state.entries[s.id]?.status === 'passed');
 
   passedItems.forEach((s) => {
-    const val = parseFloat(state.entries[s.id].answerInput) || 0;
+    const calculation = calculateSourceEmission(s, getEntry(sceneId, s.id));
+    const val = calculation?.supported ? calculation.tCO2e : 0;
     if (s.expectedScope === 'Scope 1') s1 += val;
     else if (s.expectedScope === 'Scope 2') s2 += val;
     else if (s.expectedScope === 'Scope 3') s3 += val;
@@ -49,7 +51,10 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
   const zoneTotals = zones.map((z) => {
     const zVal = passedItems
       .filter((s) => s.zoneId === z.id)
-      .reduce((acc, s) => acc + (parseFloat(state.entries[s.id].answerInput) || 0), 0);
+      .reduce((acc, s) => {
+        const calculation = calculateSourceEmission(s, getEntry(sceneId, s.id));
+        return acc + (calculation?.supported ? calculation.tCO2e : 0);
+      }, 0);
     return { zone: z, value: roundStatutoryTCO2e(zVal) };
   });
   const maxZoneVal = Math.max(1, ...zoneTotals.map((z) => z.value));
@@ -201,13 +206,14 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
                 passedItems.map((s) => {
                   const entry = getEntry(sceneId, s.id);
                   const f = EF_BY_ID[entry.selectedFactorId];
+                  const calculation = calculateSourceEmission(s, entry);
                   return (
                     <tr key={s.id}>
                       <td><strong>{s.code}</strong> {s.name}</td>
                       <td>{s.expectedScope}</td>
                       <td>{entry.activityInput} {entry.activityUnitInput}</td>
                       <td>{f ? `${f.value} ${f.unit}` : '—'}</td>
-                      <td><strong>{Number(entry.answerInput).toFixed(3)}</strong></td>
+                      <td><strong>{calculation?.supported ? calculation.tCO2e.toFixed(3) : '—'}</strong><div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{calculation?.formula.join('； ')}</div></td>
                       <td>
                         {f && (
                           <button type="button" className="btn btn-sm" onClick={() => openSourceModal(f.id)}>

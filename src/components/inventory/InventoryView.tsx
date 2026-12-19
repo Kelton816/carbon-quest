@@ -12,6 +12,7 @@ import { FACTORY_ORG_INFO } from '../../data/scenarios/factoryScenario';
 import { SCHOOL_ORG_INFO } from '../../data/scenarios/schoolScenario';
 import { formatUnitLabel, getUnitConversion } from '../../engine/unitConversion/unitConverter';
 import { getSourceAuditStatus } from '../../engine/inventoryAudit/inventoryAuditor';
+import { calculateSourceEmission } from '../../engine/calculations/sourceCalculator';
 import { SceneId } from '../../types';
 
 interface Props {
@@ -115,6 +116,7 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
                 <th>Scope</th>
                 <th>活動數據 / 換算</th>
                 <th>排放係數</th>
+                <th>計算公式</th>
                 <th>排放量 (tCO₂e)</th>
                 <th>操作 / 依據</th>
               </tr>
@@ -125,6 +127,7 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
                 const entry = getEntry(sceneId, src.id);
                 const status = getSourceAuditStatus(src, state);
                 const factor = EF_BY_ID[entry.selectedFactorId || src.expectedFactorId];
+                const calculation = calculateSourceEmission(src, entry);
                 const conv = getUnitConversion(
                   src.rawActivityValue,
                   src.rawActivityUnit,
@@ -180,14 +183,19 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
                       {entry.selectedFactorId && EF_BY_ID[entry.selectedFactorId] ? (
                         <div>
                           {EF_BY_ID[entry.selectedFactorId].value} {EF_BY_ID[entry.selectedFactorId].unit}
-                          <div style={{ color: 'var(--text-muted)' }}>{EF_BY_ID[entry.selectedFactorId].status}</div>
+                          <div style={{ color: 'var(--text-muted)' }}>{EF_BY_ID[entry.selectedFactorId].applicableYear}・{EF_BY_ID[entry.selectedFactorId].version}・{EF_BY_ID[entry.selectedFactorId].status}</div>
+                          <button type="button" className="btn btn-sm" onClick={() => openSourceModal(EF_BY_ID[entry.selectedFactorId].id)}><FileText size={12} />資料來源</button>
                         </div>
                       ) : (
                         <span style={{ color: 'var(--text-muted)' }}>未選</span>
                       )}
                     </td>
+                    <td style={{ fontSize: 11, minWidth: 230 }}>
+                      {calculation?.supported ? calculation.formula.map((line, i) => <div key={i}>{line}</div>) : '—'}
+                      {calculation && !calculation.supported && <span className="calculation-error">{calculation.error}</span>}
+                    </td>
                     <td style={{ fontWeight: 700 }}>
-                      {entry.status === 'passed' ? Number(entry.answerInput).toFixed(3) : '—'}
+                      {entry.status === 'passed' && calculation?.supported ? calculation.tCO2e.toFixed(3) : '—'}
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

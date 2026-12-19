@@ -6,6 +6,7 @@ import {
 } from '../../types';
 import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { getUnitConversion } from '../unitConversion/unitConverter';
+import { calculateSourceEmission } from '../calculations/sourceCalculator';
 
 export function validateSurveyEntry(
   source: EmissionSourceDefinition,
@@ -13,6 +14,12 @@ export function validateSurveyEntry(
 ): FeedbackResult {
   const issues: AuditIssue[] = [];
   const nextAttempt = entry.attempts + 1;
+
+  if (!entry.selectedSourceCategory) {
+    issues.push({ dimension: '排放源辨識', severity: 'error', sourceId: source.id, sourceName: source.name, field: '排放源類型', message: '尚未辨識此項目的排放源類型。', reason: '排放源類型描述活動或排放發生方式；它與 Scope 的邊界分類是不同判斷。', suggestion: '先觀察設備用途、能源或活動憑證，再選擇最符合的排放源類型。' });
+  } else if (entry.selectedSourceCategory !== source.sourceCategory) {
+    issues.push({ dimension: '排放源辨識', severity: 'error', sourceId: source.id, sourceName: source.name, field: '排放源類型', message: `排放源類型辨識不符：目前選擇「${entry.selectedSourceCategory}」。`, reason: source.teachingObservation, suggestion: source.hintLevel1 });
+  }
 
   // 若為非排放源（如步行／自行車）
   if (!source.isApplicable || source.calculationType === 'non_emitting') {
@@ -64,30 +71,8 @@ export function validateSurveyEntry(
       });
     }
 
-    const ans = parseFloat(entry.answerInput);
-    if (entry.answerInput.trim() === '' || Number.isNaN(ans)) {
-      issues.push({
-        dimension: '計算結果正確性',
-        severity: 'error',
-        sourceId: source.id,
-        sourceName: source.name,
-        field: '計算結果',
-        message: '請輸入最終排放量（tCO₂e），零排放請填寫 0。',
-        reason: '明確填寫數值 0 代表已完成確認，而非漏填。',
-        suggestion: '請於排放量欄位輸入 0。',
-      });
-    } else if (Math.abs(ans - 0) > source.tolerance) {
-      issues.push({
-        dimension: '計算結果正確性',
-        severity: 'error',
-        sourceId: source.id,
-        sourceName: source.name,
-        field: '計算結果',
-        message: `排放量不正確（您填寫了 ${ans} tCO₂e）。`,
-        reason: '步行與自行車不產生直接燃料燃燒排放。',
-        suggestion: '正確排放量應為 0 tCO₂e。',
-      });
-    }
+    const result = calculateSourceEmission(source, entry);
+    if (result && Math.abs(result.tCO2e) > source.tolerance) issues.push({ dimension: '計算結果正確性', severity: 'error', sourceId: source.id, sourceName: source.name, field: '計算結果', message: '非排放活動的系統計算結果應為 0。', reason: '本項目沒有燃料燃燒或能源使用排放。', suggestion: '確認此項目是否仍被錯誤納入排放計算。' });
 
     return buildFeedback(source, issues, nextAttempt);
   }
@@ -246,37 +231,33 @@ export function validateSurveyEntry(
     });
   }
 
-  // 4. 計算結果正確性檢查
-  const ans = parseFloat(entry.answerInput);
-  if (entry.answerInput.trim() === '' || Number.isNaN(ans)) {
+  // 4. 排放量由統一計算引擎依輸入資料和係數自動計算。
+  const calculation = calculateSourceEmission(source, entry);
+  if (!calculation) {
     issues.push({
-      dimension: '計算結果正確性',
+      dimension: '活動數據完整性',
       severity: 'error',
       sourceId: source.id,
       sourceName: source.name,
-      field: '計算結果 (tCO₂e)',
-      message: '尚未輸入自行計算的排放量結果（單位：公噸 CO₂e）。',
-      reason: '學生須自行計算並填入結果，系統不提供一鍵自動填入答案。',
-      suggestion: '計算公式所得結果若為 kgCO₂e，記得除以 1,000 換算為公噸 (tCO₂e)。',
+      field: '計算資料',
+      message: '目前資料不足，無法由系統計算排放量。',
+      reason: '請確認活動數據、活動單位和排放係數均已提供。',
+      suggestion: '補齊計算所需欄位後，系統會自動更新公式和結果。',
     });
+  } else if (!calculation.supported) {
+    issues.push({ dimension: '單位一致性', severity: 'error', sourceId: source.id, sourceName: source.name, field: '活動數據單位', message: '目前無法可靠地換算此活動數據。', reason: calculation.error ?? '計算單位不受支援。', suggestion: '請核對活動數據與係數的適用單位。' });
   } else {
-    const diff = Math.abs(ans - source.expectedAnswerTCO2e);
+    const diff = Math.abs(calculation.tCO2e - source.expectedAnswerTCO2e);
     if (diff > source.tolerance) {
       let specificReason = '計算結果與正確數值差距超過本題容許誤差。';
-      if (Math.abs(ans / 1000 - source.expectedAnswerTCO2e) <= Math.max(0.5, source.expectedAnswerTCO2e * 0.05)) {
-        specificReason = '數值似乎放大了 1,000 倍！您可能填入了 kgCO₂e（公斤），忘記除以 1,000 換算為 tCO₂e（公噸）。';
-      } else if (Math.abs(ans * 1000 - source.expectedAnswerTCO2e) <= Math.max(0.5, source.expectedAnswerTCO2e * 0.05)) {
-        specificReason = '數值似乎縮小了 1,000 倍！請檢查是否多除以一次 1,000，或單位換算方向相反。';
-      } else if (source.calculationType === 'commute_distance' && Math.abs(ans * 2 - source.expectedAnswerTCO2e) <= source.tolerance * 2) {
-        specificReason = '計算結果約為正確值的一半！可能忘記將「單程距離」乘以 2（來回往返）。';
-      }
+      if (source.commuteMode) specificReason = '系統依人數、單程距離、來回和通勤天數自動計算延人公里；請再次確認這些活動數據。';
       issues.push({
         dimension: '計算結果正確性',
         severity: 'error',
         sourceId: source.id,
         sourceName: source.name,
-        field: '計算結果 (tCO₂e)',
-        message: `計算結果錯誤：您輸入 ${ans} tCO₂e（本題容許誤差 ±${source.tolerance} tCO₂e）。`,
+        field: '系統計算結果 (tCO₂e)',
+        message: `系統計算得到 ${calculation.tCO2e.toFixed(3)} tCO₂e，與模擬資料基準不符。`,
         reason: specificReason,
         suggestion: nextAttempt === 1 ? source.hintLevel1 : source.hintLevel2,
       });

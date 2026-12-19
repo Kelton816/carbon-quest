@@ -1,242 +1,128 @@
-import React, { useState } from 'react';
-import {
-  BarChart3,
-  CheckCircle2,
-  ClipboardCheck,
-  FileText,
-  Info,
-  Map as MapIcon,
-  Users,
-} from 'lucide-react';
+import React, { useEffect, useMemo } from 'react';
+import { BarChart3, BookOpenCheck, Check, ChevronLeft, ChevronRight, ClipboardCheck, FileText, Info, MapPinned, Users } from 'lucide-react';
 import { useGame } from '../../contexts/GameContext';
-import { FACTORY_ORG_INFO } from '../../data/scenarios/factoryScenario';
-import { SCHOOL_ORG_INFO } from '../../data/scenarios/schoolScenario';
+import { FACTORY_ORG_INFO, FACTORY_ZONES } from '../../data/scenarios/factoryScenario';
+import { SCHOOL_ORG_INFO, SCHOOL_ZONES } from '../../data/scenarios/schoolScenario';
+import { SCOPE3_CATEGORIES } from '../../data/theory/theoryData';
 import { IsometricSceneMap } from '../../components/map/IsometricSceneMap';
 import { SurveyDrawer } from '../../components/survey/SurveyDrawer';
 import { CommuteView } from '../../components/survey/CommuteView';
 import { Scope3View } from '../../components/survey/Scope3View';
 import { InventoryView } from '../../components/inventory/InventoryView';
 import { ResultsView } from '../Results/ResultsView';
-import { SceneId } from '../../types';
+import { PageRoute, SceneId } from '../../types';
 
-interface Props {
-  sceneId: SceneId;
-}
+interface Props { sceneId: SceneId; }
+type SceneStage = 'area' | 'scope3' | 'commute' | 'inventory' | 'results';
+const STAGES = [
+  { id: 'area', title: '區域盤查', icon: MapPinned },
+  { id: 'scope3', title: 'Scope 3 單據', icon: FileText },
+  { id: 'commute', title: '通勤調查', icon: Users },
+  { id: 'inventory', title: '完整性檢查', icon: ClipboardCheck },
+  { id: 'results', title: '成果與圖表', icon: BarChart3 },
+] as const;
 
 export const ScenePage: React.FC<Props> = ({ sceneId }) => {
-  const {
-    route,
-    navigate,
-    getSceneData,
-    sceneStates,
-    runZoneAudit,
-    openSurvey,
-    guideMode,
-  } = useGame();
-
+  const { route, navigate, getSceneData, sceneStates, runZoneAudit, runFullAudit, openSurvey, guideMode } = useGame();
   const { zones, sources } = getSceneData(sceneId);
   const org = sceneId === 'factory' ? FACTORY_ORG_INFO : SCHOOL_ORG_INFO;
-  const activeTab = route.page === 'scene' && route.tab ? route.tab : 'map';
+  const regionalZones = (sceneId === 'factory' ? FACTORY_ZONES : SCHOOL_ZONES).filter((z) => !z.isCommuteZone);
+  const zoneId = route.page === 'scene' && route.scene === sceneId ? route.zoneId : undefined;
+  const selectedZone = regionalZones.find((z) => z.id === zoneId) ?? regionalZones[0];
+  const activeTab = route.page === 'scene' && route.scene === sceneId ? route.tab ?? 'area' : 'area';
+  const state = sceneStates[sceneId];
+  const docSources = sources.filter((source) => Boolean(source.documentRef));
+  const commuteSources = sources.filter((source) => Boolean(source.commuteMode));
+  const areaSources = sources.filter((source) => source.zoneId === selectedZone.id && !source.documentRef && !source.commuteMode);
 
-  const [selectedZoneId, setSelectedZoneId] = useState<string>(zones[0].id);
-  const selectedZone = zones.find((z) => z.id === selectedZoneId) ?? zones[0];
-  const zoneSources = sources.filter((s) => s.zoneId === selectedZone.id);
-  const zoneAudit = sceneStates[sceneId].zoneAudits[selectedZone.id];
+  const areaStatus = useMemo(() => regionalZones.map((zone) => {
+    const items = sources.filter((source) => source.zoneId === zone.id && !source.documentRef && !source.commuteMode);
+    const audit = state.zoneAudits[zone.id];
+    const touched = items.some((source) => state.entries[source.id] && state.entries[source.id].status !== 'pending');
+    return { zone, items, audit, done: items.length === 0 || audit?.passed === true, touched };
+  }), [regionalZones, sources, state]);
 
-  const totalDone = Object.values(sceneStates[sceneId].entries).filter((e) => e.status === 'passed').length;
+  useEffect(() => {
+    if (!selectedZone || route.page !== 'scene' || route.scene !== sceneId) return;
+    if (route.zoneId !== selectedZone.id) navigate({ page: 'scene', scene: sceneId, tab: activeTab, zoneId: selectedZone.id });
+  }, [activeTab, navigate, route, sceneId, selectedZone]);
 
-  const setTab = (tab: 'map' | 'scope3' | 'commute' | 'inventory' | 'results') => {
-    navigate({ page: 'scene', scene: sceneId, tab });
+  const setStage = (tab: SceneStage) => {
+    navigate({ page: 'scene', scene: sceneId, tab, zoneId: selectedZone.id });
   };
+  const selectZone = (nextId: string) => navigate({ page: 'scene', scene: sceneId, tab: 'area', zoneId: nextId });
+
+  const currentAreaIndex = Math.max(0, regionalZones.findIndex((zone) => zone.id === selectedZone.id));
+  const doneAreas = areaStatus.filter((item) => item.done).length;
+  const docsComplete = docSources.every((source) => state.entries[source.id]?.status === 'passed') &&
+    SCOPE3_CATEGORIES.every((category) => Boolean(state.selectedScope3Assessments[category.number]));
+  const commuteComplete = commuteSources.length > 0 && commuteSources.every((source) => state.entries[source.id]?.status === 'passed');
+  const phaseDone: Record<string, boolean> = {
+    area: doneAreas === regionalZones.length,
+    scope3: docsComplete,
+    commute: commuteComplete,
+    inventory: state.inventoryAudit?.passed === true,
+    results: state.inventoryAudit?.passed === true,
+  };
+  const phaseTouched: Record<string, boolean> = {
+    area: areaStatus.some((item) => item.touched),
+    scope3: docSources.some((source) => state.entries[source.id]?.status !== undefined) || Object.keys(state.selectedScope3Assessments).length > 0,
+    commute: commuteSources.some((source) => state.entries[source.id]?.status !== undefined),
+    inventory: Boolean(state.inventoryAudit),
+    results: Boolean(state.inventoryAudit?.passed),
+  };
+  const completedSteps = doneAreas + (docsComplete ? 1 : 0) + (commuteComplete ? 1 : 0) + (state.inventoryAudit?.passed ? 1 : 0);
+  const totalSteps = regionalZones.length + 3;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {/* Org Banner */}
-      <div className="card" style={{ padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <h2 style={{ margin: 0, fontSize: 20 }}>{org.name}</h2>
-            <span className="badge badge-muted">{org.inventoryYear}</span>
-            <span className="badge badge-ok">已完成 {totalDone} / {sources.length} 項</span>
-          </div>
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 3 }}>
-            {org.tariffNote}
-          </div>
+    <div className="fieldwork-shell">
+      <header className="fieldwork-header">
+        <div><span className="settings-kicker">{sceneId === 'factory' ? 'FACTORY FIELDWORK' : 'CAMPUS FIELDWORK'}</span><h2>{org.name}</h2><p>{org.inventoryYear}・教學模擬資料</p></div>
+        <div className="fieldwork-progress"><strong>{completedSteps} / {totalSteps}</strong><span>盤查步驟完成</span><div className="progress-track"><i style={{ width: `${Math.round(completedSteps / totalSteps * 100)}%` }} /></div></div>
+      </header>
+
+      <nav className="workflow-steps" aria-label="盤查流程">
+        {STAGES.map((stage, index) => {
+          const Icon = stage.icon;
+          const active = activeTab === stage.id;
+          const done = phaseDone[stage.id];
+          const touched = phaseTouched[stage.id];
+          const routeTab = stage.id as SceneStage;
+          return <React.Fragment key={stage.id}>
+            <button type="button" className={`workflow-step ${active ? 'active' : ''} ${done ? 'done' : touched ? 'in-progress' : ''}`} onClick={() => setStage(routeTab)} aria-current={active ? 'step' : undefined}>
+              <span className="workflow-step-icon">{done ? <Check size={15} /> : <Icon size={15} />}</span><span>{stage.title}</span>
+            </button>
+            {index < STAGES.length - 1 && <span className={`workflow-connector ${done ? 'done' : ''}`} />}
+          </React.Fragment>;
+        })}
+      </nav>
+
+      {activeTab === 'area' && <section className="workflow-panel">
+        <div className="area-step-strip" aria-label="區域調查步驟">
+          {areaStatus.map(({ zone, done, touched }, index) => <button type="button" key={zone.id} onClick={() => selectZone(zone.id)} className={`area-step ${zone.id === selectedZone.id ? 'active' : ''} ${done ? 'done' : touched ? 'in-progress' : ''}`}>
+            <span>{done ? <Check size={13} /> : String(index + 1).padStart(2, '0')}</span><strong>{zone.shortName}</strong><small>{done ? '已完成' : touched ? '進行中' : '未開始'}</small>
+          </button>)}
         </div>
-
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <button type="button" className={`btn btn-sm ${activeTab === 'map' ? 'btn-primary' : ''}`} onClick={() => setTab('map')}>
-            <MapIcon size={14} /> 3D 盤查地圖
-          </button>
-          <button type="button" className={`btn btn-sm ${activeTab === 'scope3' ? 'btn-primary' : ''}`} onClick={() => setTab('scope3')}>
-            <FileText size={14} /> Scope 3 單據
-          </button>
-          <button type="button" className={`btn btn-sm ${activeTab === 'commute' ? 'btn-primary' : ''}`} onClick={() => setTab('commute')}>
-            <Users size={14} /> 通勤調查
-          </button>
-          <button type="button" className={`btn btn-sm ${activeTab === 'inventory' ? 'btn-primary' : ''}`} onClick={() => setTab('inventory')}>
-            <ClipboardCheck size={14} /> 完整清冊檢查
-          </button>
-          <button type="button" className={`btn btn-sm ${activeTab === 'results' ? 'btn-primary' : ''}`} onClick={() => setTab('results')}>
-            <BarChart3 size={14} /> 成果與圖表
-          </button>
+        <div className="area-heading"><div><span className="settings-kicker">區域 {currentAreaIndex + 1} / {regionalZones.length}</span><h3>{selectedZone.name}</h3><p>{selectedZone.description}</p></div><div className="area-heading-actions">
+          <button type="button" className="btn" disabled={currentAreaIndex === 0} onClick={() => selectZone(regionalZones[currentAreaIndex - 1].id)}><ChevronLeft size={16} />上一區</button>
+          <button type="button" className="btn" disabled={currentAreaIndex === regionalZones.length - 1} onClick={() => selectZone(regionalZones[currentAreaIndex + 1].id)}>下一區<ChevronRight size={16} /></button>
+        </div></div>
+        {guideMode && <div className="guide-banner"><Info size={17} /><div><strong>本區觀察任務：</strong>{selectedZone.teachingTip}<br /><span>先觀察設備用途和能源，再開啟調查表判斷排放活動、Scope、活動數據與適用係數。</span></div></div>}
+        <IsometricSceneMap key={selectedZone.id} sceneId={sceneId} zones={[selectedZone]} sources={areaSources} selectedZoneId={selectedZone.id} onSelectZone={() => {}} onOpenCommute={() => setStage('commute')} focusZone />
+        <div className="area-source-list">
+          {areaSources.length === 0 ? <div className="area-empty-state"><strong>本區資料將在後續階段調查</strong><span>請先進入 Scope 3 單據調查查看相關憑證。</span></div> : areaSources.map((source) => {
+            const entry = state.entries[source.id];
+            const status = entry?.status === 'passed' ? '已完成' : entry?.status === 'error' ? '待修正' : entry?.status === 'draft' ? '進行中' : '未開始';
+            return <button type="button" className="area-source-card" key={source.id} onClick={() => openSurvey(source.id)}><span className={`source-status-dot ${entry?.status ?? 'pending'}`} /><span><strong>{source.equipmentName || source.name}</strong><small>{source.sourceCategory}・{source.energyOrFuelType}</small></span><em>{status}</em></button>;
+          })}
         </div>
-      </div>
+        <div className="area-review-row"><span>{areaStatus[currentAreaIndex].audit?.passed ? '本區已完成並通過檢查。可以前往下一區。' : '提交本區每個排放項目後，再檢查區域完整性。'}</span><button type="button" className="btn btn-primary" onClick={() => { runZoneAudit(sceneId, selectedZone.id); }}><ClipboardCheck size={15} />檢查本區</button></div>
+      </section>}
 
-      {/* === TAB: 3D MAP === */}
-      {activeTab === 'map' && (
-        <div className="scene-workspace">
-          {/* Left Zone Selector */}
-          <aside className="zone-list">
-            <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-muted)', padding: '0 4px' }}>
-              盤查區域（共 {zones.length} 區）
-            </div>
-            {zones.map((z) => {
-              const zs = sources.filter((s) => s.zoneId === z.id);
-              const done = zs.filter((s) => sceneStates[sceneId].entries[s.id]?.status === 'passed').length;
-              const isSel = selectedZone.id === z.id;
-              return (
-                <button
-                  key={z.id}
-                  type="button"
-                  className={`zone-item ${isSel ? 'active' : ''}`}
-                  onClick={() => setSelectedZoneId(z.id)}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                    <span style={{ fontWeight: 700, fontSize: 13.5 }}>{z.name}</span>
-                    <span className={`badge ${done === zs.length && zs.length > 0 ? 'badge-ok' : 'badge-muted'}`} style={{ fontSize: 11 }}>
-                      {done}/{zs.length}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                    {z.isCommuteZone ? '點擊前往六種交通方式頁' : `${zs.length} 項排放活動`}
-                  </div>
-                </button>
-              );
-            })}
-          </aside>
-
-          {/* Right 3D Canvas + Selected Zone Details */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <IsometricSceneMap
-              sceneId={sceneId}
-              zones={zones}
-              sources={sources}
-              selectedZoneId={selectedZone.id}
-              onSelectZone={setSelectedZoneId}
-              onOpenCommute={() => setTab('commute')}
-            />
-
-            {/* Selected Zone Panel */}
-            <div className="card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
-                <div>
-                  <h3 style={{ margin: '0 0 4px', fontSize: 18 }}>{selectedZone.name}</h3>
-                  <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>{selectedZone.description}</div>
-                </div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  {selectedZone.isCommuteZone && (
-                    <button type="button" className="btn btn-primary btn-sm" onClick={() => setTab('commute')}>
-                      前往通勤六種交通方式頁面
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => runZoneAudit(sceneId, selectedZone.id)}
-                  >
-                    <ClipboardCheck size={14} /> 檢查本區域
-                  </button>
-                </div>
-              </div>
-
-              {guideMode && (
-                <div className="guide-banner" style={{ marginBottom: 12, fontSize: 12.5 }}>
-                  <Info size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-                  <div><strong>本區提示：</strong>{selectedZone.teachingTip}</div>
-                </div>
-              )}
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10 }}>
-                {zoneSources.map((src) => {
-                  const entry = sceneStates[sceneId].entries[src.id];
-                  return (
-                    <div
-                      key={src.id}
-                      style={{
-                        border: '1px solid var(--border)',
-                        borderRadius: 10,
-                        padding: 12,
-                        background: entry?.status === 'passed' ? '#f4fcf6' : 'var(--surface-alt)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 6,
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
-                        <strong style={{ fontSize: 13.5 }}>{src.name}</strong>
-                        {entry?.status === 'passed' ? (
-                          <span className="badge badge-ok"><CheckCircle2 size={11} /> 已通過</span>
-                        ) : entry?.status === 'error' ? (
-                          <span className="badge badge-err">待修正</span>
-                        ) : entry?.status === 'draft' ? (
-                          <span className="badge badge-warn">草稿</span>
-                        ) : (
-                          <span className="badge badge-muted">未調查</span>
-                        )}
-                      </div>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        {src.sourceCategory}・{src.energyOrFuelType}
-                      </div>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-primary"
-                        style={{ marginTop: 'auto' }}
-                        onClick={() => openSurvey(src.id)}
-                      >
-                        {entry?.status === 'passed' ? '檢視／修改調查表' : '開啟調查表'}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {zoneAudit && (
-                <div
-                  style={{
-                    marginTop: 12,
-                    padding: 12,
-                    borderRadius: 8,
-                    background: zoneAudit.passed ? 'var(--green-light)' : 'var(--amber-light)',
-                    border: `1px solid ${zoneAudit.passed ? '#86efac' : '#fcd34d'}`,
-                    fontSize: 13,
-                  }}
-                >
-                  <strong>
-                    區域檢查結果：{zoneAudit.passed ? '全部通過！已納入組織清冊。' : `尚未完全通過（${zoneAudit.completedCount} / ${zoneAudit.totalExpected}）`}
-                  </strong>
-                  {zoneAudit.issues.length > 0 && (
-                    <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-                      {zoneAudit.issues.map((iss, idx) => (
-                        <li key={idx}>[{iss.dimension}] {iss.message}</li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {activeTab === 'scope3' && <Scope3View sceneId={sceneId} />}
-      {activeTab === 'commute' && <CommuteView sceneId={sceneId} />}
-      {activeTab === 'inventory' && (
-        <InventoryView sceneId={sceneId} onGoToResults={() => setTab('results')} />
-      )}
-      {activeTab === 'results' && <ResultsView sceneId={sceneId} />}
-
-      {/* Right Slide-over Survey Drawer */}
+      {activeTab === 'scope3' && <div className="workflow-panel"><div className="phase-intro"><h3>第二階段・Scope 3 單據調查</h3><p>先從組織活動與憑證識別價值鏈排放，再判斷 Scope 3 類別；完整 15 類適用性需逐項記錄。</p><span className="badge badge-muted">單據 {docSources.filter((source) => state.entries[source.id]?.status === 'passed').length}/{docSources.length} ・ 類別判斷 {Object.values(state.selectedScope3Assessments).filter(Boolean).length}/15</span></div><Scope3View sceneId={sceneId} /></div>}
+      {activeTab === 'commute' && <div className="workflow-panel"><div className="phase-intro"><h3>第三階段・通勤調查</h3><p>依模擬問卷記錄人數、單程距離和年度通勤天數，系統計算延人公里並即時計算排放。</p><span className="badge badge-muted">已完成 {commuteSources.filter((source) => state.entries[source.id]?.status === 'passed').length}/{commuteSources.length} 項</span></div><CommuteView sceneId={sceneId} /></div>}
+      {activeTab === 'inventory' && <div className="workflow-panel"><div className="phase-intro"><h3>第四階段・完整性檢查</h3><p>檢查區域調查、15 類 Scope 3 評估和通勤紀錄，找出未辨識或未通過的項目。</p><button type="button" className="btn btn-primary" onClick={() => runFullAudit(sceneId)}><ClipboardCheck size={15} />執行整本清冊檢查</button></div><InventoryView sceneId={sceneId} onGoToResults={() => setStage('results')} /></div>}
+      {activeTab === 'results' && <div className="workflow-panel"><div className="phase-intro"><h3>第五階段・成果與圖表</h3><p>成果僅以系統計算並通過檢查的紀錄彙總。</p></div><ResultsView sceneId={sceneId} /></div>}
       <SurveyDrawer sceneId={sceneId} />
     </div>
   );
