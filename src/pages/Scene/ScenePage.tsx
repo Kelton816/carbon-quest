@@ -4,7 +4,7 @@ import { useGame } from '../../contexts/GameContext';
 import { FACTORY_ORG_INFO, FACTORY_ZONES } from '../../data/scenarios/factoryScenario';
 import { SCHOOL_ORG_INFO, SCHOOL_ZONES } from '../../data/scenarios/schoolScenario';
 import { SCOPE3_CATEGORIES } from '../../data/theory/theoryData';
-import { IsometricSceneMap } from '../../components/map/IsometricSceneMap';
+import { ZoneIllustration } from '../../components/map/ZoneIllustration';
 import { SurveyDrawer } from '../../components/survey/SurveyDrawer';
 import { CommuteView } from '../../components/survey/CommuteView';
 import { Scope3View } from '../../components/survey/Scope3View';
@@ -23,7 +23,7 @@ const STAGES = [
 ] as const;
 
 export const ScenePage: React.FC<Props> = ({ sceneId }) => {
-  const { route, navigate, getSceneData, sceneStates, runZoneAudit, runFullAudit, openSurvey, guideMode } = useGame();
+  const { route, navigate, getSceneData, sceneStates, runZoneAudit, runFullAudit, openSurvey, closeSurvey, activeSurveySourceId, guideMode } = useGame();
   const { zones, sources } = getSceneData(sceneId);
   const org = sceneId === 'factory' ? FACTORY_ORG_INFO : SCHOOL_ORG_INFO;
   const regionalZones = (sceneId === 'factory' ? FACTORY_ZONES : SCHOOL_ZONES).filter((z) => !z.isCommuteZone);
@@ -98,6 +98,10 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
       </nav>
 
       {activeTab === 'area' && <section className="workflow-panel">
+        <div className="area-progress-card" aria-label={`已完成 ${doneAreas} / ${regionalZones.length} 個區域`}>
+          <div className="area-progress-copy"><span>區域調查進度</span><strong>已完成 {doneAreas} <small>/ {regionalZones.length} 個區域</small></strong><p>{areaStatus[currentAreaIndex].done ? '目前區域已通過檢查' : areaStatus[currentAreaIndex].touched ? '目前區域調查進行中' : '目前區域尚未開始'}</p></div>
+          <div className="area-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={regionalZones.length} aria-valuenow={doneAreas} aria-valuetext={`已完成 ${doneAreas} / ${regionalZones.length} 個區域`}><i style={{ width: `${regionalZones.length ? Math.round(doneAreas / regionalZones.length * 100) : 0}%` }} /></div>
+        </div>
         <div className="area-step-strip" aria-label="區域調查步驟">
           {areaStatus.map(({ zone, done, touched }, index) => <button type="button" key={zone.id} onClick={() => selectZone(zone.id)} className={`area-step ${zone.id === selectedZone.id ? 'active' : ''} ${done ? 'done' : touched ? 'in-progress' : ''}`}>
             <span>{done ? <Check size={13} /> : String(index + 1).padStart(2, '0')}</span><strong>{zone.shortName}</strong><small>{done ? '已完成' : touched ? '進行中' : '未開始'}</small>
@@ -108,22 +112,30 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
           <button type="button" className="btn" disabled={currentAreaIndex === regionalZones.length - 1} onClick={() => selectZone(regionalZones[currentAreaIndex + 1].id)}>下一區<ChevronRight size={16} /></button>
         </div></div>
         {guideMode && <div className="guide-banner"><Info size={17} /><div><strong>本區觀察任務：</strong>{selectedZone.teachingTip}<br /><span>先觀察設備用途和能源，再開啟調查表判斷排放活動、Scope、活動數據與適用係數。</span></div></div>}
-        <IsometricSceneMap key={selectedZone.id} sceneId={sceneId} zones={[selectedZone]} sources={areaSources} selectedZoneId={selectedZone.id} onSelectZone={() => {}} onOpenCommute={() => setStage('commute')} focusZone />
+        <ZoneIllustration sceneId={sceneId} zone={selectedZone} />
         <div className="area-source-list">
           {areaSources.length === 0 ? <div className="area-empty-state"><strong>本區資料將在後續階段調查</strong><span>請先進入 Scope 3 單據調查查看相關憑證。</span></div> : areaSources.map((source) => {
             const entry = state.entries[source.id];
-            const status = entry?.status === 'passed' ? '已完成' : entry?.status === 'error' ? '待修正' : entry?.status === 'draft' ? '進行中' : '未開始';
-            return <button type="button" className="area-source-card" key={source.id} onClick={() => openSurvey(source.id)}><span className={`source-status-dot ${entry?.status ?? 'pending'}`} /><span><strong>{source.equipmentName || source.name}</strong><small>{source.sourceCategory}・{source.energyOrFuelType}</small></span><em>{status}</em></button>;
+            const auditIssues = areaStatus[currentAreaIndex].audit?.issues.filter((issue) => issue.sourceId === source.id) ?? [];
+            const status = auditIssues.length ? '待修正' : entry?.status === 'passed' ? '已完成' : entry?.status === 'error' ? '待修正' : entry?.status === 'draft' ? '進行中' : '未開始';
+            const expanded = activeSurveySourceId === source.id;
+            return <article className={`area-source-entry ${expanded ? 'expanded' : ''}`} key={source.id}>
+              <button type="button" className="area-source-card" aria-expanded={expanded} onClick={() => expanded ? closeSurvey() : openSurvey(source.id)}>
+                <span className={`source-status-dot ${auditIssues.length ? 'error' : entry?.status ?? 'pending'}`} /><span><strong>{source.equipmentName || source.name}</strong><small>{source.sourceCategory}・{source.energyOrFuelType}・{source.purpose}</small></span><em>{status}</em>
+              </button>
+              {auditIssues.length > 0 && <div className="area-audit-errors" role="alert"><strong>本區檢查發現 {auditIssues.length} 項待修正</strong>{auditIssues.map((issue, index) => <div key={`${issue.dimension}-${index}`}><b>{issue.field ? `${issue.field}：` : ''}{issue.message}</b><span>原因：{issue.reason}</span><span>建議：{issue.suggestion}</span></div>)}</div>}
+              {expanded && <SurveyDrawer sceneId={sceneId} presentation="inline" inlineSourceId={source.id} />}
+            </article>;
           })}
         </div>
-        <div className="area-review-row"><span>{areaStatus[currentAreaIndex].audit?.passed ? '本區已完成並通過檢查。可以前往下一區。' : '提交本區每個排放項目後，再檢查區域完整性。'}</span><button type="button" className="btn btn-primary" onClick={() => { runZoneAudit(sceneId, selectedZone.id); }}><ClipboardCheck size={15} />檢查本區</button></div>
+        <div className={`area-review-row ${areaStatus[currentAreaIndex].audit?.passed ? 'passed' : ''}`}><span>{areaStatus[currentAreaIndex].audit?.passed ? `本區已完成並通過檢查（${areaStatus[currentAreaIndex].audit.completedCount} / ${areaStatus[currentAreaIndex].audit.totalExpected} 項）。` : areaStatus[currentAreaIndex].audit ? `檢查發現 ${areaStatus[currentAreaIndex].audit.issues.length} 項待修正，請查看對應項目下方的說明。` : '完成本區調查後，執行檢查以查看缺漏與錯誤。'}</span><button type="button" className="btn btn-primary" onClick={() => runZoneAudit(sceneId, selectedZone.id)}><ClipboardCheck size={15} />檢查本區</button></div>
       </section>}
 
       {activeTab === 'scope3' && <div className="workflow-panel"><div className="phase-intro"><h3>第二階段・Scope 3 單據調查</h3><p>先從組織活動與憑證識別價值鏈排放，再判斷 Scope 3 類別；完整 15 類適用性需逐項記錄。</p><span className="badge badge-muted">單據 {docSources.filter((source) => state.entries[source.id]?.status === 'passed').length}/{docSources.length} ・ 類別判斷 {Object.values(state.selectedScope3Assessments).filter(Boolean).length}/15</span></div><Scope3View sceneId={sceneId} /></div>}
       {activeTab === 'commute' && <div className="workflow-panel"><div className="phase-intro"><h3>第三階段・通勤調查</h3><p>依模擬問卷記錄人數、單程距離和年度通勤天數，系統計算延人公里並即時計算排放。</p><span className="badge badge-muted">已完成 {commuteSources.filter((source) => state.entries[source.id]?.status === 'passed').length}/{commuteSources.length} 項</span></div><CommuteView sceneId={sceneId} /></div>}
       {activeTab === 'inventory' && <div className="workflow-panel"><div className="phase-intro"><h3>第四階段・完整性檢查</h3><p>檢查區域調查、15 類 Scope 3 評估和通勤紀錄，找出未辨識或未通過的項目。</p><button type="button" className="btn btn-primary" onClick={() => runFullAudit(sceneId)}><ClipboardCheck size={15} />執行整本清冊檢查</button></div><InventoryView sceneId={sceneId} onGoToResults={() => setStage('results')} /></div>}
       {activeTab === 'results' && <div className="workflow-panel"><div className="phase-intro"><h3>第五階段・成果與圖表</h3><p>成果僅以系統計算並通過檢查的紀錄彙總。</p></div><ResultsView sceneId={sceneId} /></div>}
-      <SurveyDrawer sceneId={sceneId} />
+      {activeTab !== 'area' && <SurveyDrawer sceneId={sceneId} />}
     </div>
   );
 };

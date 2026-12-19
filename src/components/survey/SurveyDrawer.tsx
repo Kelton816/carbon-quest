@@ -16,9 +16,11 @@ import { EmissionSourceDefinition, SceneId, ScopeType } from '../../types';
 
 interface Props {
   sceneId: SceneId;
+  presentation?: 'drawer' | 'inline';
+  inlineSourceId?: string;
 }
 
-export const SurveyDrawer: React.FC<Props> = ({ sceneId }) => {
+export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer', inlineSourceId }) => {
   const {
     activeSurveySourceId,
     closeSurvey,
@@ -30,7 +32,7 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId }) => {
     openSourceModal,
   } = useGame();
 
-  if (!activeSurveySourceId) return null;
+  if (!activeSurveySourceId || (inlineSourceId && activeSurveySourceId !== inlineSourceId)) return null;
 
   const { sources, zones } = getSceneData(sceneId);
   const source = sources.find((s) => s.id === activeSurveySourceId);
@@ -49,9 +51,10 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId }) => {
   const commuteReady = Boolean(source.commuteMode);
   const guideStep = !entry.selectedSourceCategory ? 1 : !entry.selectedScope ? 2 : (!commuteReady && !entry.activityInput) || (commuteReady && (!entry.commuteHeadcountInput || !entry.commuteOneWayKmInput || !entry.commuteDaysPerYearInput)) ? 3 : !entry.selectedFactorId ? 4 : 5;
 
+  const inline = presentation === 'inline';
   return (
-    <div className="drawer-backdrop">
-      <div className="drawer-panel" role="dialog" aria-label={`調查表：${source.name}`}>
+    <div className={inline ? 'survey-inline' : 'drawer-backdrop'}>
+      <div className={`drawer-panel ${inline ? 'survey-inline-panel' : ''}`} role={inline ? undefined : 'dialog'} aria-label={`調查表：${source.name}`}>
         <div className="drawer-header">
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
