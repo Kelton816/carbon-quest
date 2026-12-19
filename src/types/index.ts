@@ -7,7 +7,7 @@ export type PageRoute =
   | { page: 'home' }
   | { page: 'theory'; chapter: 1 | 2 | 3 }
   | { page: 'scene'; scene: SceneId; tab?: 'map' | 'scope3' | 'commute' | 'inventory' | 'results' }
-  | { page: 'settings' };
+  | { page: 'settings'; scene?: SceneId };
 
 export type GHGGasCode = 'CO2' | 'CH4' | 'CH4_fossil' | 'N2O' | 'HFCs' | 'PFCs' | 'SF6' | 'NF3';
 
@@ -76,6 +76,7 @@ export interface UnitConversionSpec {
   factor: number; // converted = rawValue * factor
   convertedValue: number;
   needsConversion: boolean;
+  supported: boolean;
   explanation: string;
 }
 

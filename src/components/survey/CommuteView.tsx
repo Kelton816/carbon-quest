@@ -9,6 +9,7 @@ import {
   TrainFront,
   AlertCircle,
   type LucideIcon,
+  type LucideProps,
 } from 'lucide-react';
 import { useGame } from '../../contexts/GameContext';
 import { EmissionSourceDefinition, SceneId } from '../../types';
@@ -17,6 +18,13 @@ interface Props {
   sceneId: SceneId;
 }
 
+const MotorcycleIcon = React.forwardRef<SVGSVGElement, LucideProps>((props, ref) => (
+  <svg ref={ref} viewBox="0 0 24 24" width={props.size ?? 24} height={props.size ?? 24} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="6" cy="17" r="3" /><circle cx="18" cy="17" r="3" />
+    <path d="M9 17h4l2-5h-4l-2-3H6m9 3 2-2h2l1 2m-7-3h-2" />
+  </svg>
+));
+
 const MODE_ORDER: Array<{
   mode: NonNullable<EmissionSourceDefinition['commuteMode']>;
   label: string;
@@ -24,7 +32,7 @@ const MODE_ORDER: Array<{
 }> = [
   { mode: 'walk', label: '步行', Icon: Footprints },
   { mode: 'bike', label: '自行車', Icon: Bike },
-  { mode: 'motorcycle', label: '機車', Icon: Bike },
+  { mode: 'motorcycle', label: '機車', Icon: MotorcycleIcon },
   { mode: 'car', label: '汽車', Icon: Car },
   { mode: 'bus', label: '公車', Icon: Bus },
   { mode: 'mrt', label: '捷運', Icon: TrainFront },

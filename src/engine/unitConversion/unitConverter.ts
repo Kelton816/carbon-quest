@@ -46,6 +46,7 @@ export function getUnitConversion(rawValue: number, rawUnit: string, calcUnit: s
       factor: 1,
       convertedValue: rawValue,
       needsConversion: false,
+      supported: true,
       explanation: `原始單位 (${cleanRaw}) 與排放係數計算單位 (${cleanCalc}) 一致，不需換算。`,
     };
   }
@@ -61,6 +62,7 @@ export function getUnitConversion(rawValue: number, rawUnit: string, calcUnit: s
       factor: rule.factor,
       convertedValue,
       needsConversion: true,
+      supported: true,
       explanation: rule.explanation(rawValue, convertedValue),
     };
   }
@@ -71,8 +73,9 @@ export function getUnitConversion(rawValue: number, rawUnit: string, calcUnit: s
     calcUnit: cleanCalc,
     factor: 1,
     convertedValue: rawValue,
-    needsConversion: false,
-    explanation: `請確認活動數據單位 (${cleanRaw}) 與計算單位 (${cleanCalc}) 是否一致。`,
+    needsConversion: true,
+    supported: false,
+    explanation: `目前不支援從「${cleanRaw}」換算至「${cleanCalc}」，不可直接使用原始數值計算。`,
   };
 }
 

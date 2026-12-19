@@ -160,6 +160,14 @@ export function validateSurveyEntry(
     source.rawActivityUnit,
     source.calcActivityUnit
   );
+  if (!conv.supported) {
+    issues.push({
+      dimension: '單位一致性', severity: 'error', sourceId: source.id, sourceName: source.name,
+      field: '活動數據單位', message: `無法將 ${source.rawActivityUnit} 換算為 ${source.calcActivityUnit}。`,
+      reason: '目前沒有這組單位的可靠換算規則，直接使用原始數值會造成錯誤計算。',
+      suggestion: '請確認排放係數與活動數據單位，並補上正確且可追溯的換算方式。',
+    });
+  }
   const inputAct = parseFloat(entry.activityInput);
   if (entry.activityInput.trim() === '' || Number.isNaN(inputAct)) {
     issues.push({

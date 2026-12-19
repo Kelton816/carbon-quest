@@ -77,6 +77,9 @@ export function calculateDirectEmission(
   steps: string[];
 } {
   const conv = getUnitConversion(rawActivityValue, rawActivityUnit, calcActivityUnit);
+  if (!conv.supported) {
+    throw new Error(conv.explanation);
+  }
   const kgCO2e = conv.convertedValue * factor.value;
   const tCO2e = roundStatutoryTCO2e(kgCO2e / 1000);
 
