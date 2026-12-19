@@ -23,7 +23,7 @@ const STAGES = [
 ] as const;
 
 export const ScenePage: React.FC<Props> = ({ sceneId }) => {
-  const { route, navigate, getSceneData, sceneStates, runZoneAudit, runFullAudit, openSurvey, closeSurvey, activeSurveySourceId, guideMode } = useGame();
+  const { route, navigate, getSceneData, sceneStates, runZoneAudit, runFullAudit, guideMode } = useGame();
   const { zones, sources } = getSceneData(sceneId);
   const org = sceneId === 'factory' ? FACTORY_ORG_INFO : SCHOOL_ORG_INFO;
   const regionalZones = (sceneId === 'factory' ? FACTORY_ZONES : SCHOOL_ZONES).filter((z) => !z.isCommuteZone);
@@ -34,12 +34,20 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
   const docSources = sources.filter((source) => Boolean(source.documentRef));
   const commuteSources = sources.filter((source) => Boolean(source.commuteMode));
   const areaSources = sources.filter((source) => source.zoneId === selectedZone.id && !source.documentRef && !source.commuteMode);
+  const [selectedSourceId, setSelectedSourceId] = React.useState<string | null>(null);
+  const selectedSource = selectedSourceId === '' ? null : areaSources.find((source) => source.id === selectedSourceId)
+    ?? areaSources.find((source) => state.entries[source.id]?.status !== 'passed')
+    ?? areaSources[0]
+    ?? null;
+  const referenceSource = selectedSource ?? areaSources.find((source) => source.id === selectedSourceId) ?? areaSources[0] ?? null;
 
   const areaStatus = useMemo(() => regionalZones.map((zone) => {
     const items = sources.filter((source) => source.zoneId === zone.id && !source.documentRef && !source.commuteMode);
     const audit = state.zoneAudits[zone.id];
     const touched = items.some((source) => state.entries[source.id] && state.entries[source.id].status !== 'pending');
-    return { zone, items, audit, done: items.length === 0 || audit?.passed === true, touched };
+    const completedItems = items.filter((source) => state.entries[source.id]?.status === 'passed').length;
+    const done = items.length === 0 || audit?.passed === true;
+    return { zone, items, audit, done, touched, completedItems, progress: items.length ? Math.round(completedItems / items.length * 100) : done ? 100 : 0 };
   }), [regionalZones, sources, state]);
 
   useEffect(() => {
@@ -98,37 +106,58 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
       </nav>
 
       {activeTab === 'area' && <section className="workflow-panel">
-        <div className="area-progress-card" aria-label={`已完成 ${doneAreas} / ${regionalZones.length} 個區域`}>
-          <div className="area-progress-copy"><span>區域調查進度</span><strong>已完成 {doneAreas} <small>/ {regionalZones.length} 個區域</small></strong><p>{areaStatus[currentAreaIndex].done ? '目前區域已通過檢查' : areaStatus[currentAreaIndex].touched ? '目前區域調查進行中' : '目前區域尚未開始'}</p></div>
-          <div className="area-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={regionalZones.length} aria-valuenow={doneAreas} aria-valuetext={`已完成 ${doneAreas} / ${regionalZones.length} 個區域`}><i style={{ width: `${regionalZones.length ? Math.round(doneAreas / regionalZones.length * 100) : 0}%` }} /></div>
+        <div className="area-progress-summary" aria-label={`已完成 ${doneAreas} / ${regionalZones.length} 個區域`}>
+          <div><strong>已完成 {doneAreas} / {regionalZones.length} 個區域</strong><span>{areaStatus.filter((item) => !item.done && item.touched).length} 個進行中・{areaStatus.filter((item) => !item.done && !item.touched).length} 個未開始</span></div>
+          <div className="area-progress-line" role="progressbar" aria-valuemin={0} aria-valuemax={regionalZones.length} aria-valuenow={doneAreas} aria-valuetext={`已完成 ${doneAreas} / ${regionalZones.length} 個區域`}><i style={{ width: `${regionalZones.length ? Math.round(doneAreas / regionalZones.length * 100) : 0}%` }} /></div>
         </div>
         <div className="area-step-strip" aria-label="區域調查步驟">
-          {areaStatus.map(({ zone, done, touched }, index) => <button type="button" key={zone.id} onClick={() => selectZone(zone.id)} className={`area-step ${zone.id === selectedZone.id ? 'active' : ''} ${done ? 'done' : touched ? 'in-progress' : ''}`}>
-            <span>{done ? <Check size={13} /> : String(index + 1).padStart(2, '0')}</span><strong>{zone.shortName}</strong><small>{done ? '已完成' : touched ? '進行中' : '未開始'}</small>
+          {areaStatus.map(({ zone, done, touched, progress }, index) => <button type="button" key={zone.id} onClick={() => selectZone(zone.id)} className={`area-step ${zone.id === selectedZone.id ? 'active' : ''} ${done ? 'done' : touched ? 'in-progress' : ''}`}>
+            <strong>{zone.shortName}</strong><small>{done ? '已完成' : touched ? '進行中' : '未開始'}</small><span className="area-step-track"><i style={{ width: `${progress}%` }} /></span>
           </button>)}
         </div>
         <div className="area-heading"><div><span className="settings-kicker">區域 {currentAreaIndex + 1} / {regionalZones.length}</span><h3>{selectedZone.name}</h3><p>{selectedZone.description}</p></div><div className="area-heading-actions">
           <button type="button" className="btn" disabled={currentAreaIndex === 0} onClick={() => selectZone(regionalZones[currentAreaIndex - 1].id)}><ChevronLeft size={16} />上一區</button>
           <button type="button" className="btn" disabled={currentAreaIndex === regionalZones.length - 1} onClick={() => selectZone(regionalZones[currentAreaIndex + 1].id)}>下一區<ChevronRight size={16} /></button>
         </div></div>
-        {guideMode && <div className="guide-banner"><Info size={17} /><div><strong>本區觀察任務：</strong>{selectedZone.teachingTip}<br /><span>先觀察設備用途和能源，再開啟調查表判斷排放活動、Scope、活動數據與適用係數。</span></div></div>}
-        <ZoneIllustration sceneId={sceneId} zone={selectedZone} />
-        <div className="area-source-list">
-          {areaSources.length === 0 ? <div className="area-empty-state"><strong>本區資料將在後續階段調查</strong><span>請先進入 Scope 3 單據調查查看相關憑證。</span></div> : areaSources.map((source) => {
+        <div className="area-workspace">
+          <aside className="area-reference-column">
+            <ZoneIllustration sceneId={sceneId} zone={selectedZone} />
+            <section className="area-reference-card">
+              <h4>已知調查資料</h4>
+              {referenceSource ? <>
+                <dl><div><dt>調查項目</dt><dd>{referenceSource.equipmentName || referenceSource.name}</dd></div><div><dt>用途</dt><dd>{referenceSource.purpose}</dd></div><div><dt>排放活動／能源</dt><dd>{referenceSource.sourceCategory}・{referenceSource.energyOrFuelType}</dd></div><div><dt>數量</dt><dd>{referenceSource.quantity.toLocaleString()} {referenceSource.quantityUnit}</dd></div><div><dt>原始活動數據</dt><dd>{referenceSource.rawActivityValue.toLocaleString()} {referenceSource.rawActivityUnit}</dd></div></dl>
+                <p>{referenceSource.knownDataSummary}</p><small>資料來源：{referenceSource.dataSourceNote}</small>
+              </> : <p>本區沒有需要在此階段調查的設備項目；相關單據請至 Scope 3 調查階段處理。</p>}
+            </section>
+            <section className="area-reference-card area-context-card">
+              <h4>{sceneId === 'factory' ? '工廠背景資料' : '校園背景資料'}</h4>
+              <p>{org.subtitle}</p><p><strong>組織邊界：</strong>{org.orgBoundary}</p>
+              <details><summary>能源契約與盤查邊界</summary><p>{org.tariffNote}</p><p>{org.reportingBoundary}</p></details>
+              {guideMode && <div className="area-observation-note"><Info size={15} /><span>{selectedZone.teachingTip}</span></div>}
+            </section>
+          </aside>
+          <section className="area-task-column" aria-label="本區調查操作">
+            {areaSources.length === 0 ? <div className="area-empty-state"><strong>本區沒有實體調查項目</strong><span>請於 Scope 3 單據調查階段處理本區相關憑證。</span></div> : <>
+              <div className="area-source-picker-heading"><h4>本區調查項目</h4><span>{areaStatus[currentAreaIndex].completedItems} / {areaSources.length} 項完成</span></div>
+              <div className="area-source-picker">
+                {areaSources.map((source) => {
             const entry = state.entries[source.id];
             const auditIssues = areaStatus[currentAreaIndex].audit?.issues.filter((issue) => issue.sourceId === source.id) ?? [];
             const status = auditIssues.length ? '待修正' : entry?.status === 'passed' ? '已完成' : entry?.status === 'error' ? '待修正' : entry?.status === 'draft' ? '進行中' : '未開始';
-            const expanded = activeSurveySourceId === source.id;
-            return <article className={`area-source-entry ${expanded ? 'expanded' : ''}`} key={source.id}>
-              <button type="button" className="area-source-card" aria-expanded={expanded} onClick={() => expanded ? closeSurvey() : openSurvey(source.id)}>
-                <span className={`source-status-dot ${auditIssues.length ? 'error' : entry?.status ?? 'pending'}`} /><span><strong>{source.equipmentName || source.name}</strong><small>{source.sourceCategory}・{source.energyOrFuelType}・{source.purpose}</small></span><em>{status}</em>
-              </button>
-              {auditIssues.length > 0 && <div className="area-audit-errors" role="alert"><strong>本區檢查發現 {auditIssues.length} 項待修正</strong>{auditIssues.map((issue, index) => <div key={`${issue.dimension}-${index}`}><b>{issue.field ? `${issue.field}：` : ''}{issue.message}</b><span>原因：{issue.reason}</span><span>建議：{issue.suggestion}</span></div>)}</div>}
-              {expanded && <SurveyDrawer sceneId={sceneId} presentation="inline" inlineSourceId={source.id} />}
-            </article>;
+            const selected = selectedSource?.id === source.id;
+            return <button type="button" key={source.id} className={`area-source-option ${selected ? 'selected' : ''} ${auditIssues.length || entry?.status === 'error' ? 'has-error' : ''}`} aria-pressed={selected} onClick={() => setSelectedSourceId(source.id)}>
+              <span className={`source-status-dot ${auditIssues.length ? 'error' : entry?.status ?? 'pending'}`} /><span className="area-option-copy"><strong>{source.equipmentName || source.name}</strong><small>{source.sourceCategory}・{source.energyOrFuelType}</small></span><em>{status}</em>
+            </button>;
           })}
+              </div>
+              {selectedSource && <>
+                {areaStatus[currentAreaIndex].audit?.issues.filter((issue) => issue.sourceId === selectedSource.id).map((issue, index) => <div className="area-audit-errors" role="alert" key={`${issue.dimension}-${index}`}><strong>{issue.field ? `${issue.field}：` : ''}{issue.message}</strong><span>原因：{issue.reason}</span><span>建議：{issue.suggestion}</span></div>)}
+                <SurveyDrawer sceneId={sceneId} presentation="inline" inlineSourceId={selectedSource.id} onInlineClose={() => setSelectedSourceId('')} showKnownData={false} />
+              </>}
+            </>}
+            <div className={`area-review-row ${areaStatus[currentAreaIndex].audit?.passed ? 'passed' : ''}`}><span>{areaStatus[currentAreaIndex].audit?.passed ? `本區已完成並通過檢查（${areaStatus[currentAreaIndex].audit.completedCount} / ${areaStatus[currentAreaIndex].audit.totalExpected} 項）。` : areaStatus[currentAreaIndex].audit ? `檢查發現 ${areaStatus[currentAreaIndex].audit.issues.length} 項待修正。` : '完成本區調查後，執行檢查以查看缺漏與錯誤。'}</span><button type="button" className="btn btn-primary" onClick={() => runZoneAudit(sceneId, selectedZone.id)}><ClipboardCheck size={15} />檢查本區</button></div>
+          </section>
         </div>
-        <div className={`area-review-row ${areaStatus[currentAreaIndex].audit?.passed ? 'passed' : ''}`}><span>{areaStatus[currentAreaIndex].audit?.passed ? `本區已完成並通過檢查（${areaStatus[currentAreaIndex].audit.completedCount} / ${areaStatus[currentAreaIndex].audit.totalExpected} 項）。` : areaStatus[currentAreaIndex].audit ? `檢查發現 ${areaStatus[currentAreaIndex].audit.issues.length} 項待修正，請查看對應項目下方的說明。` : '完成本區調查後，執行檢查以查看缺漏與錯誤。'}</span><button type="button" className="btn btn-primary" onClick={() => runZoneAudit(sceneId, selectedZone.id)}><ClipboardCheck size={15} />檢查本區</button></div>
       </section>}
 
       {activeTab === 'scope3' && <div className="workflow-panel"><div className="phase-intro"><h3>第二階段・Scope 3 單據調查</h3><p>先從組織活動與憑證識別價值鏈排放，再判斷 Scope 3 類別；完整 15 類適用性需逐項記錄。</p><span className="badge badge-muted">單據 {docSources.filter((source) => state.entries[source.id]?.status === 'passed').length}/{docSources.length} ・ 類別判斷 {Object.values(state.selectedScope3Assessments).filter(Boolean).length}/15</span></div><Scope3View sceneId={sceneId} /></div>}

@@ -18,9 +18,11 @@ interface Props {
   sceneId: SceneId;
   presentation?: 'drawer' | 'inline';
   inlineSourceId?: string;
+  onInlineClose?: () => void;
+  showKnownData?: boolean;
 }
 
-export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer', inlineSourceId }) => {
+export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer', inlineSourceId, onInlineClose, showKnownData = true }) => {
   const {
     activeSurveySourceId,
     closeSurvey,
@@ -32,10 +34,12 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
     openSourceModal,
   } = useGame();
 
-  if (!activeSurveySourceId || (inlineSourceId && activeSurveySourceId !== inlineSourceId)) return null;
+  const inline = presentation === 'inline';
+  const sourceId = inline ? inlineSourceId : activeSurveySourceId;
+  if (!sourceId) return null;
 
   const { sources, zones } = getSceneData(sceneId);
-  const source = sources.find((s) => s.id === activeSurveySourceId);
+  const source = sources.find((s) => s.id === sourceId);
   if (!source) return null;
 
   const zone = zones.find((z) => z.id === source.zoneId);
@@ -51,7 +55,6 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
   const commuteReady = Boolean(source.commuteMode);
   const guideStep = !entry.selectedSourceCategory ? 1 : !entry.selectedScope ? 2 : (!commuteReady && !entry.activityInput) || (commuteReady && (!entry.commuteHeadcountInput || !entry.commuteOneWayKmInput || !entry.commuteDaysPerYearInput)) ? 3 : !entry.selectedFactorId ? 4 : 5;
 
-  const inline = presentation === 'inline';
   return (
     <div className={inline ? 'survey-inline' : 'drawer-backdrop'}>
       <div className={`drawer-panel ${inline ? 'survey-inline-panel' : ''}`} role={inline ? undefined : 'dialog'} aria-label={`調查表：${source.name}`}>
@@ -69,14 +72,14 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
               設備／單據：{source.equipmentName}・類別：{source.sourceCategory}
             </div>
           </div>
-          <button type="button" className="btn btn-sm" onClick={closeSurvey} title="關閉調查表（內容會自動暫存）">
+          <button type="button" className="btn btn-sm" onClick={() => inline ? onInlineClose?.() : closeSurvey()} title="關閉調查表（內容會自動暫存）">
             <X size={16} />
           </button>
         </div>
 
         <div className="drawer-body">
           {/* 題目提供之明確已知資料 */}
-          <div style={{ background: '#f0f7f4', border: '1px solid #b8d8cc', borderRadius: 10, padding: 12, fontSize: 13 }}>
+          {showKnownData && <div style={{ background: '#f0f7f4', border: '1px solid #b8d8cc', borderRadius: 10, padding: 12, fontSize: 13 }}>
             <div style={{ fontWeight: 700, color: 'var(--primary)', marginBottom: 4 }}>已知調查資料（請依此填寫）</div>
             <div><strong>用途：</strong>{source.purpose}</div>
             <div><strong>能源／燃料／物質：</strong>{source.energyOrFuelType}</div>
@@ -84,10 +87,10 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
             <div><strong>原始活動數據：</strong>{source.rawActivityValue.toLocaleString()} {formatUnitLabel(source.rawActivityUnit)}</div>
             <div style={{ marginTop: 4, color: 'var(--blue)' }}><strong>數據說明：</strong>{source.knownDataSummary}</div>
             <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 4 }}>來源：{source.dataSourceNote}</div>
-          </div>
+          </div>}
 
           {/* 教學引導 */}
-          {guideMode && <div className="guide-banner" style={{ fontSize: 12.5 }}>
+          {(guideMode || inline) && <div className={`${inline ? 'inline-step-guide' : 'guide-banner'}`}>
             <Info size={16} style={{ flexShrink: 0, marginTop: 2 }} />
             <div><strong>第 {guideStep} 步 / 5：</strong>{[
               '先依設備用途、能源和資料來源辨識排放源類型。',
