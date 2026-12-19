@@ -1,0 +1,201 @@
+import {
+  AuditIssue,
+  EmissionSourceDefinition,
+  InventoryAuditResult,
+  SceneState,
+  SourceAuditStatus,
+  ZoneAuditResult,
+  ZoneDefinition,
+} from '../../types';
+import { roundStatutoryTCO2e } from '../calculations/calcEngine';
+
+export function getSourceAuditStatus(
+  source: EmissionSourceDefinition,
+  sceneState: SceneState
+): SourceAuditStatus {
+  const entry = sceneState.entries[source.id];
+
+  if (!source.isApplicable && (!entry || entry.status === 'pending')) {
+    return '不適用且有合理說明';
+  }
+
+  if (!entry || entry.status === 'pending') {
+    return '尚未調查';
+  }
+
+  if (entry.status === 'passed') {
+    return '已完成且檢查通過';
+  }
+
+  if (!entry.isIncluded && entry.selectedScope !== '') {
+    return '已調查但未納入';
+  }
+
+  if (entry.selectedScope !== '' && entry.selectedScope !== source.expectedScope) {
+    return '已辨識但 Scope 錯誤';
+  }
+
+  if (entry.selectedFactorId !== '' && entry.selectedFactorId !== source.expectedFactorId) {
+    return '已納入但係數不適用';
+  }
+
+  if (entry.activityInput.trim() === '' || entry.answerInput.trim() === '') {
+    return '已納入但活動數據不完整';
+  }
+
+  return '已納入但活動數據不完整';
+}
+
+export function auditZone(
+  zone: ZoneDefinition,
+  allSources: EmissionSourceDefinition[],
+  sceneState: SceneState
+): ZoneAuditResult {
+  const zoneSources = allSources.filter((s) => s.zoneId === zone.id);
+  const issues: AuditIssue[] = [];
+  const missingSources: EmissionSourceDefinition[] = [];
+  const sourceStatuses: { source: EmissionSourceDefinition; status: SourceAuditStatus }[] = [];
+
+  let completedCount = 0;
+
+  for (const src of zoneSources) {
+    const status = getSourceAuditStatus(src, sceneState);
+    sourceStatuses.push({ source: src, status });
+
+    if (status === '已完成且檢查通過' || status === '不適用且有合理說明') {
+      completedCount += 1;
+      continue;
+    }
+
+    if (status === '尚未調查') {
+      missingSources.push(src);
+      issues.push({
+        dimension: '排放源辨識',
+        severity: 'error',
+        sourceId: src.id,
+        sourceName: src.name,
+        message: `遺漏排放源：「${src.name}」尚未進行調查。`,
+        reason: `區域「${zone.name}」的預期排放源清單包含此項目，不可遺漏。`,
+        suggestion: `請點擊「${src.equipmentName || src.name}」並填寫調查表完成盤查。`,
+      });
+    } else if (status === '已調查但未納入') {
+      issues.push({
+        dimension: '排放源辨識',
+        severity: 'error',
+        sourceId: src.id,
+        sourceName: src.name,
+        message: `「${src.name}」已調查但未勾選納入組織清册。`,
+        reason: '所有符合組織邊界與盤查邊界的排放活動都應納入清冊。',
+        suggestion: '請開啟該設備調查表並勾選「納入本組織盤查清冊」。',
+      });
+    } else if (status === '已辨識但 Scope 錯誤') {
+      issues.push({
+        dimension: 'Scope 分類',
+        severity: 'error',
+        sourceId: src.id,
+        sourceName: src.name,
+        message: `「${src.name}」之 Scope 分類尚有錯誤。`,
+        reason: '請確認活動是否發生在組織控制邊界內、是否為外購能源，或屬於價值鏈活動。',
+        suggestion: '請返回該設備調查表，修正 Scope 分類並重新檢查。',
+      });
+    } else if (status === '已納入但係數不適用') {
+      issues.push({
+        dimension: '排放係數適用性',
+        severity: 'error',
+        sourceId: src.id,
+        sourceName: src.name,
+        message: `「${src.name}」所選排放係數不適用。`,
+        reason: '可能誤選不同電價類別、不同燃料或不同冷媒之排放係數。',
+        suggestion: '請開啟調查表並核對「資料依據」後重選係數。',
+      });
+    } else {
+      const entry = sceneState.entries[src.id];
+      const subIssues = entry?.feedback?.issues ?? [];
+      if (subIssues.length > 0) {
+        issues.push(...subIssues);
+      } else {
+        issues.push({
+          dimension: '活動數據完整性',
+          severity: 'error',
+          sourceId: src.id,
+          sourceName: src.name,
+          message: `「${src.name}」尚未通過調查檢查。`,
+          reason: '調查表資料尚未填寫完整或尚未按下「提交並檢查」。',
+          suggestion: '請開啟調查表補齊欄位並提交檢查。',
+        });
+      }
+    }
+  }
+
+  return {
+    zoneId: zone.id,
+    zoneName: zone.name,
+    passed: zoneSources.length > 0 && completedCount === zoneSources.length,
+    totalExpected: zoneSources.length,
+    completedCount,
+    missingSources,
+    issues,
+    sourceStatuses,
+  };
+}
+
+export function auditFullInventory(
+  zones: ZoneDefinition[],
+  allSources: EmissionSourceDefinition[],
+  sceneState: SceneState
+): InventoryAuditResult {
+  const zoneResults = zones.map((z) => auditZone(z, allSources, sceneState));
+  const issues: AuditIssue[] = [];
+  const sourceStatuses: { source: EmissionSourceDefinition; status: SourceAuditStatus }[] = [];
+
+  let scope1 = 0;
+  let scope2 = 0;
+  let scope3 = 0;
+  let completedCount = 0;
+
+  for (const zr of zoneResults) {
+    if (!zr.passed) {
+      issues.push({
+        dimension: '排放源辨識',
+        severity: 'error',
+        message: `區域「${zr.zoneName}」尚未全部通過檢查（完成 ${zr.completedCount} / ${zr.totalExpected} 項）。`,
+        reason: '即使其他區域已完成，整體清冊仍須確保所有應盤查區域沒有遺漏或錯誤。',
+        suggestion: `請前往「${zr.zoneName}」補齊遺漏或修正錯誤項目。`,
+      });
+    }
+    sourceStatuses.push(...zr.sourceStatuses);
+  }
+
+  // 統計已通過項目的各 Scope 排放量
+  for (const src of allSources) {
+    const entry = sceneState.entries[src.id];
+    const isDone = entry?.status === 'passed';
+    if (isDone) {
+      completedCount += 1;
+      const val = parseFloat(entry.answerInput);
+      const amount = Number.isNaN(val) ? src.expectedAnswerTCO2e : val;
+      if (src.expectedScope === 'Scope 1') scope1 += amount;
+      else if (src.expectedScope === 'Scope 2') scope2 += amount;
+      else if (src.expectedScope === 'Scope 3') scope3 += amount;
+    }
+  }
+
+  const totalPassed =
+    allSources.length > 0 &&
+    zoneResults.every((z) => z.passed) &&
+    completedCount === allSources.length;
+
+  return {
+    passed: totalPassed,
+    checkedAt: new Date().toLocaleTimeString('zh-TW', { hour12: false }),
+    totalExpectedApplicable: allSources.length,
+    completedCount,
+    scope1TCO2e: roundStatutoryTCO2e(scope1),
+    scope2TCO2e: roundStatutoryTCO2e(scope2),
+    scope3TCO2e: roundStatutoryTCO2e(scope3),
+    totalTCO2e: roundStatutoryTCO2e(scope1 + scope2 + scope3),
+    zoneResults,
+    issues,
+    sourceStatuses,
+  };
+}

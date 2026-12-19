@@ -1,0 +1,464 @@
+import { Scope3CategoryInfo, ScopeType } from '../../types';
+
+export interface GreenhouseGasCard {
+  id: string;
+  nameZh: string;
+  nameEn: string;
+  formula: string;
+  gwpAR5: string;
+  properties: string;
+  sources: string;
+  inventoryNote: string;
+  color: string;
+}
+
+export const SEVEN_GHGS: GreenhouseGasCard[] = [
+  {
+    id: 'co2',
+    nameZh: '二氧化碳',
+    nameEn: 'Carbon Dioxide',
+    formula: 'CO₂',
+    gwpAR5: '1',
+    properties: '最主要的長生命週期人為溫室氣體，作為計算全球暖化潛勢（GWP）的基準氣體。',
+    sources: '化石燃料（煤、油、天然氣）燃燒發電、鍋爐、汽機車、工業製程（如水泥煅燒）。',
+    inventoryNote: '在大多數工廠與學校的盤查清冊中占比最高，來自外購電力與燃料燃燒。',
+    color: '#059669',
+  },
+  {
+    id: 'ch4',
+    nameZh: '甲烷',
+    nameEn: 'Methane',
+    formula: 'CH₄',
+    gwpAR5: '28（非石化）／30（石化）',
+    properties: '大氣壽命比 CO₂ 短，但單分子捕捉熱能能力強。台灣法定盤查採 AR5，須區分非石化與石化來源。',
+    sources: '燃料不完全燃燒、廢棄物掩埋與厭氧處理、化糞池、畜牧業、天然氣輸配逸散。',
+    inventoryNote: '固定與移動燃燒來源使用非石化甲烷 GWP=28；化石燃料逸散與石化製程使用石化甲烷 GWP=30。',
+    color: '#0284c7',
+  },
+  {
+    id: 'n2o',
+    nameZh: '氧化亞氮',
+    nameEn: 'Nitrous Oxide',
+    formula: 'N₂O',
+    gwpAR5: '265',
+    properties: '又稱笑氣，大氣生命週期超過百年，GWP 遠高於 CO₂。',
+    sources: '燃料高溫燃燒副產物、農業氮肥施用、廢水處理硝化反硝化過程、特定化學製程。',
+    inventoryNote: '燃燒計算中常與 CO₂、CH₄ 一併依單位熱值係數計算，再乘上 AR5 GWP=265。',
+    color: '#7c3aed',
+  },
+  {
+    id: 'hfcs',
+    nameZh: '氫氟碳化物',
+    nameEn: 'Hydrofluorocarbons',
+    formula: 'HFCs',
+    gwpAR5: '數百至上萬（例：R-32=677, R-134a=1,300, R-410A=1,924）',
+    properties: '人工合成氣體，不破壞臭氧層，但屬於高暖化潛勢的強效溫室氣體。',
+    sources: '空調冷氣、冰水主機（冷凍機）、冰箱與車用空調之冷媒逸散與填充。',
+    inventoryNote: '盤查時不可只看設備用電，必須另外確認冷媒種類、逸散／年度補充量並乘上對應 GWP。',
+    color: '#d97706',
+  },
+  {
+    id: 'pfcs',
+    nameZh: '全氟碳化物',
+    nameEn: 'Perfluorocarbons',
+    formula: 'PFCs',
+    gwpAR5: '約 6,630–11,100（視化合物而定）',
+    properties: '化學性質極穩定，大氣壽命可達數千至數萬年。',
+    sources: '半導體與光電產業蝕刻與清潔製程、鋁冶煉陽極效應。',
+    inventoryNote: '一般學校與普通非高科技工廠通常不涉及，但在高科技製造業盤查中極為重要。',
+    color: '#dc2626',
+  },
+  {
+    id: 'sf6',
+    nameZh: '六氟化硫',
+    nameEn: 'Sulfur Hexafluoride',
+    formula: 'SF₆',
+    gwpAR5: '23,500',
+    properties: '極強絕緣與滅弧氣體，但也是已知最強效溫室氣體之一，大氣壽命約數千年。',
+    sources: '高壓配電開關設備（GIS）絕緣氣體逸散、鎂合金壓鑄保護氣體、半導體製程。',
+    inventoryNote: '若有大型變電站或高壓開關設備，盤查時應檢查年度補氣紀錄。',
+    color: '#b91c1c',
+  },
+  {
+    id: 'nf3',
+    nameZh: '三氟化氮',
+    nameEn: 'Nitrogen Trifluoride',
+    formula: 'NF₃',
+    gwpAR5: '16,100',
+    properties: '人工合成含氟氣體，於京都議定書第二承諾期後納入七大類溫室氣體。',
+    sources: '半導體、TFT-LCD 顯示器與太陽能電池製造之腔體清潔製程。',
+    inventoryNote: '依產業特性評估是否納入，資料結構預留未來增列其他主管機關公告物質之彈性。',
+    color: '#9333ea',
+  },
+];
+
+export const SCOPE3_CATEGORIES: Scope3CategoryInfo[] = [
+  {
+    number: 1,
+    nameEn: 'Purchased goods and services',
+    nameZh: '購買商品與服務',
+    direction: '上游 (Upstream)',
+    shortDesc: '組織購買之原物料、耗材、影印紙、食材及委外服務在生產製造階段的排放。',
+    example: '工廠購買鋼材、學校餐廳採購食材、辦公室採購 A4 影印紙。',
+    factoryStatus: '適用',
+    factoryReason: '工廠定期採購鋼材與辦公影印紙，為重要上游活動。',
+    schoolStatus: '適用',
+    schoolReason: '學校餐廳採購食材與行政單位採購影印紙皆屬此類。',
+  },
+  {
+    number: 2,
+    nameEn: 'Capital goods',
+    nameZh: '資本財',
+    direction: '上游 (Upstream)',
+    shortDesc: '組織購買之建築、機械設備、車輛、資訊硬體等長期資產在生產階段的排放。',
+    example: '工廠新購自動化加工設備、學校購置教學大樓電腦主機。',
+    factoryStatus: '適用',
+    factoryReason: '示範工廠當年度購入自動化 CNC 設備一批。',
+    schoolStatus: '尚待判斷',
+    schoolReason: '須檢視學校當年度是否有重大建築或教學設備採購支出。',
+  },
+  {
+    number: 3,
+    nameEn: 'Fuel- and energy-related activities',
+    nameZh: '未納入 Scope 1、2 的燃料與能源相關活動',
+    direction: '上游 (Upstream)',
+    shortDesc: '燃料開採煉製運輸（WTT）及電力輸配損失（T&D loss）等上游排放。',
+    example: '購買台電電力時，從發電廠輸配到工廠途中的線路損失。',
+    factoryStatus: '尚待判斷',
+    factoryReason: '教育版暫不強制計算此類，實務可視資料庫與盤查邊界完整性補充。',
+    schoolStatus: '尚待判斷',
+    schoolReason: '需視校方是否有取得官方上游燃料與電力輸配損耗係數。',
+  },
+  {
+    number: 4,
+    nameEn: 'Upstream transportation and distribution',
+    nameZh: '上游運輸與配送',
+    direction: '上游 (Upstream)',
+    shortDesc: '組織付費採購且由第三方執行之原物料或商品運輸、倉儲配送排放。',
+    example: '供應商將鋼材委託第三方柴油貨運公司載送至工廠倉庫。',
+    factoryStatus: '適用',
+    factoryReason: '示範工廠委外貨運載運原料，有明確延噸公里運輸紀錄。',
+    schoolStatus: '尚待判斷',
+    schoolReason: '若由學校直接負擔物流運費則納入；目前暫列尚待判斷。',
+  },
+  {
+    number: 5,
+    nameEn: 'Waste generated in operations',
+    nameZh: '營運產生的廢棄物',
+    direction: '上游 (Upstream)',
+    shortDesc: '組織營運產生之一般或事業廢棄物，委由第三方清運、焚化、掩埋或處理的排放。',
+    example: '一般事業廢棄物委託合格焚化廠處理、校園廚餘委外處理。',
+    factoryStatus: '適用',
+    factoryReason: '示範工廠有一般廢棄物委外焚化紀錄。',
+    schoolStatus: '適用',
+    schoolReason: '校園有一般廢棄物與廚餘委外清運處理紀錄。',
+  },
+  {
+    number: 6,
+    nameEn: 'Business travel',
+    nameZh: '商務旅行',
+    direction: '上游 (Upstream)',
+    shortDesc: '員工因公務出差搭乘非組織擁有或控制之交通工具（高鐵、飛機、租車等）。',
+    example: '工廠業務人員搭乘台灣高鐵前往客戶端拜訪。',
+    factoryStatus: '適用',
+    factoryReason: '示範工廠有完整年度高鐵出差延人公里統計。',
+    schoolStatus: '尚待判斷',
+    schoolReason: '教職員研討會與出差紀錄須另行向人事/會計室彙整確認。',
+  },
+  {
+    number: 7,
+    nameEn: 'Employee commuting',
+    nameZh: '員工通勤',
+    direction: '上游 (Upstream)',
+    shortDesc: '員工往返住家與工作場所所產生的交通排放（依組織特性，學校常另分列學生通勤）。',
+    example: '員工騎機車、開自小客車、搭公車或捷運上下班。',
+    factoryStatus: '適用',
+    factoryReason: '已完成六種交通方式模擬問卷統計。',
+    schoolStatus: '適用',
+    schoolReason: '學校區分教職員工通勤與學生通勤兩組資料進行盤查。',
+  },
+  {
+    number: 8,
+    nameEn: 'Upstream leased assets',
+    nameZh: '上游資訊／上游租賃資產',
+    direction: '上游 (Upstream)',
+    shortDesc: '組織承租且未納入 Scope 1、2（例如依選定之控制法已排除）的資產運作排放。',
+    example: '向外部房東承租但未納入營運控制邊界之倉庫用電。',
+    factoryStatus: '不適用',
+    factoryReason: '示範工廠所有廠區與倉庫皆屬自有且納入營運控制，無額外排除之承租資產。',
+    schoolStatus: '不適用',
+    schoolReason: '模擬校舍與宿舍皆在學校營運控制範圍內，無額外上游租賃資產。',
+  },
+  {
+    number: 9,
+    nameEn: 'Downstream transportation and distribution',
+    nameZh: '下游運輸與配送',
+    direction: '下游 (Downstream)',
+    shortDesc: '售出產品離開組織後，由客戶或第三方自付運費之運輸與配送排放。',
+    example: '客戶自行派車來工廠載運成品並運送至終端市場。',
+    factoryStatus: '尚待判斷',
+    factoryReason: '示範工廠成品主要採客戶自提，尚未建立完整下游配送里程調查。',
+    schoolStatus: '不適用',
+    schoolReason: '大學以教育與研究服務為主，無實體商品下游配送行為。',
+  },
+  {
+    number: 10,
+    nameEn: 'Processing of sold products',
+    nameZh: '售出產品加工',
+    direction: '下游 (Downstream)',
+    shortDesc: '售出之中間產品，由下游客戶進一步加工製造所產生之排放。',
+    example: '金屬零件售予組裝廠後進行塗裝或焊接。',
+    factoryStatus: '尚待判斷',
+    factoryReason: '部分精密零件售予下游系統廠組裝，本基礎版尚未取得客戶加工數據。',
+    schoolStatus: '不適用',
+    schoolReason: '學校無銷售需再加工之中間產品。',
+  },
+  {
+    number: 11,
+    nameEn: 'Use of sold products',
+    nameZh: '售出產品使用',
+    direction: '下游 (Downstream)',
+    shortDesc: '終端使用者在使用組織所售出產品時直接或間接產生的排放。',
+    example: '汽車製造廠售出燃油車後，車主行駛期間之尾氣排放。',
+    factoryStatus: '不適用',
+    factoryReason: '示範工廠生產非直接耗能之機構零組件，使用階段無顯著直接排放。',
+    schoolStatus: '不適用',
+    schoolReason: '學校提供教育服務，無耗能實體商品銷售。',
+  },
+  {
+    number: 12,
+    nameEn: 'End-of-life treatment of sold products',
+    nameZh: '售出產品生命終期處理',
+    direction: '下游 (Downstream)',
+    shortDesc: '組織售出之產品於使用壽命結束後，廢棄處理或回收過程所產生的排放。',
+    example: '包裝材或報廢零組件在消費者端進行掩埋或焚化。',
+    factoryStatus: '尚待判斷',
+    factoryReason: '需視未來產品生命週期評估（LCA）資料收集進度補充。',
+    schoolStatus: '不適用',
+    schoolReason: '學校無需追蹤售出實體商品之生命終期廢棄處理。',
+  },
+  {
+    number: 13,
+    nameEn: 'Downstream leased assets',
+    nameZh: '下游租賃資產',
+    direction: '下游 (Downstream)',
+    shortDesc: '組織擁有但出租給第三方運作之資產（且未納入組織 Scope 1、2）的排放。',
+    example: '企業將閒置廠房出租給其他廠商營運。',
+    factoryStatus: '不適用',
+    factoryReason: '示範工廠未將任何廠房或設備出租給外部單位。',
+    schoolStatus: '尚待判斷',
+    schoolReason: '若校內有獨立電表之外包商場或出租空間，應確認是否已納入 Scope 2 或轉列類別 13。',
+  },
+  {
+    number: 14,
+    nameEn: 'Franchises',
+    nameZh: '特許經營',
+    direction: '下游 (Downstream)',
+    shortDesc: '加盟主營運加盟店所產生的排放（適用於加盟總部）。',
+    example: '連鎖咖啡品牌總部統計各加盟門市之電力與瓦斯排放。',
+    factoryStatus: '不適用',
+    factoryReason: '示範工廠為一般製造廠，無特許經營／加盟業務。',
+    schoolStatus: '不適用',
+    schoolReason: '大學為教育機構，無特許經營／加盟業務。',
+  },
+  {
+    number: 15,
+    nameEn: 'Investments',
+    nameZh: '投資',
+    direction: '下游 (Downstream)',
+    shortDesc: '與組織投資活動（股權、債務、專案融資等）相關之被投資企業排放（常見於金融機構）。',
+    example: '銀行或創投公司依持股或融資比例認列投資組合排放。',
+    factoryStatus: '不適用',
+    factoryReason: '示範工廠無金融投資組合或未納入邊界之子公司投資。',
+    schoolStatus: '不適用',
+    schoolReason: '模擬學校無大型股權投資事業須認列融資排放。',
+  },
+];
+
+export interface Chapter1QuizQuestion {
+  id: string;
+  question: string;
+  options: { id: string; text: string }[];
+  correctOptionId: string;
+  wrongExplanation: string;
+  hint: string;
+  correctExplanation: string;
+}
+
+export const CHAPTER1_QUIZ: Chapter1QuizQuestion[] = [
+  {
+    id: 'q1_1',
+    question: '在台灣現行溫室氣體法定盤查中，應該使用哪一個版本的 GWP（全球暖化潛勢）數值？',
+    options: [
+      { id: 'a', text: 'IPCC 第四次評估報告（AR4）' },
+      { id: 'b', text: 'IPCC 第五次評估報告（AR5）' },
+      { id: 'c', text: '可自由混用 AR5 與 AR6' },
+      { id: 'd', text: '不需要 GWP，所有氣體直接相加公斤數' },
+    ],
+    correctOptionId: 'b',
+    wrongExplanation: '不同溫室氣體的增溫能力差異極大（例如 SF₆ 為 CO₂ 的 23,500 倍），且不可混用不同版本報告的數值。',
+    hint: '請參閱環境部氣候變遷署現行公告與官方問答集：自 113 年起已全面改採第「五」次評估報告。',
+    correctExplanation: '正確！台灣現行法定盤查採用 IPCC AR5 百年 GWP 數值，且不可與 AR6 混用。',
+  },
+  {
+    id: 'q1_2',
+    question: '某工廠使用外購電力排碳係數 0.466 kgCO₂e/kWh 計算電力排放後，是否需要再乘上 CO₂ 的 GWP？',
+    options: [
+      { id: 'a', text: '需要，因為係數單位含有 CO₂' },
+      { id: 'b', text: '需要，再乘上 28' },
+      { id: 'c', text: '不需要，因為單位已經是 kgCO₂e（二氧化碳當量）' },
+      { id: 'd', text: '只有工廠需要，學校不需要' },
+    ],
+    correctOptionId: 'c',
+    wrongExplanation: '單位中的「e」代表 equivalent（當量），表示已經將相關氣體依 GWP 換算為等效二氧化碳。',
+    hint: '請注意看排放係數的單位是 kgCO₂ 還是 kgCO₂e！若已是 CO₂e 就不可重複乘上 GWP。',
+    correctExplanation: '正確！係數單位已是 kgCO₂e/kWh，代表已包含各氣體的 GWP 折算，不可重複乘上 GWP。',
+  },
+  {
+    id: 'q1_3',
+    question: '以下哪一項最能正確描述「溫室氣體盤查」與「活動數據」的關係？',
+    options: [
+      { id: 'a', text: '活動數據是指組織的年度營收金額' },
+      { id: 'b', text: '活動數據是量化導致排放之活動（如用電度數、燃料體積、冷媒補量），是計算排放量的基礎' },
+      { id: 'c', text: '只要知道設備品牌，就不需要收集活動數據' },
+      { id: 'd', text: '盤查只是為了填寫財務報表，與減碳管理無關' },
+    ],
+    correctOptionId: 'b',
+    wrongExplanation: '溫室氣體盤查需要可稽核的量化證據，才能搭配排放係數算出排放量並找出減碳熱點。',
+    hint: '回想一下單元四：用電度數 (kWh)、天然氣用量 (m³) 等都是典型的「活動數據」。',
+    correctExplanation: '正確！活動數據是盤查計算的起點，透過盤查能掌握主要排放來源，進一步規劃減碳策略。',
+  },
+];
+
+export interface DragScopeItem {
+  id: string;
+  label: string;
+  detail: string;
+  correctScope: ScopeType;
+  explanation: string;
+  wrongHints: Record<ScopeType, string>;
+}
+
+export const SCOPE_DRAG_ITEMS: DragScopeItem[] = [
+  {
+    id: 'drag_ng',
+    label: '工廠鍋爐燃燒天然氣',
+    detail: '場內自有鍋爐產生製程蒸氣',
+    correctScope: 'Scope 1',
+    explanation: '鍋爐位於組織營運控制範圍內，直接燃燒天然氣排放溫室氣體，屬於 Scope 1 固定燃燒直接排放。',
+    wrongHints: {
+      'Scope 1': '',
+      'Scope 2': '天然氣是在工廠自己鍋爐燃燒的，不是外購電力或蒸汽喔！',
+      'Scope 3': '這發生在組織控制場域內的直接燃燒，屬於 Scope 1 而非價值鏈其他間接排放。',
+    },
+  },
+  {
+    id: 'drag_elec',
+    label: '工廠使用台電外購電力',
+    detail: '廠區生產線與照明用電',
+    correctScope: 'Scope 2',
+    explanation: '發電過程在外部電廠進行，但電力由組織外購使用，屬於 Scope 2 能源間接排放。',
+    wrongHints: {
+      'Scope 1': '台電發電廠不在工廠圍牆內，工廠本身沒有直接燃燒燃料發電，屬於能源間接排放。',
+      'Scope 2': '',
+      'Scope 3': '外購電力、蒸汽、熱能與冷能有專屬的分類，屬於 Scope 2 而非 Scope 3。',
+    },
+  },
+  {
+    id: 'drag_commute',
+    label: '員工騎乘私家機車通勤',
+    detail: '員工往返住家與工廠',
+    correctScope: 'Scope 3',
+    explanation: '私家機車非組織擁有或控制，其通勤排放屬於 Scope 3 類別 7（員工通勤）。',
+    wrongHints: {
+      'Scope 1': '停在廠內停車場不代表屬於組織控制！員工私人機車應歸類為價值鏈排放。',
+      'Scope 2': '機車使用的是汽油而非外購電力／蒸汽／冷熱能，不屬於 Scope 2。',
+      'Scope 3': '',
+    },
+  },
+  {
+    id: 'drag_waste',
+    label: '組織委外焚化處理一般廢棄物',
+    detail: '委託合格環保清運與焚化廠',
+    correctScope: 'Scope 3',
+    explanation: '廢棄物由第三方機構進行運輸與焚化處理，屬於 Scope 3 類別 5（營運產生的廢棄物）。',
+    wrongHints: {
+      'Scope 1': '焚化廠並非本組織擁有或控制，因此不屬於 Scope 1 直接排放。',
+      'Scope 2': '委外處理廢棄物不是購買能源，不屬於 Scope 2。',
+      'Scope 3': '',
+    },
+  },
+  {
+    id: 'drag_raw',
+    label: '組織向供應商購買原材料',
+    detail: '生產製造用的鋼材原料',
+    correctScope: 'Scope 3',
+    explanation: '原物料在供應商端開採與製造所產生的隱含排放，屬於 Scope 3 類別 1（購買商品與服務）。',
+    wrongHints: {
+      'Scope 1': '鋼材煉製排放發生在供應商工廠，不是在本組織內發生的直接排放。',
+      'Scope 2': '原材料不是外購電力或蒸汽等能源，不屬於 Scope 2。',
+      'Scope 3': '',
+    },
+  },
+  {
+    id: 'drag_travel',
+    label: '員工搭乘高鐵進行商務旅行',
+    detail: '赴外地拜訪客戶',
+    correctScope: 'Scope 3',
+    explanation: '高鐵列車由外部營運商控制，屬於 Scope 3 類別 6（商務旅行）。',
+    wrongHints: {
+      'Scope 1': '高鐵並非組織自有或控制的交通工具，不可歸入 Scope 1 移動燃燒。',
+      'Scope 2': '雖然高鐵用電，但本組織是購買運輸服務而非直接購買電力。',
+      'Scope 3': '',
+    },
+  },
+];
+
+export interface OrgUnitNode {
+  id: string;
+  name: string;
+  ownershipPct: number;
+  financialControl: boolean;
+  operationalControl: boolean;
+  desc: string;
+  examples: string;
+}
+
+export const ORG_BOUNDARY_UNITS: OrgUnitNode[] = [
+  {
+    id: 'hq',
+    name: '總公司',
+    ownershipPct: 100,
+    financialControl: true,
+    operationalControl: true,
+    desc: '100% 持有，完全具備財務與營運控制權。',
+    examples: '行政辦公用電、公務車、冷媒。',
+  },
+  {
+    id: 'plant_a',
+    name: '示範製造廠（A廠）',
+    ownershipPct: 100,
+    financialControl: true,
+    operationalControl: true,
+    desc: '組織核心製造據點，完全納入三種組織邊界方法。',
+    examples: '天然氣鍋爐、生產線電力、冷凍機冷媒、堆高機。',
+  },
+  {
+    id: 'warehouse_jv',
+    name: '合資物流倉庫',
+    ownershipPct: 50,
+    financialControl: false,
+    operationalControl: true,
+    desc: '與合作夥伴各持股 50%；由本組織主導日常營運，但財務決策需雙方共同同意。',
+    examples: '股權比例法認列 50%；營運控制法認列 100%；財務控制法不納入（依財務報表認列原則）。',
+  },
+  {
+    id: 'branch_sub',
+    name: '海外銷售分公司',
+    ownershipPct: 35,
+    financialControl: false,
+    operationalControl: false,
+    desc: '僅持股 35%，無財務與營運控制權。',
+    examples: '股權比例法認列 35%；財務與營運控制法通常排除於 Scope 1/2，改評估 Scope 3 類別 15（投資）。',
+  },
+];

@@ -1,0 +1,153 @@
+import React, { useState } from 'react';
+import {
+  Bike,
+  Bus,
+  Car,
+  CheckCircle2,
+  Footprints,
+  Info,
+  TrainFront,
+  AlertCircle,
+  type LucideIcon,
+} from 'lucide-react';
+import { useGame } from '../../contexts/GameContext';
+import { EmissionSourceDefinition, SceneId } from '../../types';
+
+interface Props {
+  sceneId: SceneId;
+}
+
+const MODE_ORDER: Array<{
+  mode: NonNullable<EmissionSourceDefinition['commuteMode']>;
+  label: string;
+  Icon: LucideIcon;
+}> = [
+  { mode: 'walk', label: '步行', Icon: Footprints },
+  { mode: 'bike', label: '自行車', Icon: Bike },
+  { mode: 'motorcycle', label: '機車', Icon: Bike },
+  { mode: 'car', label: '汽車', Icon: Car },
+  { mode: 'bus', label: '公車', Icon: Bus },
+  { mode: 'mrt', label: '捷運', Icon: TrainFront },
+];
+
+export const CommuteView: React.FC<Props> = ({ sceneId }) => {
+  const { getSceneData, getEntry, openSurvey, guideMode } = useGame();
+  const { sources } = getSceneData(sceneId);
+  const [hoverId, setHoverId] = useState<string | null>(null);
+
+  const empItems = sources.filter((s) => s.commuteGroup === 'employee');
+  const stuItems = sources.filter((s) => s.commuteGroup === 'student');
+
+  const renderRow = (title: string, desc: string, items: EmissionSourceDefinition[]) => (
+    <div className="card">
+      <div style={{ marginBottom: 12 }}>
+        <h3 style={{ margin: '0 0 4px', fontSize: 18 }}>{title}</h3>
+        <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{desc}</span>
+      </div>
+      <div className="commute-row">
+        {MODE_ORDER.map(({ mode, label, Icon }) => {
+          const item = items.find((i) => i.commuteMode === mode);
+          if (!item) return null;
+          const entry = getEntry(sceneId, item.id);
+          const isHover = hoverId === item.id;
+
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`commute-card ${entry.status === 'passed' ? 'passed' : entry.status === 'error' ? 'error' : ''}`}
+              onClick={() => openSurvey(item.id)}
+              onMouseEnter={() => setHoverId(item.id)}
+              onMouseLeave={() => setHoverId(null)}
+            >
+              <div
+                style={{
+                  width: 52,
+                  height: 52,
+                  borderRadius: 14,
+                  background: mode === 'walk' || mode === 'bike' ? 'var(--green-light)' : 'var(--blue-light)',
+                  color: mode === 'walk' || mode === 'bike' ? 'var(--green)' : 'var(--blue)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Icon size={26} />
+              </div>
+              <div style={{ fontWeight: 700, fontSize: 15 }}>{label}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                {item.commuteMeta?.headcount ?? 0} 人・單程 {item.commuteMeta?.oneWayKm ?? 0} km
+              </div>
+              {entry.status === 'passed' ? (
+                <span className="badge badge-ok">
+                  <CheckCircle2 size={12} /> 已通過
+                </span>
+              ) : entry.status === 'error' ? (
+                <span className="badge badge-err">
+                  <AlertCircle size={12} /> 待修正
+                </span>
+              ) : (
+                <span className="badge badge-muted">點擊調查</span>
+              )}
+
+              {isHover && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    bottom: 'calc(100% + 6px)',
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    width: 210,
+                    background: 'rgba(18,32,26,0.94)',
+                    color: '#fff',
+                    padding: '8px 10px',
+                    borderRadius: 8,
+                    fontSize: 11.5,
+                    textAlign: 'left',
+                    zIndex: 20,
+                    pointerEvents: 'none',
+                  }}
+                >
+                  <div>人數：{item.commuteMeta?.headcount} 人</div>
+                  <div>單程：{item.commuteMeta?.oneWayKm} km（年 {item.commuteMeta?.daysPerYear} 天）</div>
+                  <div>能源／燃料：{item.commuteMeta?.fuelType}</div>
+                  {item.commuteMeta?.vehicleCount !== undefined && (
+                    <div>車輛數：{item.commuteMeta.vehicleCount} 輛</div>
+                  )}
+                </div>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {guideMode && (
+        <div className="guide-banner">
+          <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <strong>通勤調查重點：</strong>
+            滑鼠懸停查看統計資訊，點擊交通方式開啟調查表。切記：步行與自行車僅記錄人數與距離，<strong>不套用燃料燃燒排放係數（排放量為 0）</strong>。
+            {sceneId === 'school' && ' 學校場景已將「教職員工通勤」與「學生通勤」明確分開，不可混併統計！'}
+          </div>
+        </div>
+      )}
+
+      {renderRow(
+        sceneId === 'school' ? '教職員工通勤（Scope 3 類別 7）' : '員工通勤（Scope 3 類別 7）',
+        '橫向六種交通方式；請以年度「延人公里 = 人數 × 單程距離 × 2（來回） × 年度通勤天數」計算。',
+        empItems
+      )}
+
+      {sceneId === 'school' &&
+        renderRow(
+          '學生通勤（與教職員工分開統計）',
+          '獨立記錄學生日常往返校園的六種交通方式，便於辨識校園減碳策略重點。',
+          stuItems
+        )}
+    </div>
+  );
+};

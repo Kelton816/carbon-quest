@@ -1,0 +1,99 @@
+import { UnitConversionSpec } from '../../types';
+
+// 嚴格單位換算規則：依據排放係數實際使用的單位決定換算需求。
+// 僅支援合理科學單位間的換算，絕不隨機要求學生在不必要時換算。
+
+const CONVERSION_MAP: Record<string, { factor: number; explanation: (raw: number, res: number) => string }> = {
+  'kg->t': {
+    factor: 0.001,
+    explanation: (raw, res) => `${raw.toLocaleString()} kg ÷ 1,000 = ${res} t`,
+  },
+  't->kg': {
+    factor: 1000,
+    explanation: (raw, res) => `${raw.toLocaleString()} t × 1,000 = ${res.toLocaleString()} kg`,
+  },
+  'g->kg': {
+    factor: 0.001,
+    explanation: (raw, res) => `${raw.toLocaleString()} g ÷ 1,000 = ${res} kg`,
+  },
+  'mL->L': {
+    factor: 0.001,
+    explanation: (raw, res) => `${raw.toLocaleString()} mL ÷ 1,000 = ${res} L`,
+  },
+  'L->mL': {
+    factor: 1000,
+    explanation: (raw, res) => `${raw.toLocaleString()} L × 1,000 = ${res.toLocaleString()} mL`,
+  },
+  'm->km': {
+    factor: 0.001,
+    explanation: (raw, res) => `${raw.toLocaleString()} m ÷ 1,000 = ${res} km`,
+  },
+  'TWD->TWD1000': {
+    factor: 0.001,
+    explanation: (raw, res) => `${raw.toLocaleString()} 元 ÷ 1,000 = ${res} 千元`,
+  },
+};
+
+export function getUnitConversion(rawValue: number, rawUnit: string, calcUnit: string): UnitConversionSpec {
+  const cleanRaw = rawUnit.trim();
+  const cleanCalc = calcUnit.trim();
+
+  if (cleanRaw === cleanCalc) {
+    return {
+      rawValue,
+      rawUnit: cleanRaw,
+      calcUnit: cleanCalc,
+      factor: 1,
+      convertedValue: rawValue,
+      needsConversion: false,
+      explanation: `原始單位 (${cleanRaw}) 與排放係數計算單位 (${cleanCalc}) 一致，不需換算。`,
+    };
+  }
+
+  const key = `${cleanRaw}->${cleanCalc}`;
+  const rule = CONVERSION_MAP[key];
+  if (rule) {
+    const convertedValue = Number((rawValue * rule.factor).toFixed(6));
+    return {
+      rawValue,
+      rawUnit: cleanRaw,
+      calcUnit: cleanCalc,
+      factor: rule.factor,
+      convertedValue,
+      needsConversion: true,
+      explanation: rule.explanation(rawValue, convertedValue),
+    };
+  }
+
+  return {
+    rawValue,
+    rawUnit: cleanRaw,
+    calcUnit: cleanCalc,
+    factor: 1,
+    convertedValue: rawValue,
+    needsConversion: false,
+    explanation: `請確認活動數據單位 (${cleanRaw}) 與計算單位 (${cleanCalc}) 是否一致。`,
+  };
+}
+
+export function extractFactorDenominator(factorUnit: string): string {
+  const parts = factorUnit.split('/');
+  return parts.length > 1 ? parts[1].trim() : '';
+}
+
+export function formatUnitLabel(unit: string): string {
+  switch (unit) {
+    case 'm3':
+      return 'm³';
+    case 'TWD1000':
+      return '千元';
+    case 't-km':
+      return '延噸公里 (t-km)';
+    case 'p-km':
+      return '延人公里 (p-km)';
+    case 'kWh':
+      return '度 (kWh)';
+    default:
+      return unit;
+  }
+}
