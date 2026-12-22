@@ -554,7 +554,7 @@ export const IsometricSceneMap: React.FC<Props> = ({
 
       {guideMode && (
         <div className="map-overlay-tip">
-          等距 3D 操作：拖曳平移・滾輪縮放・滑鼠懸停查看設備・點擊開啟右側調查表
+          場景操作：拖曳平移・滾輪縮放・滑鼠懸停查看設備・點擊開啟右側調查表
         </div>
       )}
 

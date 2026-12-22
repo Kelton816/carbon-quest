@@ -7,15 +7,15 @@ export const TopBar: React.FC = () => {
 
   return (
     <header className="topbar">
-      <button className="brand" onClick={() => navigate({ page: 'home' })} type="button" aria-label="返回遊戲首頁">
+      <button className="brand" onClick={() => navigate({ page: 'home' })} type="button" aria-label="返回首頁">
         <div className="brand-icon"><Leaf size={20} /></div>
         <div className="brand-text" style={{ textAlign: 'left' }}>
-          <h1>溫室氣體盤查教育遊戲</h1>
+          <h1>溫室氣體盤查互動式教學教材</h1>
           <span>Greenhouse Gas Inventory Learning Simulation</span>
         </div>
       </button>
 
-      <nav className="nav-links" aria-label="遊戲主要導覽">
+      <nav className="nav-links" aria-label="主要導覽">
         <button type="button" className={`nav-btn ${route.page === 'theory' ? 'active' : ''}`} onClick={() => navigate({ page: 'theory', chapter: route.page === 'theory' ? route.chapter : 1 })}>
           <BookOpen size={16} />理論教學
         </button>
@@ -28,7 +28,7 @@ export const TopBar: React.FC = () => {
       </nav>
 
       <div className="topbar-right">
-        <button type="button" className={`settings-button ${route.page === 'settings' ? 'active' : ''}`} onClick={() => navigate({ page: 'settings', scene: route.page === 'scene' ? route.scene : 'factory' })} aria-label="遊戲設定" title="設定">
+        <button type="button" className={`settings-button ${route.page === 'settings' ? 'active' : ''}`} onClick={() => navigate({ page: 'settings', scene: route.page === 'scene' ? route.scene : 'factory' })} aria-label="設定" title="設定">
           <Settings size={19} /><span>設定</span>
         </button>
       </div>

@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "溫室氣體盤查教育遊戲 (Greenhouse Gas Inventory Learning Simulation)",
+  "description": "溫室氣體盤查互動式教學教材 (Greenhouse Gas Inventory Interactive Learning Material)",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

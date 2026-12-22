@@ -29,7 +29,7 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
           <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />
           <div>
             <strong>Scope 3 單據與價值鏈調查：</strong>
-            Scope 3 排放源不一定有對應的 3D 設備。請閱讀以下模擬採購單、運輸單據、差旅及廢棄物聯單，點擊開啟調查表填寫計算，並於下方檢視完整 15 類適用性判定（不強迫計算不適用之類別）。
+            Scope 3 排放源不一定有對應的實體設備。請閱讀以下模擬採購單、運輸單據、差旅及廢棄物聯單，點擊開啟調查表填寫計算，並於下方檢視完整 15 類適用性判定（不強迫計算不適用之類別）。
           </div>
         </div>
       )}

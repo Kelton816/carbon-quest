@@ -12,7 +12,7 @@ export const SettingsPage: React.FC = () => {
 
   return (
     <section className="settings-screen">
-      <div className="settings-heading"><span className="settings-kicker">PREFERENCES</span><h2>遊戲設定</h2><p>調整教學引導，或重置目前盤查場景。</p></div>
+      <div className="settings-heading"><span className="settings-kicker">PREFERENCES</span><h2>教材設定</h2><p>調整教學引導，或重置目前盤查場景。</p></div>
       <div className="settings-list">
         <div className="settings-row">
           <span className="settings-icon"><Compass size={19} /></span>

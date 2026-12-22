@@ -17,7 +17,7 @@ export const HomePage: React.FC = () => {
         <h2>看見排放，<em>理解氣候行動。</em></h2>
         <p>從概念學習開始，走進組織現場辨識排放源、收集活動數據，完成一份可追溯的溫室氣體清冊。</p>
       </section>
-      <section className="home-entry-grid" aria-label="選擇遊戲內容">
+      <section className="home-entry-grid" aria-label="選擇教材內容">
         {entries.map(({ title, english, description, icon: Icon, tone, action, detail }, index) => (
           <button className={`home-entry ${tone}`} key={tone} onClick={action} type="button">
             <span className="home-entry-index">0{index + 1} <span>/{detail}</span></span>

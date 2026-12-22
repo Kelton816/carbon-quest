@@ -20,7 +20,7 @@ const AppShell: React.FC = () => {
         {route.page === 'settings' && <SettingsPage />}
       </main>
       <footer className="footer-note">
-        <span>溫室氣體盤查教育遊戲｜教學模擬資料，非真實企業或學校數據。</span>
+        <span>溫室氣體盤查互動式教學教材｜教學模擬資料，非真實企業或學校數據。</span>
         <span>資料基準日期：2026 年 12 月 19 日（預設採用已公告之 114 年度／2025 年電力排碳係數）</span>
       </footer>
       <SourceModal />
