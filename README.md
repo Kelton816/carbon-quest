@@ -32,3 +32,9 @@ npm run dev
 ```bash
 npm run build
 ```
+
+## 版權聲明
+
+Copyright (c) 2026 Kelton Shen (沈群凱). All rights reserved.
+
+本作品保留所有權利。未經著作權人事先書面同意，不得使用、複製、修改、散布本儲存庫之全部或一部，亦不得據以製作衍生作品。詳見 [LICENSE](LICENSE)。
