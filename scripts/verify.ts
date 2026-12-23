@@ -21,6 +21,7 @@ import { getUnitConversion, ALL_ACTIVITY_UNITS, unitOptionsForSource } from '../
 import type { EmissionSourceDefinition, SceneState, SurveyEntryState } from '../src/types';
 import { buildFixedHintText, buildHintIssues } from '../src/services/aiTutorContext';
 import { formatIncompleteAlert, getIncompleteFields } from '../src/engine/validation/incompleteFields';
+import { AI_DAILY_LIMIT, getAiDailyUsage, isAiQuotaExhausted, recordAiUse, setAiDailyUsage } from '../src/services/aiQuota';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail = '') {
@@ -391,6 +392,29 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   check('提交gating在判分前擋下', submitFn.includes('getIncompleteFields') && submitFn.includes('window.alert(formatIncompleteAlert(incomplete))') &&
     submitFn.indexOf('formatIncompleteAlert') < submitFn.indexOf('validateSurveyEntry') &&
     submitFn.indexOf('formatIncompleteAlert') < submitFn.indexOf('attempts: existing.attempts'));
+}
+
+// 13. AI 助教每人每天 10 次（Shen 決定）：前端 sessionCode 計數、換學生歸零、
+//     後端 sessionCode 上限防繞過超限回 ai_daily_limit_exceeded、前端轉固定提示。
+{
+  check('AI每日上限10次', AI_DAILY_LIMIT === 10);
+  const mem = new Map<string, string>();
+  const storage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v); } };
+  const now = new Date(2026, 11, 23, 12, 0, 0);
+  check('AI計數初始0', getAiDailyUsage('S-AAA', storage, now).count === 0);
+  for (let i = 0; i < 10; i++) recordAiUse('S-AAA', undefined, storage, now);
+  check('AI用滿10次判定耗盡', isAiQuotaExhausted(getAiDailyUsage('S-AAA', storage, now)));
+  check('換一位學生新代碼重新計數', getAiDailyUsage('S-BBB', storage, now).count === 0);
+  check('換日重新計數', getAiDailyUsage('S-AAA', storage, new Date(2026, 11, 24, 9, 0, 0)).count === 0);
+  setAiDailyUsage({ date: '2026-12-23', sessionCode: 'S-CCC', count: 3 }, storage);
+  check('後端used同步不倒退', recordAiUse('S-CCC', 7, storage, now).count === 7 && recordAiUse('S-CCC', 2, storage, now).count === 7);
+  const fs3 = await import('node:fs');
+  const hp = fs3.readFileSync(process.cwd() + '/src/services/hintProvider.ts', 'utf8');
+  check('前端超限轉固定提示明示', hp.includes('今日 AI 助教次數已用完') && hp.includes('固定提示（今日 AI 次數已用完）') && hp.includes('sessionCode'));
+  check('前端先查計數才發請求', hp.indexOf('isAiQuotaExhausted') < hp.indexOf('fetch(AI_HINT_ENDPOINT'));
+  const wk = fs3.readFileSync(process.cwd() + '/backend/worker.js', 'utf8');
+  check('後端session每日10次防繞過', wk.includes('perSessionPerDay: 10') && wk.includes('ai_daily_limit_exceeded') && wk.includes('bySession'));
+  check('後端IP每日300保留', wk.includes('perIpPerDay: 300'));
 }
 
 console.log(failures === 0 ? '\n全部通過' : `\n${failures} 項失敗`);

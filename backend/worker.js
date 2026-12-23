@@ -5,22 +5,29 @@
 //   防洩題：只接收錯誤面向與題目敘述，不接收正確答案；
 //   系統提示限定只給提示、不給答案、只依教材。
 // - GET  /health   : 健康檢查
-// 用量限制：AI 提示每 IP 每分鐘 20 次、每日 300 次；全站每日 3000 次。
+// 用量限制：AI 提示每人（匿名 sessionCode）每日 10 次（Shen 決定，超限前端轉固定提示）；
+// 每 IP 每分鐘 20 次、每日 300 次（班級 20-30 人共用 IP 夠用）；全站每日 3000 次。
 // 計數在 Worker 記憶體（單一 isolate），是防濫用的第一道閘門，
 // 不是精確帳務；金鑰只存在 secret，絕不寫進程式碼。
 
 const PROMPT_VERSION = "ai-hint-v3-2026-12-23";
-const AI_LIMITS = { perIpPerMinute: 20, perIpPerDay: 300, globalPerDay: 3000 };
-const aiUsage = { day: "", global: 0, byIp: new Map() };
+const AI_LIMITS = { perSessionPerDay: 10, perIpPerMinute: 20, perIpPerDay: 300, globalPerDay: 3000 };
+const aiUsage = { day: "", global: 0, byIp: new Map(), bySession: new Map() };
 
-function checkAiRateLimit(request) {
-  const now = new Date();
-  const day = now.toISOString().slice(0, 10);
+function resetAiUsageIfNewDay(now = new Date()) {
+  // 以台灣日期計日，與前端本地日期一致（學生在台灣上課）。
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(now);
   if (aiUsage.day !== day) {
     aiUsage.day = day;
     aiUsage.global = 0;
     aiUsage.byIp.clear();
+    aiUsage.bySession.clear();
   }
+}
+
+function checkAiRateLimit(request) {
+  const now = new Date();
+  resetAiUsageIfNewDay(now);
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
   const minute = Math.floor(now.getTime() / 60000);
   let rec = aiUsage.byIp.get(ip);
@@ -68,13 +75,25 @@ async function handleEvents(request, env) {
 }
 
 async function handleAiHint(request, env) {
+  let ctx;
+  try { ctx = await request.json(); } catch { return json({ ok: false, error: "bad json" }, 400); }
+  // 每人每日 10 次（匿名 sessionCode）：防繞過前端計數，超限回明確錯誤碼。
+  const sessionCode = String(ctx.sessionCode || "").slice(0, 64);
+  resetAiUsageIfNewDay();
+  if (sessionCode && (aiUsage.bySession.get(sessionCode) || 0) >= AI_LIMITS.perSessionPerDay) {
+    return json({ ok: false, error: "ai_daily_limit_exceeded", limit: AI_LIMITS.perSessionPerDay, used: aiUsage.bySession.get(sessionCode) }, 429);
+  }
   const limited = checkAiRateLimit(request);
   if (limited) return json({ ok: false, error: limited }, 429);
   if (!env.GEMINI_API_KEY) {
     return json({ ok: false, error: "ai not configured" }, 503);
   }
-  let ctx;
-  try { ctx = await request.json(); } catch { return json({ ok: false, error: "bad json" }, 400); }
+  // 真的要呼叫 AI 才記一次（session 上限計數）。
+  let sessionUsed = null;
+  if (sessionCode) {
+    sessionUsed = (aiUsage.bySession.get(sessionCode) || 0) + 1;
+    aiUsage.bySession.set(sessionCode, sessionUsed);
+  }
   const issues = Array.isArray(ctx.issues) ? ctx.issues.slice(0, 6) : [];
   const issueText = issues.map((i, idx) => {
     const where = i.step ? `第 ${i.step} 題「${String(i.question || i.field || i.dimension || "").slice(0, 40)}」` : `「${String(i.question || i.field || i.dimension || "").slice(0, 40)}」`;
@@ -113,7 +132,8 @@ async function handleAiHint(request, env) {
   const data = await res.json();
   const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("").trim();
   if (!text) return json({ ok: false, error: "empty ai response" }, 502);
-  return json({ ok: true, hint: text, model, promptVersion: PROMPT_VERSION });
+  return json({ ok: true, hint: text, model, promptVersion: PROMPT_VERSION,
+    aiUsage: sessionUsed === null ? null : { used: sessionUsed, limit: AI_LIMITS.perSessionPerDay, remaining: Math.max(0, AI_LIMITS.perSessionPerDay - sessionUsed) } });
 }
 
 export default {

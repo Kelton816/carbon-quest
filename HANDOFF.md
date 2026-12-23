@@ -3,7 +3,24 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-23（Muse，提交前必填檢查：未填完擋下並列題號）
+最後更新：2026-12-23（Muse，AI 助教每人每天 10 次上限）
+
+## 2026-12-23 AI 助教每人每天 10 次上限（Shen 決定）
+
+- Shen 決定：班級 20–30 人、全班共用 IP 每日 300 次夠用；每人每天 AI 上限 10 次，
+  超過給正常固定提示。
+- 前端 `src/services/aiQuota.ts`：匿名 sessionCode 計數（localStorage
+  `carbon-quest-ai-daily-usage` 存日期＋代碼＋次數）；達 10 次按 AI 直接給固定提示，
+  明示「今日 AI 助教次數已用完（每天 10 次），以下改給固定提示」，
+  label「固定提示（今日 AI 次數已用完）」，不發請求。換一位學生新 sessionCode
+  自動重新計數（代碼不符歸零），換日亦歸零。AI 成功後以後端回傳 used 同步計數。
+- 後端 Worker：以 sessionCode 每日 10 次上限防繞過（台灣日期計日），
+  超限回 429 `ai_daily_limit_exceeded`，前端收到同步本地計數並轉固定提示；
+  成功回應附 `aiUsage {used, limit, remaining}`。每 IP 20/分、300/日、
+  全站 3000/日保留。已部署，secret 保留（/health aiConfigured true、
+  collectEnabled false）；本機模擬第 11 次 429、換 session 重新計數，
+  線上假 sessionCode 實測 aiUsage 正常。
+- 驗證：`npm run verify` 722 項全過（新增 AI 上限 10 項）、tsc、build 通過。
 
 ## 2026-12-23 提交前必填檢查（Shen 授權）
 

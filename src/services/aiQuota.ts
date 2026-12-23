@@ -1,0 +1,93 @@
+/**
+ * AI 助教每日次數上限（Shen 決定：每人每天 10 次，超過給固定提示）。
+ *
+ * 前端以匿名 sessionCode 計數（localStorage 存日期＋代碼＋次數）；
+ * 「換一位學生」產生新 sessionCode 後自動重新計數（代碼不符即歸零）。
+ * 後端 Worker 同樣以 sessionCode 做每日 10 次上限防繞過，
+ * 超限回 error: 'ai_daily_limit_exceeded'，前端轉固定提示。
+ * 班級 20–30 人共用 IP 時，後端每 IP 每日 300 次仍夠用。
+ */
+
+export const AI_DAILY_LIMIT = 10;
+export const AI_DAILY_LIMIT_ERROR = 'ai_daily_limit_exceeded';
+export const AI_QUOTA_STORAGE_KEY = 'carbon-quest-ai-daily-usage';
+
+export interface AiDailyUsage {
+  /** 本地日期 YYYY-MM-DD */
+  date: string;
+  sessionCode: string;
+  count: number;
+}
+
+export interface QuotaStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+export function todayKey(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function defaultStorage(): QuotaStorage | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 讀今日用量；日期或 sessionCode 不符（換日／換一位學生）視為 0。 */
+export function getAiDailyUsage(
+  sessionCode: string,
+  storage: QuotaStorage | null = defaultStorage(),
+  now = new Date(),
+): AiDailyUsage {
+  const fresh: AiDailyUsage = { date: todayKey(now), sessionCode, count: 0 };
+  if (!storage) return fresh;
+  try {
+    const raw = storage.getItem(AI_QUOTA_STORAGE_KEY);
+    if (!raw) return fresh;
+    const parsed = JSON.parse(raw) as Partial<AiDailyUsage>;
+    if (parsed.date !== fresh.date || parsed.sessionCode !== sessionCode) return fresh;
+    const count = Number(parsed.count);
+    return { ...fresh, count: Number.isFinite(count) && count > 0 ? Math.floor(count) : 0 };
+  } catch {
+    return fresh;
+  }
+}
+
+export function setAiDailyUsage(
+  usage: AiDailyUsage,
+  storage: QuotaStorage | null = defaultStorage(),
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(AI_QUOTA_STORAGE_KEY, JSON.stringify(usage));
+  } catch {
+    // 忽略寫入失敗（後端上限仍防繞過）
+  }
+}
+
+/** AI 成功回應後記一次（或以後端回傳的 used 同步，避免前後端不一致）。 */
+export function recordAiUse(
+  sessionCode: string,
+  serverUsed?: number,
+  storage: QuotaStorage | null = defaultStorage(),
+  now = new Date(),
+): AiDailyUsage {
+  const current = getAiDailyUsage(sessionCode, storage, now);
+  const count =
+    typeof serverUsed === 'number' && Number.isFinite(serverUsed)
+      ? Math.max(current.count, Math.floor(serverUsed))
+      : current.count + 1;
+  const next = { ...current, count };
+  setAiDailyUsage(next, storage);
+  return next;
+}
+
+export function isAiQuotaExhausted(usage: AiDailyUsage): boolean {
+  return usage.count >= AI_DAILY_LIMIT;
+}
