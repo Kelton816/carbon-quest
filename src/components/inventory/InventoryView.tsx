@@ -126,7 +126,7 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
                 const zone = zones.find((z) => z.id === src.zoneId);
                 const entry = getEntry(sceneId, src.id);
                 const status = getSourceAuditStatus(src, state);
-                const factor = EF_BY_ID[entry.selectedFactorId || src.expectedFactorId];
+                const factor = EF_BY_ID[entry.selectedFactorId];
                 const calculation = calculateSourceEmission(src, entry);
                 const conv = getUnitConversion(
                   src.rawActivityValue,
@@ -150,7 +150,7 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
                     </td>
                     <td>
                       <strong>{src.name}</strong>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{src.sourceCategory}・{src.energyOrFuelType}</div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{entry.status === 'passed' ? `${src.sourceCategory}・` : ''}{src.energyOrFuelType}</div>
                     </td>
                     <td>
                       <span className={`badge ${statusBadge}`}>{status}</span>

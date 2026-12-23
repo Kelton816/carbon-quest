@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { AlertCircle, CheckCircle2, FileText, Info } from 'lucide-react';
 import { useGame } from '../../contexts/GameContext';
 import { SCOPE3_CATEGORIES } from '../../data/theory/theoryData';
@@ -21,6 +21,11 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
 
   const { sources } = getSceneData(sceneId);
   const docSources = sources.filter((s) => !!s.documentRef);
+  // 建議判定與原因在學生送出判斷後才顯示，避免照抄答案。
+  const [assessmentsSubmitted, setAssessmentsSubmitted] = useState(false);
+  const allAssessed = SCOPE3_CATEGORIES.every(
+    (cat) => sceneStates[sceneId].selectedScope3Assessments[cat.number]
+  );
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -109,7 +114,7 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
           Scope 3 完整 15 類別適用性檢核（{sceneId === 'factory' ? '一般工廠' : '明德示範大學'}）
         </h3>
         <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)' }}>
-          依據組織實際活動與邊界區分「適用 / 不適用 / 尚待判斷」。不適用之類別不需強行編造排放量。
+          依據組織實際活動與邊界區分「適用 / 不適用 / 尚待判斷」。活動存在但資料還沒收集，仍是「適用」。全部判斷完按「送出適用性判斷」，才會顯示建議判定與原因。
         </p>
 
         <div className="data-table-wrap">
@@ -118,9 +123,9 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
               <tr>
                 <th>類別</th>
                 <th>名稱</th>
-                <th>建議判定</th>
                 <th>您的判斷</th>
-                <th>判定原因說明</th>
+                {assessmentsSubmitted && <th>建議判定</th>}
+                {assessmentsSubmitted && <th>判定原因說明</th>}
               </tr>
             </thead>
             <tbody>
@@ -137,26 +142,18 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
                       <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{cat.nameEn}</div>
                     </td>
                     <td>
-                      <span
-                        className={`badge ${
-                          suggested === '適用' ? 'badge-ok' : suggested === '尚待判斷' ? 'badge-warn' : 'badge-muted'
-                        }`}
-                      >
-                        {suggested}
-                      </span>
-                    </td>
-                    <td>
                       <select
                         className="form-control"
                         style={{ padding: '4px 8px', fontSize: 12.5, minWidth: 110 }}
                         value={chosen}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          setAssessmentsSubmitted(false);
                           setScope3Assessment(
                             sceneId,
                             cat.number,
                             e.target.value as '適用' | '不適用' | '尚待判斷' | ''
-                          )
-                        }
+                          );
+                        }}
                       >
                         <option value="">待選擇</option>
                         <option value="適用">適用</option>
@@ -164,12 +161,36 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
                         <option value="尚待判斷">尚待判斷</option>
                       </select>
                     </td>
-                    <td style={{ fontSize: 12.5 }}>{reason}</td>
+                    {assessmentsSubmitted && (
+                      <td>
+                        <span
+                          className={`badge ${
+                            suggested === '適用' ? 'badge-ok' : suggested === '尚待判斷' ? 'badge-warn' : 'badge-muted'
+                          }`}
+                        >
+                          {suggested}
+                        </span>
+                        {chosen !== suggested && (
+                          <div style={{ fontSize: 11.5, color: 'var(--red)', marginTop: 4 }}>與您的判斷不同，請再想想</div>
+                        )}
+                      </td>
+                    )}
+                    {assessmentsSubmitted && <td style={{ fontSize: 12.5 }}>{reason}</td>}
                   </tr>
                 );
               })}
             </tbody>
           </table>
+        </div>
+        <div style={{ marginTop: 12, display: 'flex', justifyContent: 'flex-end' }}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!allAssessed || assessmentsSubmitted}
+            onClick={() => setAssessmentsSubmitted(true)}
+          >
+            {assessmentsSubmitted ? '已送出，可對照建議判定' : allAssessed ? '送出適用性判斷' : '15 類全部判斷後才能送出'}
+          </button>
         </div>
       </div>
     </div>

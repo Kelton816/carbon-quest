@@ -46,8 +46,8 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
     const audit = state.zoneAudits[zone.id];
     const touched = items.some((source) => state.entries[source.id] && state.entries[source.id].status !== 'pending');
     const completedItems = items.filter((source) => state.entries[source.id]?.status === 'passed').length;
-    const done = items.length === 0 || audit?.passed === true;
-    return { zone, items, audit, done, touched, completedItems, progress: items.length ? Math.round(completedItems / items.length * 100) : done ? 100 : 0 };
+    const done = items.length > 0 && audit?.passed === true;
+    return { zone, items, audit, done, touched, completedItems, empty: items.length === 0, progress: items.length ? Math.round(completedItems / items.length * 100) : 0 };
   }), [regionalZones, sources, state]);
 
   useEffect(() => {
@@ -80,7 +80,7 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
     results: Boolean(state.inventoryAudit?.passed),
   };
   const completedSteps = doneAreas + (docsComplete ? 1 : 0) + (commuteComplete ? 1 : 0) + (state.inventoryAudit?.passed ? 1 : 0);
-  const totalSteps = regionalZones.length + 3;
+  const totalSteps = areaStatus.filter((item) => !item.empty).length + 3;
 
   return (
     <div className="fieldwork-shell">
@@ -111,8 +111,8 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
           <div className="area-progress-line" role="progressbar" aria-valuemin={0} aria-valuemax={regionalZones.length} aria-valuenow={doneAreas} aria-valuetext={`已完成 ${doneAreas} / ${regionalZones.length} 個區域`}><i style={{ width: `${regionalZones.length ? Math.round(doneAreas / regionalZones.length * 100) : 0}%` }} /></div>
         </div>
         <div className="area-step-strip" aria-label="區域調查步驟">
-          {areaStatus.map(({ zone, done, touched, progress }, index) => <button type="button" key={zone.id} onClick={() => selectZone(zone.id)} className={`area-step ${zone.id === selectedZone.id ? 'active' : ''} ${done ? 'done' : touched ? 'in-progress' : ''}`}>
-            <strong>{zone.shortName}</strong><small>{done ? '已完成' : touched ? '進行中' : '未開始'}</small><span className="area-step-track"><i style={{ width: `${progress}%` }} /></span>
+          {areaStatus.map(({ zone, done, touched, progress, empty }, index) => <button type="button" key={zone.id} onClick={() => selectZone(zone.id)} className={`area-step ${zone.id === selectedZone.id ? 'active' : ''} ${done ? 'done' : touched ? 'in-progress' : ''}`}>
+            <strong>{zone.shortName}</strong><small>{done ? '已完成' : empty ? '至 Scope 3 階段' : touched ? '進行中' : '未開始'}</small><span className="area-step-track"><i style={{ width: `${progress}%` }} /></span>
           </button>)}
         </div>
         <div className="area-heading"><div><span className="settings-kicker">區域 {currentAreaIndex + 1} / {regionalZones.length}</span><h3>{selectedZone.name}</h3><p>{selectedZone.description}</p></div><div className="area-heading-actions">
@@ -125,7 +125,7 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
             <section className="area-reference-card">
               <h4>已知調查資料</h4>
               {referenceSource ? <>
-                <dl><div><dt>調查項目</dt><dd>{referenceSource.equipmentName || referenceSource.name}</dd></div><div><dt>用途</dt><dd>{referenceSource.purpose}</dd></div><div><dt>排放活動／能源</dt><dd>{referenceSource.sourceCategory}・{referenceSource.energyOrFuelType}</dd></div><div><dt>數量</dt><dd>{referenceSource.quantity.toLocaleString()} {referenceSource.quantityUnit}</dd></div><div><dt>原始活動數據</dt><dd>{referenceSource.rawActivityValue.toLocaleString()} {referenceSource.rawActivityUnit}</dd></div></dl>
+                <dl><div><dt>調查項目</dt><dd>{referenceSource.equipmentName || referenceSource.name}</dd></div><div><dt>用途</dt><dd>{referenceSource.purpose}</dd></div><div><dt>能源／燃料／物質</dt><dd>{referenceSource.energyOrFuelType}</dd></div><div><dt>數量</dt><dd>{referenceSource.quantity.toLocaleString()} {referenceSource.quantityUnit}</dd></div><div><dt>原始活動數據</dt><dd>{referenceSource.rawActivityValue.toLocaleString()} {referenceSource.rawActivityUnit}</dd></div></dl>
                 <p>{referenceSource.knownDataSummary}</p><small>資料來源：{referenceSource.dataSourceNote}</small>
               </> : <p>本區沒有需要在此階段調查的設備項目；相關單據請至 Scope 3 調查階段處理。</p>}
             </section>
@@ -146,7 +146,7 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
             const status = auditIssues.length ? '待修正' : entry?.status === 'passed' ? '已完成' : entry?.status === 'error' ? '待修正' : entry?.status === 'draft' ? '進行中' : '未開始';
             const selected = selectedSource?.id === source.id;
             return <button type="button" key={source.id} className={`area-source-option ${selected ? 'selected' : ''} ${auditIssues.length || entry?.status === 'error' ? 'has-error' : ''}`} aria-pressed={selected} onClick={() => setSelectedSourceId(source.id)}>
-              <span className={`source-status-dot ${auditIssues.length ? 'error' : entry?.status ?? 'pending'}`} /><span className="area-option-copy"><strong>{source.equipmentName || source.name}</strong><small>{source.sourceCategory}・{source.energyOrFuelType}</small></span><em>{status}</em>
+              <span className={`source-status-dot ${auditIssues.length ? 'error' : entry?.status ?? 'pending'}`} /><span className="area-option-copy"><strong>{source.equipmentName || source.name}</strong><small>{source.energyOrFuelType}</small></span><em>{status}</em>
             </button>;
           })}
               </div>

@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Compass, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Compass, RotateCcw, Sparkles, UserRoundPlus } from 'lucide-react';
+import { getHintMode, setHintMode, HintMode } from '../../services/hintProvider';
+import { getSessionCode, rotateSessionCode } from '../../services/eventLogger';
 import { useGame } from '../../contexts/GameContext';
 import { SceneId } from '../../types';
 
@@ -7,6 +9,20 @@ export const SettingsPage: React.FC = () => {
   const { route, guideMode, toggleGuideMode, resetScene, sceneStates, getSceneData } = useGame();
   const scene: SceneId = route.page === 'settings' ? route.scene ?? 'factory' : 'factory';
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmNewStudent, setConfirmNewStudent] = useState(false);
+  const [aiMode, setAiMode] = useState<HintMode>(() => getHintMode());
+  const [sessionCode, setSessionCode] = useState(() => getSessionCode());
+  const toggleAiMode = () => {
+    const next: HintMode = aiMode === 'ai' ? 'fixed' : 'ai';
+    setHintMode(next);
+    setAiMode(next);
+  };
+  const startNewStudent = () => {
+    resetScene('factory');
+    resetScene('school');
+    setSessionCode(rotateSessionCode());
+    setConfirmNewStudent(false);
+  };
   const done = Object.values(sceneStates[scene].entries).filter((entry) => entry.status === 'passed').length;
   const total = getSceneData(scene).sources.length;
 
@@ -19,12 +35,29 @@ export const SettingsPage: React.FC = () => {
           <span className="settings-label"><strong>教學引導</strong><small>{guideMode ? '依照目前問題顯示步驟、觀察重點與原理說明' : '已關閉主動引導；調查表和錯誤狀態仍會正常運作'}</small></span>
           <button type="button" className={`switch-control ${guideMode ? 'enabled' : ''}`} role="switch" aria-checked={guideMode} onClick={toggleGuideMode}><span /></button>
         </div>
+        <div className="settings-row">
+          <span className="settings-icon"><Sparkles size={19} /></span>
+          <span className="settings-label"><strong>AI 助教</strong><small>{aiMode === 'ai' ? '開啟：答錯時可請 AI 助教提問引導（只給提示、不給答案）' : '關閉：只使用教材固定提示。正式實驗期間請固定此設定，不要中途切換'}</small></span>
+          <button type="button" className={`switch-control ${aiMode === 'ai' ? 'enabled' : ''}`} role="switch" aria-checked={aiMode === 'ai'} onClick={toggleAiMode}><span /></button>
+        </div>
+        <div className="settings-row">
+          <span className="settings-icon"><UserRoundPlus size={19} /></span>
+          <span className="settings-label"><strong>換一位學生／重新開始</strong><small>目前匿名代碼 {sessionCode}。共用電腦換人時按此清除進度並產生新代碼，避免紀錄混在一起</small></span>
+          <button type="button" className="btn" onClick={() => setConfirmNewStudent(true)}><UserRoundPlus size={15} />換一位學生</button>
+        </div>
         <div className="settings-row reset-row">
           <span className="settings-icon"><RotateCcw size={19} /></span>
           <span className="settings-label"><strong>重置目前場景</strong><small>{scene === 'factory' ? '工廠盤查' : '學校盤查'}・已通過 {done}/{total} 項；進度會自動保存在此瀏覽器</small></span>
           <button type="button" className="btn btn-danger" onClick={() => setConfirmReset(true)}><RotateCcw size={15} />重置場景</button>
         </div>
       </div>
+      {confirmNewStudent && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="new-student-title">
+        <div className="modal-card reset-confirm-card">
+          <div className="reset-confirm-title"><AlertTriangle size={22} /><h3 id="new-student-title">換一位學生？</h3></div>
+          <p>將清除工廠與學校兩個場景的進度，並產生新的匿名代碼。理論學習進度保留。</p>
+          <div className="reset-confirm-actions"><button type="button" className="btn" onClick={() => setConfirmNewStudent(false)}>取消</button><button type="button" className="btn btn-danger" onClick={startNewStudent}>確認換人</button></div>
+        </div>
+      </div>}
       {confirmReset && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="reset-title">
         <div className="modal-card reset-confirm-card">
           <div className="reset-confirm-title"><AlertTriangle size={22} /><h3 id="reset-title">確認重置場景？</h3></div>

@@ -141,7 +141,7 @@ export const CommuteView: React.FC<Props> = ({ sceneId }) => {
       )}
 
       {renderRow(
-        sceneId === 'school' ? '教職員工通勤（Scope 3 類別 7）' : '員工通勤（Scope 3 類別 7）',
+        sceneId === 'school' ? '教職員工通勤' : '員工通勤',
         '橫向六種交通方式；請以年度「延人公里 = 人數 × 單程距離 × 2（來回） × 年度通勤天數」計算。',
         empItems
       )}

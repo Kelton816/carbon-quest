@@ -1,23 +1,18 @@
 /**
  * AI 助教提示接口（Hint Provider）
  *
- * 設計目的：提示來源與介面解耦。介面只認 HintProvider 接口，
- * 不認實作，因此固定提示與 AI 提示可以互換，引擎與畫面不用改。
+ * 提示來源與介面解耦：固定提示與 AI 提示可互換，引擎與畫面不用改。
  *
- * 目前模式：'ai'（AI 助教）——透過後端代理呼叫 Google Gemini，
- * 失敗或逾時自動退回固定提示。論文實驗的無 AI 版切回 'fixed' 即可。
- *
- * 之後接 AI 模型時：
- * 1. 新增 AiHintProvider，透過後端代理（proxy）呼叫模型 API，
- *    API key 只能放在代理端，絕不能寫進前端。
- * 2. 把 HINT_PROVIDER_MODE 切換為 'ai'。
- * 3. requestHint 已內建 fallback：AI 失敗或逾時自動退回固定提示，
- *    學生不會卡住。
+ * AI 開／關（實驗期間應固定，不要中途切換）：
+ * - 網址參數優先：?ai=on 開、?ai=off 關（例如發給實驗組／對照組不同連結）。
+ * - 其次讀教材設定頁的開關（localStorage 'carbon-quest-ai-mode'）。
+ * - 都沒有時預設開（'ai'）。
  *
  * 防洩題原則：HintContext 只包含學生看得到的資訊（題目敘述、
  * 觀察重點、自己答錯的面向與訊息、嘗試次數），不包含正確答案
- * （如預期 Scope 分類、正確係數、標準排放量），避免 AI 直接講出答案。
- * AI 提示詞規則：只給提示不給答案、只根據教材內容回答。
+ * （預期 Scope、正確係數、標準排放量）。觀察重點與檢查訊息
+ * 已改為只提示「看哪裡」、不給結論，送出前逐字檢查過。
+ * API key 只存在後端代理（Cloudflare Worker secret），前端不持有。
  */
 
 export interface HintIssue {
@@ -27,98 +22,101 @@ export interface HintIssue {
 }
 
 export interface HintContext {
-  /** 排放源名稱（學生看得到的題目資訊） */
   sourceName: string;
-  /** 設備／單據名稱 */
   equipmentName: string;
-  /** 用途敘述 */
   purpose: string;
-  /** 教材的觀察重點 */
   teachingObservation: string;
-  /** 目前引導步驟（1–5） */
   guideStep: number;
-  /** 已提交檢查的次數 */
   attemptLevel: number;
-  /** 本次檢查發現的問題（不含正確答案） */
   issues: HintIssue[];
   /** 教材預先編排的分層固定提示（fallback 與 fixed 模式使用） */
   fixedHint: string;
 }
 
-export interface HintProvider {
-  id: 'fixed' | 'ai';
+export type HintMode = 'fixed' | 'ai';
+export type HintSource = 'ai' | 'fixed';
+
+export interface HintResult {
+  text: string;
+  /** 實際來源：AI 即時生成，或固定提示（含 AI 連不上時的 fallback） */
+  source: HintSource;
+  /** 畫面標示：AI 成功才標「AI 助教」，固定提示標「固定提示」 */
   label: string;
-  getHint(context: HintContext): Promise<string>;
+  model?: string;
+  promptVersion?: string;
 }
 
-/** 固定提示實作：原封不動回傳教材的分層提示。 */
-export const fixedHintProvider: HintProvider = {
-  id: 'fixed',
-  label: '固定提示模式',
-  async getHint(context: HintContext): Promise<string> {
-    return context.fixedHint;
-  },
-};
+const AI_MODE_STORAGE_KEY = 'carbon-quest-ai-mode';
 
-/**
- * 目前啟用的提示模式。
- * 'fixed' = 固定提示（論文實驗的無 AI 版也是這個模式）；
- * 'ai' = AI 即時提示（需先完成 AiHintProvider 與後端代理）。
- */
-export const HINT_PROVIDER_MODE: 'fixed' | 'ai' = 'ai';
+/** 目前 AI 模式：網址參數 > 設定頁開關 > 預設開。 */
+export function getHintMode(): HintMode {
+  try {
+    const param = new URLSearchParams(window.location.search).get('ai');
+    if (param === 'off' || param === 'fixed') return 'fixed';
+    if (param === 'on' || param === 'ai') return 'ai';
+    const saved = window.localStorage.getItem(AI_MODE_STORAGE_KEY);
+    if (saved === 'fixed' || saved === 'ai') return saved;
+  } catch {
+    // 無 window/localStorage 時用預設
+  }
+  return 'ai';
+}
+
+/** 設定頁開關寫入（網址參數存在時仍以網址為準）。 */
+export function setHintMode(mode: HintMode): void {
+  try {
+    window.localStorage.setItem(AI_MODE_STORAGE_KEY, mode);
+  } catch {
+    // 忽略寫入失敗
+  }
+}
 
 const AI_HINT_ENDPOINT =
   'https://carbon-quest-events.1011139867aa.workers.dev/ai-hint';
 
 /**
- * AI 提示實作：透過後端代理呼叫 Google Gemini。
- * API key 只存在後端 secret，前端不持有金鑰；
- * 只送出 HintContext（不含正確答案）。失敗時 requestHint 退回固定提示。
+ * 向目前模式要提示。AI 失敗或逾時退回固定提示，
+ * 並如實標示來源，不把固定提示冒充 AI 助教。
  */
-export const aiHintProvider: HintProvider = {
-  id: 'ai',
-  label: 'AI 助教',
-  async getHint(context: HintContext): Promise<string> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
-    try {
-      const res = await fetch(AI_HINT_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sourceName: context.sourceName,
-          equipmentName: context.equipmentName,
-          purpose: context.purpose,
-          teachingObservation: context.teachingObservation,
-          guideStep: context.guideStep,
-          attemptLevel: context.attemptLevel,
-          issues: context.issues,
-        }),
-        signal: controller.signal,
-      });
-      if (!res.ok) throw new Error(`ai-hint ${res.status}`);
-      const data = (await res.json()) as { ok?: boolean; hint?: string };
-      if (!data.ok || !data.hint) throw new Error('ai-hint empty');
-      return data.hint;
-    } finally {
-      clearTimeout(timer);
-    }
-  },
-};
-
-export function getHintProvider(): HintProvider {
-  return HINT_PROVIDER_MODE === 'ai' ? aiHintProvider : fixedHintProvider;
-}
-
-/**
- * 介面統一入口：向目前的提示提供者要提示。
- * 任何失敗都退回固定提示，確保學生永遠拿得到提示。
- */
-export async function requestHint(context: HintContext): Promise<string> {
+export async function requestHint(context: HintContext): Promise<HintResult> {
+  if (getHintMode() === 'fixed') {
+    return { text: context.fixedHint, source: 'fixed', label: '固定提示' };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
   try {
-    const hint = await getHintProvider().getHint(context);
-    return hint && hint.trim() ? hint : context.fixedHint;
+    const res = await fetch(AI_HINT_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sourceName: context.sourceName,
+        equipmentName: context.equipmentName,
+        purpose: context.purpose,
+        teachingObservation: context.teachingObservation,
+        guideStep: context.guideStep,
+        attemptLevel: context.attemptLevel,
+        issues: context.issues,
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`ai-hint ${res.status}`);
+    const data = (await res.json()) as {
+      ok?: boolean;
+      hint?: string;
+      model?: string;
+      promptVersion?: string;
+    };
+    if (!data.ok || !data.hint || !data.hint.trim()) throw new Error('ai-hint empty');
+    return {
+      text: data.hint,
+      source: 'ai',
+      label: 'AI 助教',
+      model: data.model,
+      promptVersion: data.promptVersion,
+    };
   } catch {
-    return context.fixedHint;
+    return { text: context.fixedHint, source: 'fixed', label: '固定提示（AI 助教連不上）' };
+  } finally {
+    clearTimeout(timer);
   }
 }

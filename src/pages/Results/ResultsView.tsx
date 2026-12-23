@@ -22,14 +22,15 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
   let s1 = 0;
   let s2 = 0;
   let s3 = 0;
-  const passedItems = sources.filter((s) => state.entries[s.id]?.status === 'passed');
+  const passedItems = sources.filter((s) => state.entries[s.id]?.status === 'passed' && state.entries[s.id]?.isIncluded);
 
   passedItems.forEach((s) => {
     const calculation = calculateSourceEmission(s, getEntry(sceneId, s.id));
     const val = calculation?.supported ? calculation.tCO2e : 0;
-    if (s.expectedScope === 'Scope 1') s1 += val;
-    else if (s.expectedScope === 'Scope 2') s2 += val;
-    else if (s.expectedScope === 'Scope 3') s3 += val;
+    const scope = getEntry(sceneId, s.id).selectedScope;
+    if (scope === 'Scope 1') s1 += val;
+    else if (scope === 'Scope 2') s2 += val;
+    else if (scope === 'Scope 3') s3 += val;
   });
 
   s1 = roundStatutoryTCO2e(s1);
@@ -210,7 +211,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
                   return (
                     <tr key={s.id}>
                       <td><strong>{s.code}</strong> {s.name}</td>
-                      <td>{s.expectedScope}</td>
+                      <td>{entry.selectedScope}</td>
                       <td>{entry.activityInput} {entry.activityUnitInput}</td>
                       <td>{f ? `${f.value} ${f.unit}` : '—'}</td>
                       <td><strong>{calculation?.supported ? calculation.tCO2e.toFixed(3) : '—'}</strong><div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{calculation?.formula.join('； ')}</div></td>

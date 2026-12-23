@@ -1,0 +1,109 @@
+# HANDOFF — 溫室氣體盤查互動式教學教材交接文件
+
+> 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
+> 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
+
+最後更新：2026-12-23（Muse，照陳文盛教授 2026-12-23 回信意見完善）
+
+## 這是什麼
+
+- 溫室氣體盤查互動式教學教材（不是遊戲，沒有金幣/XP/解鎖）。
+- 網站：https://kelton816.github.io/carbon-quest/
+- Repo：https://github.com/Kelton816/carbon-quest（公開，LICENSE 保留所有權利）
+- 論文方向：互動式教學 vs 傳統講授（整體方法效果），招募目標 162 人。
+  AI 助教是可開關模組；實驗時開或關要先定、全程固定（待與楊悠娟教授討論，
+  因為實驗組開 AI、對照組講授會分不出效果來自教材還是 AI）。
+- 指導：楊悠娟教授（教學與研究設計）、陳文盛教授（正確性與工程審查）。
+
+## 目前進度（2026-12-23）
+
+- 理論三章、工廠場景（20 項）、學校場景（23 項，教職員/學生通勤雙軌）完成並上線。
+- AI 助教已串接 Google Gemini（gemini-3.5-flash-lite），經 Cloudflare Worker 代理，
+  只給提示、不給答案；實測可回應。
+- 研究事件紀錄已接線，**收集開關前後端都 OFF**，目前不收集任何學生資料。
+- 育秀盃初賽已送件（編號 SA244196），與本 repo 程式無直接關係。
+
+## 2026-12-23 這次修了什麼（陳教授回信意見）
+
+A. 答案洩露（最優先）
+- 全部 `teachingObservation` 改寫為只提示「看哪裡」、不給結論
+  （不寫正確 Scope、類別編號、正確係數值）；區域 `teachingTip`/`description`、
+  組織電價說明一併改掉。
+- 調查表標題「類別：…」送出前隱藏；區域項目清單、已知資料卡、清冊表
+  不再預先顯示排放源類別；通勤標題不再寫 Scope 3 類別 7。
+- Scope 3「建議判定＋判定原因」改為 15 類全部判斷並按「送出適用性判斷」後才顯示。
+- 答錯回饋分層：第一次只給欄位說明並引導問 AI 助教（不給固定提示）；
+  第二次第一層固定提示；第三次第二層；第四次以上才展開解題步驟。
+  檢查訊息（message/reason/suggestion）全部改為不洩露正確 Scope/係數/數值。
+- 送 AI 的欄位（sourceName/equipmentName/purpose/teachingObservation/issues）
+  逐字檢查無答案；`scripts/verify.ts` 有自動洩露檢查。
+
+B. 三個錯誤
+- Scope 3 類別 3（燃料與能源相關活動）工廠/學校皆改「適用」
+  （活動存在、資料未收集是兩回事），`src/data/theory/theoryData.ts`。
+- 取消勾選「納入清冊」：validator 報錯不通過；稽核狀態與總量
+  （`inventoryAuditor.ts`、`ResultsView.tsx`）都不計入。
+- 工廠廢棄物區初始「已完成 1/10」修正：空區域不算完成，
+  標示「至 Scope 3 階段」，初始進度 0。
+
+C. 實驗前
+- AI 開關：設定頁開關 + 網址參數 `?ai=on`/`?ai=off`（網址優先），預設開，
+  不必改程式重新部署（`src/services/hintProvider.ts`）。
+- AI fallback 固定提示如實標「固定提示」，不冒充 AI 助教；
+  事件紀錄記提示來源、提示全文、模型名、prompt 版本。
+- 事件紀錄即時送出、失敗保留佇列自動重試、離開頁面 sendBeacon 補送；
+  設定頁「換一位學生」清進度並產生新匿名代碼（共用電腦防混人）。
+  收集開關仍 OFF。
+- 後端程式放進 repo `backend/worker.js`（不含金鑰，見 `backend/README.md`）；
+  Worker 加用量上限（每 IP 每分鐘 20、每日 300、全站每日 3000）與 prompt 版本回傳。
+- 文件更新：README 不再寫「純前端、無後端」；`DATA_GOVERNANCE.md`
+  柴油補固定燃燒 CH₄=3/N₂O=0.6（移動燃燒 3.9/3.9 分列）。
+- 學校場景程式層面檢查：23 項正確答案全過、雙軌通勤各 6 項、整本稽核通過
+  （`npm run verify`）。網頁逐題操作仍建議人工走一遍。
+
+驗證：`npm run verify` 310 項檢查全過（43 題正確答案、發電機 2.688 t、
+單位等值、洩露檢查、初始進度、取消勾選、類別 3、兩場景整本稽核）；
+`npx tsc --noEmit`、`npm run build` 通過。
+
+## 還剩什麼／下一步建議
+
+1. 實驗設計與楊教授確認：AI 開或關、全程固定；前後測與延宕測、倫理同意。
+2. 正式實驗前才開收集：前端 `EVENT_COLLECTION_ENABLED=true` +
+   後端 `COLLECT_ENABLED=true` 同時開；結束後下載資料並刪除雲端副本。
+3. 單位換算獨立單元、合作社邊界判斷題：已查證、規劃中，尚未實作。
+4. 學校場景人工逐題走一遍（教授只用程式驗算過）。
+5. hintLevel1/2 與 solutionSteps 本身含答案型內容，靠分層延後揭露；
+   若要更嚴，可再改寫成不含結論的版本。
+6. 後端用量計數在 Worker 記憶體（單 isolate），是防濫用閘門非精確帳務；
+   正式實驗若需精確上限，改 D1 計數。
+
+## 重要檔案位置
+
+- 前端：`src/`（data 情境與係數、engine 計算/驗證/稽核、components 畫面、
+  services AI 與事件紀錄、contexts 狀態與 localStorage 進度）
+- 後端：`backend/worker.js`、`backend/README.md`
+- 驗證：`scripts/verify.ts`（`npm run verify`）
+- 資料治理：`DATA_GOVERNANCE.md`；版權：`LICENSE`
+- 部署：push 到 GitHub main 後 GitHub Pages 自動更新網站。
+
+## 後端位置與開關狀態
+
+- Cloudflare Worker：`carbon-quest-events`
+  （https://carbon-quest-events.1011139867aa.workers.dev）
+- D1 資料庫：`carbon-quest-events`（events 表，目前空的）
+- `GET /health` 可看 `collectEnabled`（目前 false）、`aiConfigured`（true）、prompt 版本。
+- 前端開關：`src/services/eventLogger.ts` 的 `EVENT_COLLECTION_ENABLED`（false）。
+
+## 注意事項（不要踩）
+
+- **金鑰絕不上 GitHub**：`GEMINI_API_KEY` 只存在 Cloudflare Worker secret。
+  推程式前掃描要推的檔案（金鑰格式、`.env`），確認只有變數名稱、沒有金鑰值；
+  推完從 GitHub 讀回複查。
+- **不要把正確答案送給 AI**：新增欄位或改文字時，逐字檢查送出內容；
+  觀察重點與檢查訊息只能提示看哪裡，不能寫結論。
+- **收集開關維持 OFF**，直到正式實驗且兩邊同時開；不收集姓名、學號、IP、位置。
+- 改完必跑 `npm run verify` + `npx tsc --noEmit` + `npm run build`，
+  並用學生角度實際走一遍（未作答畫面洩露多少、故意答錯、取消勾選、初始狀態）。
+- 係數用 Shen 的 115 年版本、可更新到最新公告，標示年份/版本供追溯即可。
+- 重新部署 Worker 時保留 secret 綁定（`keep_bindings: ["secret_text"]`），
+  部署後驗證 `/health` 的 `aiConfigured` 仍 true、`collectEnabled` 仍 false。

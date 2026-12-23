@@ -25,12 +25,12 @@ export function getSourceAuditStatus(
     return '尚未調查';
   }
 
-  if (entry.status === 'passed') {
-    return '已完成且檢查通過';
+  if (!entry.isIncluded) {
+    return '已調查但未納入';
   }
 
-  if (!entry.isIncluded && entry.selectedScope !== '') {
-    return '已調查但未納入';
+  if (entry.status === 'passed') {
+    return '已完成且檢查通過';
   }
 
   if (entry.selectedScope !== '' && entry.selectedScope !== source.expectedScope) {
@@ -193,7 +193,7 @@ export function auditFullInventory(
   // 統計已通過項目的各 Scope 排放量
   for (const src of allSources) {
     const entry = sceneState.entries[src.id];
-    const isDone = entry?.status === 'passed';
+    const isDone = entry?.status === 'passed' && entry.isIncluded;
     if (isDone) {
       completedCount += 1;
       const calculation = calculateSourceEmission(src, entry);

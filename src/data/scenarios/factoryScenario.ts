@@ -7,7 +7,7 @@ export const FACTORY_ORG_INFO = {
   inventoryYear: '2025（民國 114 年）',
   orgBoundary: '營運控制法（Operational Control Approach）',
   reportingBoundary: 'Scope 1 直接排放、Scope 2 能源間接排放、Scope 3 其他間接排放（教學延伸）',
-  tariffNote: '本模擬工廠全廠採用台電「高壓電力」電價類別，依經濟部能源署 114 年度公告（2026-06-02），適用產業盤查電力排碳係數 0.466 kgCO₂e/kWh。',
+  tariffNote: '本模擬工廠全廠採用台電「高壓電力」電價類別。選電力係數時，請依經濟部能源署 114 年度公告，核對電價類別與係數的適用條件。',
 };
 
 export const FACTORY_ZONES: ZoneDefinition[] = [
@@ -20,18 +20,18 @@ export const FACTORY_ZONES: ZoneDefinition[] = [
     color: '#0ea5e9',
     position: [-8, -5],
     size: [10, 7],
-    teachingTip: '工廠高壓電力應確認台電電價類別，不可直接套用整體平均 (0.467) 或非營業表燈 (0.471)。',
+    teachingTip: '先確認台電電價類別，再比較各電力係數的適用條件，不要直接套用平均值。',
   },
   {
     id: 'f_boiler',
     scene: 'factory',
     name: '鍋爐與能源設施區',
     shortName: '鍋爐能源區',
-    description: '包含天然氣蒸氣鍋爐與緊急備用柴油發電機，屬於固定燃燒排放源。',
+    description: '包含天然氣蒸氣鍋爐與緊急備用柴油發電機。',
     color: '#f97316',
     position: [4, -6],
     size: [8, 6],
-    teachingTip: '固定燃燒須使用「燃料使用量 × 低位熱值 (NCV) × 單位熱值排放係數 (kg/TJ) × AR5 GWP」。',
+    teachingTip: '燃料燃燒的計算要經過熱值與單位換算，先把步驟順序想清楚。',
   },
   {
     id: 'f_hvac',
@@ -42,7 +42,7 @@ export const FACTORY_ZONES: ZoneDefinition[] = [
     color: '#06b6d4',
     position: [13, -5],
     size: [7, 6],
-    teachingTip: '關鍵觀念：同一台冰水主機涉及 Scope 2 外購電力 與 Scope 1 冷媒逸散，不可混成一筆！',
+    teachingTip: '同一台冰水主機可能涉及兩種活動：用電與冷媒，先分開看，不要混成一筆。',
   },
   {
     id: 'f_warehouse',
@@ -64,7 +64,7 @@ export const FACTORY_ZONES: ZoneDefinition[] = [
     color: '#10b981',
     position: [3, 4],
     size: [8, 6],
-    teachingTip: '影印紙與員工高鐵出差屬於 Scope 3 價值鏈排放，不是 Scope 1 或 Scope 2。',
+    teachingTip: '辦公區除了用電，還有採購與出差單據；先分清楚每一項活動發生在哪裡。',
   },
   {
     id: 'f_parking',
@@ -75,7 +75,7 @@ export const FACTORY_ZONES: ZoneDefinition[] = [
     color: '#64748b',
     position: [13, 4],
     size: [7, 6],
-    teachingTip: '不可把所有停在廠內的車都當成 Scope 1！只有組織自有或控制的公務車才是 Scope 1。',
+    teachingTip: '停在廠內的車不都一樣，先確認每台車是誰的、由誰控制。',
   },
   {
     id: 'f_waste',
@@ -86,7 +86,7 @@ export const FACTORY_ZONES: ZoneDefinition[] = [
     color: '#84cc16',
     position: [3, 12],
     size: [8, 4.5],
-    teachingTip: '委外焚化處理屬於 Scope 3 類別 5；注意原始重量單位 (kg) 與係數單位 (t) 的換算。',
+    teachingTip: '先看廢棄物由誰處理、處理地點在哪裡；原始重量單位與係數單位也要對照。',
   },
   {
     id: 'f_commute',
@@ -97,7 +97,7 @@ export const FACTORY_ZONES: ZoneDefinition[] = [
     color: '#14b8a6',
     position: [-8, 12],
     size: [9, 4.5],
-    teachingTip: '步行與自行車僅記錄人數與距離，不產生燃料燃燒排放（係數為 0）。',
+    teachingTip: '先想每種通勤方式有沒有燒燃料或用電，再決定係數怎麼選。',
     isCommuteZone: true,
   },
 ];
@@ -130,7 +130,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     precisionDigits: 3,
     knownDataSummary: '年度用電量：180,000 kWh（高壓電力電價類別）',
     dataSourceNote: '教學模擬台電電費單彙整',
-    teachingObservation: '請確認工廠高壓電力適用的 114 年度分流電力排碳係數。',
+    teachingObservation: '先看電表與契約：這條生產線的電力從哪裡來、屬於哪一種電價類別？再比較各電力係數的適用條件。',
     hintLevel1: '請檢視台電電價類別說明：本廠屬於「高壓電力」，請比較 0.467、0.466、0.471 三者的適用條件。',
     hintLevel2: '公式：180,000 kWh × 0.466 kgCO₂e/kWh ÷ 1,000 = ? tCO₂e。',
     solutionSteps: [
@@ -176,7 +176,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     precisionDigits: 3,
     knownDataSummary: '年度天然氣使用量：10,000 m³（低位熱值 8,067 kcal/m³）',
     dataSourceNote: '教學模擬天然氣帳單紀錄',
-    teachingObservation: '天然氣在廠內鍋爐直接燃燒，須依「低位熱值 × 單位熱值係數 × AR5 GWP」計算。',
+    teachingObservation: '先確認鍋爐燒的是什麼燃料、燃料在哪裡燃燒，再想計算要經過哪些換算步驟。',
     hintLevel1: '天然氣在廠內鍋爐燃燒屬 Scope 1 固定燃燒，請選用天然氣 NG1 的低位熱值計算法係數。',
     hintLevel2: '能量 = 10,000 × 8,067 × 4.1868×10⁻⁹ = 0.337749 TJ；CO₂(56,100)+CH₄(1×28)+N₂O(0.1×265) 合計約 18,966 kgCO₂e。',
     solutionSteps: [
@@ -221,7 +221,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     precisionDigits: 3,
     knownDataSummary: '年度測試及備用柴油使用量：1,000 L（低位熱值 8,636 kcal/L）',
     dataSourceNote: '教學模擬加油紀錄單',
-    teachingObservation: '雖然是備用發電機，但只要當年度有運轉或例行試車耗油，就必須納入 Scope 1 盤查。',
+    teachingObservation: '備用設備也要看當年度實際紀錄：它有沒有運轉或試車？燃料用量紀錄在哪裡？',
     hintLevel1: '柴油發電機在場內燃燒柴油發電，屬於 Scope 1 固定燃燒。請選用柴油固定燃燒係數。',
     hintLevel2: '能量 = 1,000 × 8,636 × 4.1868×10⁻⁹ = 0.036157 TJ；乘以 [74,100 + 3×28 + 0.6×265] ≈ 2,688.0 kgCO₂e。',
     solutionSteps: [
@@ -267,7 +267,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     precisionDigits: 3,
     knownDataSummary: '冰水主機年度耗電量：40,000 kWh（高壓電力分表）',
     dataSourceNote: '教學模擬空調分表紀錄',
-    teachingObservation: '先判斷「活動」：這裡只盤查冰水主機的「用電活動」，屬於 Scope 2。冷媒逸散請在另一項目填寫！',
+    teachingObservation: '同一台設備可能有兩種活動。先分清楚：這一項要盤查的是它消耗的電力，還是冷媒？',
     hintLevel1: '用電屬於 Scope 2，且本廠為高壓電力，適用 0.466 kgCO₂e/kWh。',
     hintLevel2: '計算：40,000 × 0.466 ÷ 1,000 = 18.640 tCO₂e。',
     solutionSteps: [
@@ -310,7 +310,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     precisionDigits: 3,
     knownDataSummary: '年度冷媒 R-134a 維護補充量：5 kg（IPCC AR5 GWP = 1,300）',
     dataSourceNote: '教學模擬空調保養維修工單',
-    teachingObservation: '同一台冰水主機的「冷媒逸散」屬於 Scope 1 逸散排放！注意 HFCs 的 GWP 極高。',
+    teachingObservation: '同一台設備可能有兩種活動。先分清楚：這一項看的是冷媒的量，還是用電量？冷媒型號寫在哪裡？',
     hintLevel1: '冷媒直接自設備管路逸散至大氣，屬於 Scope 1 逸散排放；請選用 R-134a 的 AR5 GWP (1,300)。',
     hintLevel2: '計算：5 kg × 1,300 kgCO₂e/kg = 6,500 kgCO₂e，再除以 1,000 換算為公噸。',
     solutionSteps: [
@@ -355,7 +355,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     precisionDigits: 3,
     knownDataSummary: '年度柴油使用量：2,000 L（廠內自有搬運設備）',
     dataSourceNote: '教學模擬油料領用表',
-    teachingObservation: '自有柴油堆高機在廠內移動燃燒燃料，屬於 Scope 1 移動燃燒。',
+    teachingObservation: '先看這台堆高機是誰的、用什麼燃料、在哪裡移動，再想它和外包運輸有什麼不同。',
     hintLevel1: '組織自有堆高機燃燒柴油屬 Scope 1 移動燃燒，請選用柴油移動燃燒 NCV 計算法係數。',
     hintLevel2: '1,000 L 柴油約 2.721 tCO₂e，因此 2,000 L 約為 5.441 tCO₂e。',
     solutionSteps: [
@@ -398,7 +398,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     precisionDigits: 3,
     knownDataSummary: '採購單原始重量：500 kg（係數單位：kgCO₂e/t，須換算為 t）',
     dataSourceNote: '教學模擬採購單 PO-2025-1042',
-    teachingObservation: '重要練習：單據重量是 500 kg，但鋼材排放係數單位是「每公噸 (t)」，必須先換算單位！',
+    teachingObservation: '先對照單據的重量單位與係數單位，兩邊一樣嗎？不一樣要先做什麼？',
     hintLevel1: '購買原材料屬於 Scope 3 類別 1（購買商品與服務）。記得將 500 kg 除以 1,000 換算為 0.5 t！',
     hintLevel2: '計算：0.5 t × 1,950 kgCO₂e/t = 975 kgCO₂e = 0.975 tCO₂e。',
     solutionSteps: [
@@ -452,7 +452,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     precisionDigits: 3,
     knownDataSummary: '採購金額：2,000,000 元（係數單位：kgCO₂e/千元，須換算為 2,000 千元）',
     dataSourceNote: '教學模擬固定資產登帳單',
-    teachingObservation: '長期資產設備採購屬於 Scope 3 類別 2（資本財），請留意金額單位為「千元」。',
+    teachingObservation: '先看單據買的是什麼、能用多久，再想它和日常採購有什麼不同；金額單位也要看清楚。',
     hintLevel1: '長期機械設備屬 Scope 3 類別 2（資本財）；2,000,000 元 = 2,000 千元。',
     hintLevel2: '計算：2,000 千元 × 0.42 kgCO₂e/千元 = 840 kgCO₂e = 0.840 tCO₂e。',
     solutionSteps: [
@@ -504,7 +504,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     precisionDigits: 3,
     knownDataSummary: '年度委外貨運總量：10,000 延噸公里 (t-km)',
     dataSourceNote: '教學模擬物流對帳單',
-    teachingObservation: '第三方貨運由外部物流公司營運，屬於 Scope 3 類別 4（上游運輸與配送）。',
+    teachingObservation: '先看貨是誰在運、車是誰的、費用由誰付，再判斷這段運輸和組織的關係。',
     hintLevel1: '委外物流運送購進原料屬於 Scope 3 類別 4；直接使用延噸公里係數 0.132 kgCO₂e/t-km。',
     hintLevel2: '計算：10,000 × 0.132 = 1,320 kgCO₂e = 1.320 tCO₂e。',
     solutionSteps: [
@@ -557,7 +557,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     precisionDigits: 3,
     knownDataSummary: '年度行政區用電量：30,000 kWh（併入廠區高壓電表）',
     dataSourceNote: '教學模擬行政大樓分表',
-    teachingObservation: '雖然位於行政辦公區，但因併入廠區高壓電力契約供電，仍適用 0.466 kgCO₂e/kWh。',
+    teachingObservation: '先確認辦公區的電是從哪個契約、哪個電表來的，不要只看房間名稱就選係數。',
     hintLevel1: '外購電力屬 Scope 2；此辦公室與工廠共用高壓電力契約，適用 0.466 kgCO₂e/kWh。',
     hintLevel2: '計算：30,000 × 0.466 ÷ 1,000 = 13.980 tCO₂e。',
     solutionSteps: [
@@ -600,7 +600,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     precisionDigits: 3,
     knownDataSummary: '年度採購影印紙重量：400 kg（係數單位：kgCO₂e/kg）',
     dataSourceNote: '教學模擬總務請購紀錄',
-    teachingObservation: '單位已同為 kg，不需額外換算，直接乘上排放係數再換算公噸即可。',
+    teachingObservation: '先對照採購單的數量單位與係數單位，確認要不要換算。',
     hintLevel1: '影印紙屬於 Scope 3 類別 1（購買商品與服務），係數單位為 kgCO₂e/kg。',
     hintLevel2: '計算：400 kg × 1.85 kgCO₂e/kg = 740 kgCO₂e = 0.740 tCO₂e。',
     solutionSteps: [
@@ -651,7 +651,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     precisionDigits: 3,
     knownDataSummary: '年度商務高鐵總里程：25,000 延人公里 (p-km)',
     dataSourceNote: '教學模擬差旅報銷系統彙整',
-    teachingObservation: '高鐵出差屬於 Scope 3 類別 6（商務旅行），與員工上下班通勤（類別 7）不同。',
+    teachingObservation: '先分清楚這趟移動是出差還是日常上下班，兩者在價值鏈裡的位置不同。',
     hintLevel1: '公務出差搭乘大眾運輸屬於 Scope 3 類別 6（商務旅行）。',
     hintLevel2: '計算：25,000 p-km × 0.032 kgCO₂e/p-km = 800 kgCO₂e = 0.800 tCO₂e。',
     solutionSteps: [
@@ -702,7 +702,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     precisionDigits: 3,
     knownDataSummary: '年度汽油總加油量：1,500 L（公司自有且控制）',
     dataSourceNote: '教學模擬中油企業車隊卡明細',
-    teachingObservation: '請區分「組織自有公務車 (Scope 1)」與停在同一個停車場的「員工私人汽車 (Scope 3 通勤)」。',
+    teachingObservation: '停車場裡的車不都一樣：先確認這台車是誰的、由誰控制，再和員工私人車輛比較。',
     hintLevel1: '組織自有公務車直接燃燒汽油，屬 Scope 1 移動燃燒。',
     hintLevel2: '能量 = 1,500 × 7,586 × 4.1868×10⁻⁹ = 0.047642 TJ；CO₂+CH₄+N₂O ≈ 3,386 kgCO₂e = 3.386 tCO₂e。',
     solutionSteps: [
@@ -749,7 +749,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     precisionDigits: 3,
     knownDataSummary: '清運聯單重量：800 kg（係數單位：kgCO₂e/t，須換算為 0.8 t）',
     dataSourceNote: '教學模擬廢棄物清運聯單',
-    teachingObservation: '請注意：焚化廠不在本廠控制內（Scope 3 類別 5），且重量 800 kg 須換算成 0.8 t。',
+    teachingObservation: '先看廢棄物送到哪裡處理、處理廠由誰營運；重量單位與係數單位也要對照。',
     hintLevel1: '委外焚化屬 Scope 3 類別 5（營運產生的廢棄物）；先將 800 kg 換算為 0.8 t。',
     hintLevel2: '計算：0.8 t × 520 kgCO₂e/t = 416 kgCO₂e = 0.416 tCO₂e。',
     solutionSteps: [
@@ -808,7 +808,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     precisionDigits: 3,
     knownDataSummary: '8 人，單程平均 1.2 km，年通勤 240 天（零排放）',
     dataSourceNote: '教學模擬員工通勤問卷',
-    teachingObservation: '步行不應套用燃料燃燒排放係數！仍建議記錄人數以確保清冊完整。',
+    teachingObservation: '先想這種移動方式有沒有燒燃料或用電，再決定係數該怎麼選；人數紀錄仍要保留。',
     hintLevel1: '請選擇「零燃料排放（步行／自行車）」，並在排放量填入 0。',
     hintLevel2: 'Scope 3 類別 7，排放量 = 0 tCO₂e。',
     solutionSteps: ['步行無燃料燃燒，選擇零燃料排放係數，排放量填寫 0 tCO₂e。'],
@@ -845,7 +845,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     precisionDigits: 3,
     knownDataSummary: '12 人，單程平均 3.0 km，年通勤 240 天（零排放）',
     dataSourceNote: '教學模擬員工通勤問卷',
-    teachingObservation: '傳統自行車僅記錄人數與里程，排放量為 0。',
+    teachingObservation: '先想這種移動方式有沒有燒燃料或用電，再決定係數該怎麼選；人數與里程仍要記錄。',
     hintLevel1: '請選擇「零燃料排放（步行／自行車）」，並在排放量填入 0。',
     hintLevel2: 'Scope 3 類別 7，排放量 = 0 tCO₂e。',
     solutionSteps: ['自行車無燃料燃燒，選擇零燃料排放係數，排放量填寫 0 tCO₂e。'],
@@ -881,7 +881,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     precisionDigits: 3,
     knownDataSummary: '30 人，單程 6 km，來回 12 km，年 240 天 = 86,400 p-km',
     dataSourceNote: '教學模擬員工通勤問卷',
-    teachingObservation: '記得將「單程距離」乘以 2（來回往返），且員工私車歸屬 Scope 3 類別 7。',
+    teachingObservation: '先確認車是誰的、這是日常上下班還是出差；距離是單程還是來回也要看清楚。',
     hintLevel1: '年度延人公里 = 30 人 × 6 km × 2（來回） × 240 天 = 86,400 p-km。',
     hintLevel2: '計算：86,400 p-km × 0.068 kgCO₂e/p-km ÷ 1,000 = 5.875 tCO₂e。',
     solutionSteps: [
@@ -920,7 +920,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     precisionDigits: 3,
     knownDataSummary: '10 人，單程 10 km，來回 20 km，年 240 天 = 48,000 p-km',
     dataSourceNote: '教學模擬員工通勤問卷',
-    teachingObservation: '私家車每人每公里排碳量高於機車與大眾運輸，且屬於 Scope 3 類別 7。',
+    teachingObservation: '先確認車是誰的、這是日常上下班還是出差，再比較不同交通方式的人均排放。',
     hintLevel1: '年度延人公里 = 10 × 10 × 2 × 240 = 48,000 p-km。',
     hintLevel2: '計算：48,000 × 0.175 ÷ 1,000 = 8.400 tCO₂e。',
     solutionSteps: [
@@ -959,7 +959,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     precisionDigits: 3,
     knownDataSummary: '15 人，單程 8 km，來回 16 km，年 240 天 = 57,600 p-km',
     dataSourceNote: '教學模擬員工通勤問卷',
-    teachingObservation: '大眾運輸應依車種（柴油/電動）選擇對應延人公里係數。',
+    teachingObservation: '先看搭的是哪一種車、燃料或動力是什麼，再選對應的延人公里係數。',
     hintLevel1: '年度延人公里 = 15 × 8 × 2 × 240 = 57,600 p-km。',
     hintLevel2: '計算：57,600 × 0.082 ÷ 1,000 = 4.723 tCO₂e。',
     solutionSteps: [
@@ -998,7 +998,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     precisionDigits: 3,
     knownDataSummary: '20 人，單程 10 km，來回 20 km，年 240 天 = 96,000 p-km',
     dataSourceNote: '教學模擬員工通勤問卷',
-    teachingObservation: '捷運雖屬電動軌道運輸，但組織購買的是乘車服務，歸類於 Scope 3 類別 7。',
+    teachingObservation: '先想組織買到的是車輛燃料，還是乘車服務；再判斷這段移動和組織的關係。',
     hintLevel1: '年度延人公里 = 20 × 10 × 2 × 240 = 96,000 p-km。',
     hintLevel2: '計算：96,000 × 0.041 ÷ 1,000 = 3.936 tCO₂e。',
     solutionSteps: [

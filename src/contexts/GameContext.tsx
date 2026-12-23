@@ -10,7 +10,7 @@ import {
 import { FACTORY_SOURCES, FACTORY_ZONES } from '../data/scenarios/factoryScenario';
 import { SCHOOL_SOURCES, SCHOOL_ZONES } from '../data/scenarios/schoolScenario';
 import { validateSurveyEntry } from '../engine/validation/surveyValidator';
-import { flushEvents, getSessionCode, logEvent } from '../services/eventLogger';
+import { flushEvents, logEvent } from '../services/eventLogger';
 import { auditFullInventory, auditZone } from '../engine/inventoryAudit/inventoryAuditor';
 import { calculateSourceEmission } from '../engine/calculations/sourceCalculator';
 
@@ -185,6 +185,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ...existing,
           ...patch,
           status: existing.status === 'pending' ? 'draft' : patch.status ?? 'draft',
+          // 修改答案後舊檢查結果失效，避免通過訊息與解題步驟殘留
+          feedback: patch.feedback ?? undefined,
         };
         const source = getSceneData(scene).sources.find((item) => item.id === sourceId);
         const calculated = source ? calculateSourceEmission(source, updated) : null;
@@ -284,7 +286,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const { zones, sources } = getSceneData(scene);
         const inv = auditFullInventory(zones, sources, curScene);
         logEvent('full_audit', { scene, passed: inv.passed, completedCount: inv.completedCount, total: inv.totalExpectedApplicable });
-        void flushEvents(getSessionCode());
+        void flushEvents();
         const zoneAuditMap = Object.fromEntries(inv.zoneResults.map((z) => [z.zoneId, z]));
         const submittedMap = Object.fromEntries(inv.zoneResults.map((z) => [z.zoneId, true]));
         return {

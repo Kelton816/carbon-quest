@@ -8,7 +8,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { getHintProvider, requestHint } from '../../services/hintProvider';
+import { getHintMode, requestHint } from '../../services/hintProvider';
 import { logEvent } from '../../services/eventLogger';
 import { useGame } from '../../contexts/GameContext';
 import { EF_BY_ID } from '../../data/emission_factors/factors';
@@ -37,7 +37,7 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
     openSourceModal,
   } = useGame();
 
-  const [aiHint, setAiHint] = useState<{ forSourceId: string; text: string } | null>(null);
+  const [aiHint, setAiHint] = useState<{ forSourceId: string; text: string; label: string } | null>(null);
   const [aiHintLoading, setAiHintLoading] = useState(false);
 
   const inline = presentation === 'inline';
@@ -62,11 +62,18 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
   const guideStep = !entry.selectedSourceCategory ? 1 : !entry.selectedScope ? 2 : (!commuteReady && !entry.activityInput) || (commuteReady && (!entry.commuteHeadcountInput || !entry.commuteOneWayKmInput || !entry.commuteDaysPerYearInput)) ? 3 : !entry.selectedFactorId ? 4 : 5;
 
   const askAiTutor = async () => {
-    logEvent('ai_hint_request', { scene: sceneId, sourceId: source.id, attemptLevel: entry.attempts });
     setAiHintLoading(true);
     try {
       const attemptLevel = entry.feedback?.attemptLevel ?? entry.attempts;
-      const text = await requestHint({
+      // 固定提示也要分層：未提交或第一次答錯只給方向性提示，
+      // 第二次才給第一層、第三次以上給第二層，避免按一下就拿到答案型提示。
+      const fixedHint =
+        attemptLevel >= 3
+          ? source.hintLevel2
+          : attemptLevel === 2
+            ? source.hintLevel1
+            : '先想三件事：排放發生在哪裡、由誰控制、是買進來的能源還是價值鏈活動？把你的想法說出來，再對照題目資料。';
+      const result = await requestHint({
         sourceName: source.name,
         equipmentName: source.equipmentName,
         purpose: source.purpose,
@@ -78,9 +85,18 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
           field: iss.field,
           message: iss.message,
         })),
-        fixedHint: entry.feedback?.hint ?? (attemptLevel >= 2 ? source.hintLevel2 : source.hintLevel1),
+        fixedHint,
       });
-      setAiHint({ forSourceId: source.id, text });
+      logEvent('ai_hint', {
+        scene: sceneId,
+        sourceId: source.id,
+        attemptLevel,
+        hintSource: result.source,
+        hintText: result.text,
+        model: result.model ?? null,
+        promptVersion: result.promptVersion ?? null,
+      });
+      setAiHint({ forSourceId: source.id, text: result.text, label: result.label });
     } finally {
       setAiHintLoading(false);
     }
@@ -100,7 +116,7 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
             </div>
             <h3 style={{ margin: 0, fontSize: 18 }}>{source.name}</h3>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-              設備／單據：{source.equipmentName}・類別：{source.sourceCategory}
+              設備／單據：{source.equipmentName}{entry.attempts > 0 ? `・類別：${source.sourceCategory}` : ''}
             </div>
           </div>
           <button type="button" className="btn btn-sm" onClick={() => inline ? onInlineClose?.() : closeSurvey()} title="關閉調查表（內容會自動暫存）">
@@ -281,7 +297,7 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
                     <div key={i} style={{ background: 'rgba(255,255,255,0.75)', padding: '8px 10px', borderRadius: 6 }}>
                       <div style={{ fontWeight: 700, color: 'var(--red)' }}>[{iss.dimension}] {iss.message}</div>
                       <div style={{ marginTop: 2 }}>原因：{iss.reason}</div>
-                      {(guideMode || entry.feedback!.attemptLevel >= 2) && (
+                      {entry.feedback!.attemptLevel >= 2 && (
                         <div style={{ marginTop: 2, color: 'var(--amber)' }}>建議：{iss.suggestion}</div>
                       )}
                     </div>
@@ -289,14 +305,14 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
                 </div>
               )}
 
-              {!entry.feedback.passed && entry.feedback.hint && (guideMode || entry.feedback.attemptLevel >= 2) && (
+              {!entry.feedback.passed && entry.feedback.hint && entry.feedback.attemptLevel >= 2 && (
                 <div style={{ marginTop: 8, padding: '8px 10px', borderRadius: 6, background: 'var(--amber-light)', color: '#92400e', display: 'flex', gap: 6 }}>
                   <HelpCircle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
                   <div><strong>提示（第 {entry.feedback.attemptLevel} 次）：</strong>{entry.feedback.hint}</div>
                 </div>
               )}
 
-              {entry.feedback.solutionSteps && entry.feedback.solutionSteps.length > 0 && (
+              {entry.feedback.solutionSteps && entry.feedback.solutionSteps.length > 0 && (entry.feedback.passed || entry.feedback.attemptLevel >= 4) && (
                 <div style={{ marginTop: 8, padding: '8px 10px', borderRadius: 6, background: '#ffffff', border: '1px solid var(--border)' }}>
                   <div style={{ fontWeight: 700, marginBottom: 4 }}>計算／解題步驟：</div>
                   <ol style={{ margin: 0, paddingLeft: 18 }}>
@@ -312,7 +328,7 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
           {aiHint && aiHint.forSourceId === source.id && (
             <div style={{ marginTop: 8, padding: '8px 10px', borderRadius: 6, background: 'var(--amber-light)', color: '#92400e', display: 'flex', gap: 6, fontSize: 13 }}>
               <Sparkles size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-              <div><strong>AI 助教（{getHintProvider().label}）：</strong>{aiHint.text}</div>
+              <div><strong>{aiHint.label}：</strong>{aiHint.text}</div>
             </div>
           )}
         </div>
@@ -320,7 +336,7 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
         <div className="drawer-footer">
           <button type="button" className="btn" onClick={askAiTutor} disabled={aiHintLoading}>
             <Sparkles size={15} />
-            {aiHintLoading ? 'AI 助教思考中…' : 'AI 助教'}
+            {aiHintLoading ? '思考中…' : getHintMode() === 'ai' ? 'AI 助教' : '固定提示'}
           </button>
           <button type="button" className="btn" onClick={closeSurvey}>
             暫存並關閉

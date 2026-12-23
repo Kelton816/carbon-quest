@@ -15,10 +15,15 @@ export function validateSurveyEntry(
   const issues: AuditIssue[] = [];
   const nextAttempt = entry.attempts + 1;
 
+  // 未勾選納入清冊：不得通過（排放量也不計入總量，見 inventoryAuditor）。
+  if (!entry.isIncluded) {
+    issues.push({ dimension: '排放源辨識', severity: 'error', sourceId: source.id, sourceName: source.name, field: '納入清冊', message: '尚未勾選「納入本組織溫室氣體盤查清冊」。', reason: '先想一想：這項活動在不在組織的盤查邊界內？在邊界內的活動都要納入清冊，不可遺漏。', suggestion: '確認邊界判斷後，勾選納入再提交檢查。' });
+  }
+
   if (!entry.selectedSourceCategory) {
     issues.push({ dimension: '排放源辨識', severity: 'error', sourceId: source.id, sourceName: source.name, field: '排放源類型', message: '尚未辨識此項目的排放源類型。', reason: '排放源類型描述活動或排放發生方式；它與 Scope 的邊界分類是不同判斷。', suggestion: '先觀察設備用途、能源或活動憑證，再選擇最符合的排放源類型。' });
   } else if (entry.selectedSourceCategory !== source.sourceCategory) {
-    issues.push({ dimension: '排放源辨識', severity: 'error', sourceId: source.id, sourceName: source.name, field: '排放源類型', message: `排放源類型辨識不符：目前選擇「${entry.selectedSourceCategory}」。`, reason: source.teachingObservation, suggestion: source.hintLevel1 });
+    issues.push({ dimension: '排放源辨識', severity: 'error', sourceId: source.id, sourceName: source.name, field: '排放源類型', message: `排放源類型辨識不符：目前選擇「${entry.selectedSourceCategory}」。`, reason: '先回到設備用途、能源種類與活動憑證，想想排放是怎麼發生的。', suggestion: '對照各活動類型的定義，重新辨識一次。' });
   }
 
   // 若為非排放源（如步行／自行車）
@@ -30,9 +35,9 @@ export function validateSurveyEntry(
         sourceId: source.id,
         sourceName: source.name,
         field: 'Scope',
-        message: '請先選擇此活動的 Scope 分類（通勤歸屬 Scope 3）。',
+        message: '請先選擇此活動的 Scope 分類。',
         reason: '所有調查項目皆須明確標註邊界分類或確認不適用原因。',
-        suggestion: '步行與自行車仍屬員工／學生通勤統計項目（Scope 3 類別 7），但排放係數為 0。',
+        suggestion: '想想這趟移動是誰在移動、車輛或燃料由誰控制，再判斷分類。',
       });
     } else if (entry.selectedScope !== source.expectedScope) {
       issues.push({
@@ -42,8 +47,8 @@ export function validateSurveyEntry(
         sourceName: source.name,
         field: 'Scope',
         message: `Scope 分類錯誤：您選擇了 ${entry.selectedScope}。`,
-        reason: source.commonMistakes.wrongScope ?? '人力通勤非組織直接燃燒或外購能源。',
-        suggestion: '請將步行／自行車分類於 Scope 3（類別 7：員工通勤）。',
+        reason: '先想排放發生在哪裡、由誰控制，再重新判斷分類。',
+        suggestion: '對照三種 Scope 的定義，重新判斷這趟移動屬於哪一種。',
       });
     }
 
@@ -54,9 +59,9 @@ export function validateSurveyEntry(
         sourceId: source.id,
         sourceName: source.name,
         field: '排放係數',
-        message: '不應為步行或自行車套用燃料燃燒排放係數！',
-        reason: source.commonMistakes.wrongFactor ?? '步行與自行車屬於人力移動，沒有燃料燃燒或外購電力排放。',
-        suggestion: '請選擇「零燃料排放（步行／自行車）」，係數為 0。',
+        message: '所選排放係數與這種移動方式不相符。',
+        reason: '先想這種移動方式有沒有燒燃料或用電，再選係數。',
+        suggestion: '比較各係數的適用條件，選與這種移動方式相符的一個。',
       });
     } else if (!entry.selectedFactorId) {
       issues.push({
@@ -67,12 +72,12 @@ export function validateSurveyEntry(
         field: '排放係數',
         message: '請選擇適用的排放係數選項（即使排放量為 0 也須確認）。',
         reason: '清楚記錄 0 排放係數可避免盤查清冊被誤判為遺漏。',
-        suggestion: '請選擇「零燃料排放（步行／自行車）」。',
+        suggestion: '比較各係數的適用條件，選與這種移動方式相符的一個。',
       });
     }
 
     const result = calculateSourceEmission(source, entry);
-    if (result && Math.abs(result.tCO2e) > source.tolerance) issues.push({ dimension: '計算結果正確性', severity: 'error', sourceId: source.id, sourceName: source.name, field: '計算結果', message: '非排放活動的系統計算結果應為 0。', reason: '本項目沒有燃料燃燒或能源使用排放。', suggestion: '確認此項目是否仍被錯誤納入排放計算。' });
+    if (result && Math.abs(result.tCO2e) > source.tolerance) issues.push({ dimension: '計算結果正確性', severity: 'error', sourceId: source.id, sourceName: source.name, field: '計算結果', message: '系統計算結果與這種移動方式不相符。', reason: '先想這種移動方式有沒有燃料燃燒或能源使用排放。', suggestion: '確認此項目是否仍被錯誤納入排放計算。' });
 
     return buildFeedback(source, issues, nextAttempt);
   }
@@ -87,7 +92,7 @@ export function validateSurveyEntry(
       field: 'Scope',
       message: '尚未選擇 Scope 分類。',
       reason: '每個排放活動都必須先判斷屬於 Scope 1、Scope 2 或 Scope 3。',
-      suggestion: source.hintLevel1,
+      suggestion: '先想排放發生在哪裡、由誰控制，再做分類。',
     });
   } else if (entry.selectedScope !== source.expectedScope) {
     issues.push({
@@ -97,11 +102,8 @@ export function validateSurveyEntry(
       sourceName: source.name,
       field: 'Scope',
       message: `Scope 分類錯誤：您選擇了 ${entry.selectedScope}。`,
-      reason:
-        source.commonMistakes.wrongScope ??
-        `此活動在盤查邏輯中不屬於 ${entry.selectedScope}，請重新檢視排放是否發生在組織控制邊界內、是否為外購能源，或屬於價值鏈活動。`,
-      suggestion:
-        nextAttempt === 1 ? source.hintLevel1 : `提示：此排放活動應歸類為 ${source.expectedScope}。`,
+      reason: '先想三件事：排放發生在組織控制邊界內嗎？是買進來的能源嗎？還是價值鏈裡其他人的活動？',
+      suggestion: '對照三種 Scope 的定義，重新判斷一次；卡住可以按「AI 助教」提問。',
     });
   }
 
@@ -120,7 +122,7 @@ export function validateSurveyEntry(
         field: 'Scope 3 類別',
         message: '尚未選擇對應的 Scope 3 類別（1–15）。',
         reason: 'GHG Protocol Scope 3 要求明確標示活動所屬的 15 類價值鏈類別之一。',
-        suggestion: source.hintLevel1,
+        suggestion: '先看活動說明與單據內容，想想它在價值鏈的哪個位置。',
       });
     } else if (Number(entry.selectedScope3Category) !== source.expectedScope3Category) {
       issues.push({
@@ -131,10 +133,7 @@ export function validateSurveyEntry(
         field: 'Scope 3 類別',
         message: `Scope 3 類別有誤：您選擇了類別 ${entry.selectedScope3Category}。`,
         reason: '請再次閱讀活動說明與單據內容，確認屬於上游採購、運輸、廢棄物、商務旅行或通勤。',
-        suggestion:
-          nextAttempt >= 2
-            ? `提示：請檢視 GHG Protocol Scope 3 類別 ${source.expectedScope3Category} 的定義。`
-            : source.hintLevel1,
+        suggestion: '逐一對照 15 類的定義，想想這項活動是買進來的、運送的、丟棄的，還是人員移動。',
       });
     }
   }
@@ -178,7 +177,7 @@ export function validateSurveyEntry(
         sourceName: source.name,
         field: '活動數據單位',
         message: `活動數據單位 (${unitChosen}) 無法換算為排放係數計算單位 (${source.calcActivityUnit})。`,
-        reason: source.commonMistakes.wrongUnit ?? '單位無法換算時直接代入會造成嚴重錯誤。',
+        reason: '單位無法換算時直接代入會造成嚴重錯誤。',
         suggestion: `請改選可換算的單位，並確認數值已正確換算。`,
       });
     } else if (Math.abs(inputConv.convertedValue - conv.convertedValue) > Math.max(0.001, conv.convertedValue * 0.005)) {
@@ -190,11 +189,9 @@ export function validateSurveyEntry(
         field: '活動數據',
         message: `活動數據數值 (${inputAct} ${unitChosen}) 與題目數據不符。`,
         reason: conv.needsConversion
-          ? `原始數據為 ${source.rawActivityValue.toLocaleString()} ${source.rawActivityUnit}，換算後應為 ${conv.convertedValue.toLocaleString()} ${source.calcActivityUnit}，可能漏做或做錯單位換算。`
-          : `請核對題目提供的活動數據：${source.rawActivityValue.toLocaleString()} ${source.rawActivityUnit}。`,
-        suggestion: conv.needsConversion
-          ? `單位換算公式：${conv.explanation}`
-          : `正確活動數據應為 ${conv.convertedValue.toLocaleString()} ${source.calcActivityUnit}。`,
+          ? '數值與題目數據對不起來，可能漏做或做錯單位換算。先對照原始數據的單位與你填的單位。'
+          : '數值與題目提供的活動數據對不起來，請重新核對原始數據。',
+        suggestion: '把原始數據、你填的數值與單位三者對照一次，確認換算方向。',
       });
     }
   }
@@ -210,7 +207,7 @@ export function validateSurveyEntry(
       field: '排放係數',
       message: '尚未選擇適用的排放係數。',
       reason: '需選定與排放源燃料、電價類別或活動相符之排放係數，才能追溯計算依據。',
-      suggestion: source.hintLevel1,
+      suggestion: '比較各係數的適用條件（燃料、電價類別、物質種類），再做選擇。',
     });
   } else if (entry.selectedFactorId !== source.expectedFactorId) {
     issues.push({
@@ -220,13 +217,8 @@ export function validateSurveyEntry(
       sourceName: source.name,
       field: '排放係數',
       message: `所選排放係數不適用：「${chosenFactor.name}」。`,
-      reason:
-        source.commonMistakes.wrongFactor ??
-        `此係數之適用條件（如燃料種類、電價類別或氣體種類）與本設備不符。`,
-      suggestion:
-        nextAttempt === 1
-          ? source.hintLevel1
-          : `請點開各係數的「資料依據」比較適用條件；${source.hintLevel2}`,
+      reason: '先核對係數的適用條件：燃料種類、電價類別或物質種類，和本項目相符嗎？',
+      suggestion: '點開各係數的「資料依據」比較適用條件，再重新選擇。',
     });
   }
 
@@ -258,7 +250,7 @@ export function validateSurveyEntry(
         field: '系統計算結果 (tCO₂e)',
         message: `系統計算得到 ${calculation.tCO2e.toFixed(3)} tCO₂e，與模擬資料基準不符。`,
         reason: specificReason,
-        suggestion: nextAttempt === 1 ? source.hintLevel1 : source.hintLevel2,
+        suggestion: '回頭檢查活動數據、單位換算與係數選擇，哪一步可能出錯？',
       });
     }
   }
@@ -281,14 +273,19 @@ function buildFeedback(
     };
   }
 
-  let hint = source.hintLevel1;
+  // 分層提示：第一次答錯先讓 AI 助教提問引導，不給固定提示；
+  // 第二次給第一層固定提示，第三次給第二層，第四次以上才展開解題步驟。
+  let hint: string | undefined = undefined;
   let solutionSteps: string[] | undefined = undefined;
-  let message = `第 ${attemptLevel} 次檢查：發現 ${issues.length} 項待修正問題，請檢視下方具體欄位說明。`;
+  let message = `第 ${attemptLevel} 次檢查：發現 ${issues.length} 項待修正問題。先看下方欄位說明想一想，卡住可以按「AI 助教」提問。`;
 
   if (attemptLevel === 2) {
+    hint = source.hintLevel1;
+    message = `第 ${attemptLevel} 次檢查：仍有 ${issues.length} 項錯誤。下方有一層固定提示，也可以繼續問 AI 助教。`;
+  } else if (attemptLevel === 3) {
     hint = source.hintLevel2;
-    message = `第 ${attemptLevel} 次檢查：仍有 ${issues.length} 項錯誤。系統已提供更具體的公式與條件提示，請修正後再試。`;
-  } else if (attemptLevel >= 3) {
+    message = `第 ${attemptLevel} 次檢查：仍有 ${issues.length} 項錯誤。下方提示更具體了，請對照修正。`;
+  } else if (attemptLevel >= 4) {
     hint = source.hintLevel2;
     solutionSteps = source.solutionSteps;
     message = `第 ${attemptLevel} 次檢查：系統不會鎖定作答。以下已展開完整解題步驟，請對照修正並理解計算原理。`;
