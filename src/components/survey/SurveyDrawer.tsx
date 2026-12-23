@@ -13,7 +13,7 @@ import { logEvent } from '../../services/eventLogger';
 import { useGame } from '../../contexts/GameContext';
 import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { SCOPE3_CATEGORIES } from '../../data/theory/theoryData';
-import { formatUnitLabel, getUnitConversion } from '../../engine/unitConversion/unitConverter';
+import { formatUnitLabel, getUnitConversion, unitOptionsForSource } from '../../engine/unitConversion/unitConverter';
 import { calculateSourceEmission } from '../../engine/calculations/sourceCalculator';
 import { EmissionSourceDefinition, SceneId, ScopeType } from '../../types';
 
@@ -57,7 +57,7 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
     source.calcActivityUnit
   );
   const selectedFactor = EF_BY_ID[entry.selectedFactorId];
-  const unitOptions = Array.from(new Set([source.rawActivityUnit, source.calcActivityUnit]));
+  const unitOptions = unitOptionsForSource(source.id); // 全部單位列出，學生自己判斷，不只給正確單位
   const commuteReady = Boolean(source.commuteMode);
   const guideStep = !entry.selectedSourceCategory ? 1 : !entry.selectedScope ? 2 : (!commuteReady && !entry.activityInput) || (commuteReady && (!entry.commuteHeadcountInput || !entry.commuteOneWayKmInput || !entry.commuteDaysPerYearInput)) ? 3 : !entry.selectedFactorId ? 4 : 5;
 

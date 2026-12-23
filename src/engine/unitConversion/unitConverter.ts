@@ -1,50 +1,48 @@
 import { UnitConversionSpec } from '../../types';
 
-// 嚴格單位換算規則：依據排放係數實際使用的單位決定換算需求。
-// 僅支援合理科學單位間的換算，絕不隨機要求學生在不必要時換算。
+// 單位換算：同類單位（質量/體積/電量/金額/距離）可互換，跨類不可。
+// 活動數據單位下拉列出全部單位由學生自己判斷，不只給正確單位（避免代答）。
 
-const CONVERSION_MAP: Record<string, { factor: number; explanation: (raw: number, res: number) => string }> = {
-  'kg->t': {
-    factor: 0.001,
-    explanation: (raw, res) => `${raw.toLocaleString()} kg ÷ 1,000 kg/t = ${res.toLocaleString(undefined, { maximumFractionDigits: 6 })} t`,
-  },
-  't->kg': {
-    factor: 1000,
-    explanation: (raw, res) => `${raw.toLocaleString()} t × 1,000 kg/t = ${res.toLocaleString()} kg`,
-  },
-  'g->kg': {
-    factor: 0.001,
-    explanation: (raw, res) => `${raw.toLocaleString()} g ÷ 1,000 g/kg = ${res.toLocaleString(undefined, { maximumFractionDigits: 6 })} kg`,
-  },
-  'mL->L': {
-    factor: 0.001,
-    explanation: (raw, res) => `${raw.toLocaleString()} mL ÷ 1,000 mL/L = ${res.toLocaleString(undefined, { maximumFractionDigits: 6 })} L`,
-  },
-  'L->mL': {
-    factor: 1000,
-    explanation: (raw, res) => `${raw.toLocaleString()} L × 1,000 mL/L = ${res.toLocaleString()} mL`,
-  },
-  'm->km': {
-    factor: 0.001,
-    explanation: (raw, res) => `${raw.toLocaleString()} m ÷ 1,000 m/km = ${res.toLocaleString(undefined, { maximumFractionDigits: 6 })} km`,
-  },
-  'g->t': {
-    factor: 0.000001,
-    explanation: (raw, res) => `${raw.toLocaleString()} g ÷ 1,000,000 g/t = ${res.toLocaleString(undefined, { maximumFractionDigits: 6 })} t`,
-  },
-  't->g': {
-    factor: 1000000,
-    explanation: (raw, res) => `${raw.toLocaleString()} t × 1,000,000 g/t = ${res.toLocaleString()} g`,
-  },
-  'TWD1000->TWD': {
-    factor: 1000,
-    explanation: (raw, res) => `${raw.toLocaleString()} 千元 × 1,000 元/千元 = ${res.toLocaleString()} 元`,
-  },
-  'TWD->TWD1000': {
-    factor: 0.001,
-    explanation: (raw, res) => `${raw.toLocaleString()} 元 ÷ 1,000 元/千元 = ${res.toLocaleString(undefined, { maximumFractionDigits: 6 })} 千元`,
-  },
+// 每單位換算為該類基準單位的倍數
+const UNIT_FAMILIES: Record<string, { family: string; toBase: number }> = {
+  g: { family: 'mass', toBase: 0.001 },
+  kg: { family: 'mass', toBase: 1 },
+  t: { family: 'mass', toBase: 1000 },
+  mL: { family: 'volume', toBase: 0.001 },
+  L: { family: 'volume', toBase: 1 },
+  kL: { family: 'volume', toBase: 1000 },
+  m3: { family: 'volume', toBase: 1000 },
+  kWh: { family: 'electricity', toBase: 1 },
+  MWh: { family: 'electricity', toBase: 1000 },
+  TWD: { family: 'money', toBase: 1 },
+  TWD1000: { family: 'money', toBase: 1000 },
+  m: { family: 'distance', toBase: 0.001 },
+  km: { family: 'distance', toBase: 1 },
+  'p-km': { family: 'passenger-km', toBase: 1 },
+  't-km': { family: 'tonne-km', toBase: 1 },
 };
+
+// 下拉清單：系統全部單位，順序固定但依題目旋轉，正確單位不永遠排第一
+export const ALL_ACTIVITY_UNITS = [
+  'kg', 'kWh', 'L', 't', 'MWh', 'm3', 'TWD', 'kL',
+  'g', 'TWD1000', 'km', 'mL', 'p-km', 't-km', 'm',
+];
+
+export function unitOptionsForSource(sourceId: string): string[] {
+  let hash = 0;
+  for (const ch of sourceId) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const start = hash % ALL_ACTIVITY_UNITS.length;
+  return [...ALL_ACTIVITY_UNITS.slice(start), ...ALL_ACTIVITY_UNITS.slice(0, start)];
+}
+
+function unitSymbol(unit: string): string {
+  switch (unit) {
+    case 'm3': return 'm³';
+    case 'TWD': return '元';
+    case 'TWD1000': return '千元';
+    default: return unit;
+  }
+}
 
 export function getUnitConversion(rawValue: number, rawUnit: string, calcUnit: string): UnitConversionSpec {
   const cleanRaw = rawUnit.trim();
@@ -63,19 +61,26 @@ export function getUnitConversion(rawValue: number, rawUnit: string, calcUnit: s
     };
   }
 
-  const key = `${cleanRaw}->${cleanCalc}`;
-  const rule = CONVERSION_MAP[key];
-  if (rule) {
-    const convertedValue = Number((rawValue * rule.factor).toFixed(6));
+  const raw = UNIT_FAMILIES[cleanRaw];
+  const calc = UNIT_FAMILIES[cleanCalc];
+  if (raw && calc && raw.family === calc.family) {
+    const factor = raw.toBase / calc.toBase;
+    const convertedValue = Number((rawValue * factor).toFixed(6));
+    const rawSym = unitSymbol(cleanRaw);
+    const calcSym = unitSymbol(cleanCalc);
+    const resText = convertedValue.toLocaleString(undefined, { maximumFractionDigits: 6 });
+    const explanation = factor < 1
+      ? `${rawValue.toLocaleString()} ${rawSym} ÷ ${(1 / factor).toLocaleString()} ${rawSym}/${calcSym} = ${resText} ${calcSym}`
+      : `${rawValue.toLocaleString()} ${rawSym} × ${factor.toLocaleString()} ${calcSym}/${rawSym} = ${resText} ${calcSym}`;
     return {
       rawValue,
       rawUnit: cleanRaw,
       calcUnit: cleanCalc,
-      factor: rule.factor,
+      factor,
       convertedValue,
       needsConversion: true,
       supported: true,
-      explanation: rule.explanation(rawValue, convertedValue),
+      explanation,
     };
   }
 
@@ -98,17 +103,21 @@ export function extractFactorDenominator(factorUnit: string): string {
 
 export function formatUnitLabel(unit: string): string {
   switch (unit) {
-    case 'm3':
-      return 'm³';
-    case 'TWD1000':
-      return '千元';
-    case 't-km':
-      return '延噸公里 (t-km)';
-    case 'p-km':
-      return '延人公里 (p-km)';
-    case 'kWh':
-      return '度 (kWh)';
-    default:
-      return unit;
+    case 'kWh': return '度 (kWh)';
+    case 'MWh': return '千度 (MWh)';
+    case 'L': return '公升 (L)';
+    case 'kL': return '千公升 (kL)';
+    case 'mL': return '毫升 (mL)';
+    case 'm3': return '立方公尺 (m³)';
+    case 'kg': return '公斤 (kg)';
+    case 't': return '公噸 (t)';
+    case 'g': return '公克 (g)';
+    case 'TWD': return '元';
+    case 'TWD1000': return '千元';
+    case 'km': return '公里 (km)';
+    case 'm': return '公尺 (m)';
+    case 't-km': return '延噸公里 (t-km)';
+    case 'p-km': return '延人公里 (p-km)';
+    default: return unit;
   }
 }

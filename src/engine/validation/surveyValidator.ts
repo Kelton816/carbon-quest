@@ -185,9 +185,9 @@ export function validateSurveyEntry(
         sourceId: source.id,
         sourceName: source.name,
         field: '活動數據單位',
-        message: `活動數據單位 (${unitChosen}) 無法換算為排放係數計算單位 (${source.calcActivityUnit})。`,
-        reason: '單位無法換算時直接代入會造成嚴重錯誤。',
-        suggestion: `請改選可換算的單位，並確認數值已正確換算。`,
+        message: `活動數據單位 (${unitChosen}) 與這項活動的數據類別不同，無法換算。`,
+        reason: '單位類別不同（例如用質量單位填電量）無法換算，直接代入會造成嚴重錯誤。',
+        suggestion: '先確認原始數據是什麼類別的量，再改選同類別的單位。',
       });
     } else if (Math.abs(inputConv.convertedValue - conv.convertedValue) > Math.max(0.001, conv.convertedValue * 0.005)) {
       issues.push({
@@ -197,9 +197,15 @@ export function validateSurveyEntry(
         sourceName: source.name,
         field: '活動數據',
         message: `活動數據數值 (${inputAct} ${unitChosen}) 與題目數據不符。`,
-        reason: conv.needsConversion
-          ? '數值與題目數據對不起來，可能漏做或做錯單位換算。先對照原始數據的單位與你填的單位。'
-          : '數值與題目提供的活動數據對不起來，請重新核對原始數據。',
+        reason: (() => {
+          // 顯示差多少（楊教授：填錯單位立刻看見數值差異）；原始數據本來就公開，不洩答案
+          const expected = conv.convertedValue;
+          const ratio = expected !== 0 ? inputConv.convertedValue / expected : NaN;
+          const diffText = Number.isFinite(ratio) && ratio > 0
+            ? `你填的數值換算後約為原始數據的 ${ratio >= 1 ? ratio.toLocaleString(undefined, { maximumFractionDigits: 3 }) : ratio.toLocaleString(undefined, { maximumFractionDigits: 6 })} 倍。`
+            : '你填的數值換算後與原始數據差距很大。';
+          return `${diffText}可能漏做或做錯單位換算，先對照原始數據的單位與你填的單位。`;
+        })(),
         suggestion: '把原始數據、你填的數值與單位三者對照一次，確認換算方向。',
       });
     }

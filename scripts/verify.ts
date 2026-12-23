@@ -7,6 +7,7 @@
  * 5. Scope 3 類別 3 兩場景皆為「適用」。
  * 6. 初始狀態進度為 0（空區域不算完成）。
  * 7. 對抗測試回歸。
+ * 9. 單位下拉列全部單位、等值通過、錯單位判錯並顯示倍數差。
  * 8. 公式呈現：排放量與單位換算分兩行、每數字帶單位（楊教授要求）。
  */
 import { FACTORY_SOURCES, FACTORY_ZONES } from '../src/data/scenarios/factoryScenario';
@@ -15,7 +16,7 @@ import { SCOPE3_CATEGORIES } from '../src/data/theory/theoryData';
 import { validateSurveyEntry } from '../src/engine/validation/surveyValidator';
 import { auditFullInventory, getSourceAuditStatus } from '../src/engine/inventoryAudit/inventoryAuditor';
 import { calculateSourceEmission } from '../src/engine/calculations/sourceCalculator';
-import { getUnitConversion } from '../src/engine/unitConversion/unitConverter';
+import { getUnitConversion, ALL_ACTIVITY_UNITS, unitOptionsForSource } from '../src/engine/unitConversion/unitConverter';
 import type { EmissionSourceDefinition, SceneState, SurveyEntryState } from '../src/types';
 
 let failures = 0;
@@ -235,6 +236,29 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   check('換算說明 kg->t', getUnitConversion(500, 'kg', 't').explanation === '500 kg ÷ 1,000 kg/t = 0.5 t', getUnitConversion(500, 'kg', 't').explanation);
   check('換算說明 g->t', getUnitConversion(500000, 'g', 't').explanation === '500,000 g ÷ 1,000,000 g/t = 0.5 t', getUnitConversion(500000, 'g', 't').explanation);
   check('換算說明 元->千元', getUnitConversion(2000000, 'TWD', 'TWD1000').explanation === '2,000,000 元 ÷ 1,000 元/千元 = 2,000 千元', getUnitConversion(2000000, 'TWD', 'TWD1000').explanation);
+}
+
+// 9. 單位下拉：全部單位、學生自己選（不只給正確單位代答）
+{
+  check('單位清單涵蓋系統單位', ['kWh','MWh','L','kL','m3','kg','t','TWD','TWD1000','p-km','km'].every(u=>ALL_ACTIVITY_UNITS.includes(u)), ALL_ACTIVITY_UNITS.join(','));
+  let correctFirst = 0;
+  for (const src of ALL) {
+    const opts = unitOptionsForSource(src.id);
+    check(`單位選項>1 ${src.id}`, opts.length > 1 && opts.includes(src.rawActivityUnit) && opts.includes(src.calcActivityUnit));
+    if (opts[0] === src.rawActivityUnit) correctFirst += 1;
+  }
+  check('正確單位不永遠第一', correctFirst < ALL.length, `${correctFirst}/${ALL.length} 第一`);
+  // 等值單位通過：180 MWh = 180,000 kWh；2 kL = 2,000 L 類推以鋼材 0.0005 kL 不適用，改用電與柴油題
+  const elec = ALL.find(x=>x.rawActivityUnit==='kWh' && !x.commuteMode)!;
+  const mwh = { ...correctEntry(elec), activityInput: String(elec.rawActivityValue/1000), activityUnitInput: 'MWh' };
+  check('等值單位 MWh 通過', validateSurveyEntry(elec, mwh).passed);
+  // 錯單位判錯：電量填公斤（跨類）與填 MWh 但數值未換算（差1000倍）
+  check('跨類單位判錯', !validateSurveyEntry(elec, { ...correctEntry(elec), activityUnitInput: 'kg' }).passed);
+  const wrongScale = validateSurveyEntry(elec, { ...correctEntry(elec), activityUnitInput: 'MWh' });
+  check('錯單位數值不搭判錯', !wrongScale.passed);
+  check('錯單位回饋顯示倍數差', wrongScale.issues.some(i=>i.reason.includes('1,000 倍')), wrongScale.issues.map(i=>i.reason).join('；'));
+  const fuel = ALL.find(x=>x.rawActivityUnit==='L')!;
+  check('等值單位 kL 通過', validateSurveyEntry(fuel, { ...correctEntry(fuel), activityInput: String(fuel.rawActivityValue/1000), activityUnitInput: 'kL' }).passed);
 }
 
 console.log(failures === 0 ? '\n全部通過' : `\n${failures} 項失敗`);
