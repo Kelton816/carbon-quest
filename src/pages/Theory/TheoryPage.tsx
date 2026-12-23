@@ -15,6 +15,8 @@ import {
   TAIWAN_CATEGORIES,
   SCOPE_DRAG_ITEMS,
   SEVEN_GHGS,
+  UNIT_CONVERSIONS,
+  UNIT_PRACTICE,
 } from '../../data/theory/theoryData';
 import { ScopeType } from '../../types';
 
@@ -99,6 +101,8 @@ export const TheoryPage: React.FC = () => {
   const [dragOverScope, setDragOverScope] = useState<ScopeType | null>(null);
   const [selectedDiagNode, setSelectedDiagNode] = useState<string>('ac');
   const [ch2CheckNotice, setCh2CheckNotice] = useState<string>('');
+  const [unitAnswers, setUnitAnswers] = useState<Record<string, string>>({});
+  const [unitSubmitted, setUnitSubmitted] = useState<Record<string, boolean>>({});
 
   const activeHotspot = GH_HOTSPOTS.find((h) => h.id === ghHotspot) ?? GH_HOTSPOTS[0];
   const activeDiag = FACTORY_DIAG_NODES.find((n) => n.id === selectedDiagNode) ?? FACTORY_DIAG_NODES[0];
@@ -157,7 +161,7 @@ export const TheoryPage: React.FC = () => {
             <div className="guide-banner">
               <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />
               <div>
-                <strong>第一章學習重點：</strong>點擊溫室效應示意圖中的不同元素，展開下方七大溫室氣體卡片了解特性與 AR5 GWP，最後完成知識檢核題。所有內容可隨時返回複習。
+                <strong>第一章學習重點：</strong>點擊溫室效應示意圖中的不同元素，展開下方七大溫室氣體卡片了解特性與 AR5 GWP，學完單位換算（差 1,000 倍的常見錯誤）並做小練習，最後完成知識檢核題。所有內容可隨時返回複習。
               </div>
             </div>
           )}
@@ -308,9 +312,113 @@ export const TheoryPage: React.FC = () => {
             </div>
           </div>
 
-          {/* 單元四：知識檢核 */}
+          {/* 單元四：單位換算（盤查量級錯誤最常見來源） */}
           <div className="card">
-            <h2 style={{ margin: '0 0 12px', fontSize: 20 }}>單元四：為什麼要盤查？& 知識檢核題</h2>
+            <h2 style={{ margin: '0 0 8px', fontSize: 20 }}>單元四：單位換算——先搞懂單位，再算排放量</h2>
+            <p style={{ margin: '0 0 12px', fontSize: 14, color: 'var(--text-muted)' }}>
+              盤查算錯最常見的原因不是公式，而是單位：數字沒錯、單位選錯，結果就差 1,000 倍。
+              原則只有一句：<strong>活動數據的單位要和排放係數的單位對齊，換算方向先想清楚（大單位換小單位乘 1,000，小單位換大單位除以 1,000）</strong>。
+              後面調查表的單位要你自己選，選錯系統會照你選的單位跑，結果差很多讓你自己看見。
+            </p>
+            <div className="data-table-wrap">
+              <table className="data-table">
+                <caption className="sr-only">盤查常用單位換算對照表</caption>
+                <thead>
+                  <tr><th>量</th><th>換算關係</th><th>例子</th><th>盤查提醒</th></tr>
+                </thead>
+                <tbody>
+                  {UNIT_CONVERSIONS.map((row) => (
+                    <tr key={row.quantity}>
+                      <td><strong>{row.quantity}</strong></td>
+                      <td>{row.relation}</td>
+                      <td>{row.example}</td>
+                      <td>{row.inventoryNote}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="responsive-grid-2" style={{ gap: 12, marginTop: 14 }}>
+              <div style={{ background: 'var(--surface-alt)', border: '1px solid var(--border)', borderRadius: 10, padding: 14, fontSize: 13.5 }}>
+                <div style={{ fontWeight: 700, color: 'var(--primary)', marginBottom: 6 }}>排放量公式兩行換算示範（電力）</div>
+                <div>第一行算排放量：180,000 kWh × 0.466 kgCO₂e/kWh = 83,880 kgCO₂e</div>
+                <div>第二行單獨換單位：單位換算：83,880 kgCO₂e ÷ 1,000 kg/t = 83.880 tCO₂e</div>
+                <div style={{ marginTop: 6, color: 'var(--text-muted)' }}>
+                  本教材所有公式都這樣分兩行：第一行只算 kgCO₂e，第二行才換成 tCO₂e，每個數字都帶單位，換算方向一眼看得出來。
+                </div>
+              </div>
+              <div style={{ background: 'var(--amber-light)', border: '1px solid #f59e0b', borderRadius: 10, padding: 14, fontSize: 13.5 }}>
+                <div style={{ fontWeight: 700, color: '#92400e', marginBottom: 6 }}>常見錯誤：差 1,000 倍</div>
+                <ul style={{ margin: 0, paddingLeft: 18 }}>
+                  <li>把 180,000 度選成 MWh：系統照 180,000 MWh 跑，排放量變 1,000 倍（83,880 tCO₂e）。</li>
+                  <li>把 kgCO₂e 直接當 tCO₂e 寫進報告：總量放大 1,000 倍；反過來先除再乘係數則縮小 1,000 倍。</li>
+                  <li>單據寫 kL 直接填進公升欄：燃料少算 1,000 倍。先乘 1,000 換成公升再填。</li>
+                  <li>檢查方法：算完先看量級合不合理——一間學校/工廠年排放多在數百到數萬 tCO₂e，算出幾千萬或零點幾，先回頭查單位。</li>
+                </ul>
+              </div>
+            </div>
+            <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ fontWeight: 700 }}>小練習（選完按檢查答案）</div>
+              {UNIT_PRACTICE.map((q, idx) => {
+                const chosen = unitAnswers[q.id] ?? '';
+                const submitted = unitSubmitted[q.id] ?? false;
+                const isCorrect = submitted && chosen === q.correctOptionId;
+                return (
+                  <div key={q.id} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 14, background: 'var(--surface-alt)' }}>
+                    <div style={{ fontWeight: 700, marginBottom: 10 }}>練習 {idx + 1}. {q.question}</div>
+                    <div className="responsive-grid-2" style={{ gap: 8 }}>
+                      {q.options.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={chosen === opt.id}
+                          className={`btn btn-sm ${chosen === opt.id ? 'btn-primary' : ''}`}
+                          style={{ justifyContent: 'flex-start', textAlign: 'left', padding: '9px 12px' }}
+                          onClick={() => {
+                            setUnitAnswers((prev) => ({ ...prev, [q.id]: opt.id }));
+                            setUnitSubmitted((prev) => ({ ...prev, [q.id]: false }));
+                          }}
+                        >
+                          {opt.id.toUpperCase()}. {opt.text}
+                        </button>
+                      ))}
+                    </div>
+                    <div style={{ marginTop: 10 }}>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={!chosen}
+                        onClick={() => setUnitSubmitted((prev) => ({ ...prev, [q.id]: true }))}
+                      >
+                        檢查答案
+                      </button>
+                    </div>
+                    {submitted && (
+                      <div
+                        style={{
+                          marginTop: 10,
+                          padding: '10px 12px',
+                          borderRadius: 8,
+                          background: isCorrect ? 'var(--green-light)' : 'var(--red-light)',
+                          border: `1px solid ${isCorrect ? '#86efac' : '#fca5a5'}`,
+                          fontSize: 13.5,
+                        }}
+                      >
+                        <span style={{ color: isCorrect ? 'var(--green)' : 'var(--red)', display: 'flex', gap: 6, alignItems: 'center' }}>
+                          {isCorrect ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
+                          {isCorrect ? '正確！' : '再想想換算方向。'}{q.explanation}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 單元五：知識檢核 */}
+          <div className="card">
+            <h2 style={{ margin: '0 0 12px', fontSize: 20 }}>單元五：為什麼要盤查？& 知識檢核題</h2>
             <p style={{ margin: '0 0 14px', fontSize: 14, color: 'var(--text-muted)' }}>
               溫室氣體盤查透過收集「活動數據」並搭配「排放係數」算出排放量，讓組織掌握排放熱點，才能擬定具體減碳管理策略。請完成以下檢核題：
             </p>

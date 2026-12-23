@@ -348,7 +348,7 @@ export const CHAPTER1_QUIZ: Chapter1QuizQuestion[] = [
     ],
     correctOptionId: 'b',
     wrongExplanation: '溫室氣體盤查需要可稽核的量化證據，才能搭配排放係數算出排放量並找出減碳熱點。',
-    hint: '回想一下單元四：用電度數 (kWh)、天然氣用量 (m³) 等都是典型的「活動數據」。',
+    hint: '回想一下單元五：用電度數 (kWh)、天然氣用量 (m³) 等都是典型的「活動數據」。',
     correctExplanation: '正確！活動數據是盤查計算的起點，透過盤查能掌握主要排放來源，進一步規劃減碳策略。',
   },
 ];
@@ -483,5 +483,89 @@ export const ORG_BOUNDARY_UNITS: OrgUnitNode[] = [
     operationalControl: false,
     desc: '僅持股 35%，無財務與營運控制權。',
     examples: '股權比例法認列 35%；財務與營運控制法通常排除於 Scope 1/2，改評估 GHG Protocol Scope 3 類別 15（投資）。',
+  },
+];
+
+/** 單位換算教學（第一章單元四）：盤查最常見的量級錯誤是單位差 1,000 倍。
+ * 調查表單位由學生自己選（千公升等不在下拉，概念仍要懂：單據若以 kL 呈現，
+ * 填表前先換成公升）。數字湊整、只教換算方向，不洩任何盤查題答案。 */
+export interface UnitConversionRow {
+  quantity: string;
+  relation: string;
+  example: string;
+  inventoryNote: string;
+}
+
+export const UNIT_CONVERSIONS: UnitConversionRow[] = [
+  {
+    quantity: '電力（度）',
+    relation: '1 MWh（千度）= 1,000 kWh（度）',
+    example: '180 MWh = 180,000 kWh；反過來 180,000 kWh = 180 MWh',
+    inventoryNote: '電費單常用「度」（kWh），大型用電統計常用 MWh。數字相同、單位選錯，排放量立刻差 1,000 倍。',
+  },
+  {
+    quantity: '質量（排放量）',
+    relation: '1 t（公噸）= 1,000 kg（公斤）',
+    example: '83,880 kgCO₂e = 83.880 tCO₂e；3.2 t = 3,200 kg',
+    inventoryNote: '係數算出的多半是 kgCO₂e，報告總量用 tCO₂e：最後一步才除以 1,000，不要在活動數據就先除。',
+  },
+  {
+    quantity: '體積（燃料）',
+    relation: '1 kL（千公升）= 1,000 L（公升）= 1 m³（立方公尺）',
+    example: '5 kL 柴油 = 5,000 L；2 m³ 天然氣 = 2,000 L（氣體量通常直接以 m³ 記錄）',
+    inventoryNote: '本教材調查表燃料以公升（L）填寫：單據若寫 kL，先乘 1,000 換成公升再填，不要把 kL 的數字直接填進公升欄。',
+  },
+  {
+    quantity: '金額（採購）',
+    relation: '1 千元 = 1,000 元',
+    example: '2,000 千元 = 2,000,000 元',
+    inventoryNote: '資本財係數以千元為內部計算單位，但調查表請選「元」填完整金額，系統會自行換算，不要自己先除以 1,000。',
+  },
+];
+
+export interface UnitPracticeQuestion {
+  id: string;
+  question: string;
+  options: { id: string; text: string }[];
+  correctOptionId: string;
+  explanation: string;
+}
+
+export const UNIT_PRACTICE: UnitPracticeQuestion[] = [
+  {
+    id: 'unit_q1',
+    question: '電費統計寫全年用電 2.5 MWh，換成「度」（kWh）是多少？',
+    options: [
+      { id: 'a', text: '2.5 度' },
+      { id: 'b', text: '250 度' },
+      { id: 'c', text: '2,500 度' },
+      { id: 'd', text: '25,000 度' },
+    ],
+    correctOptionId: 'c',
+    explanation: '1 MWh = 1,000 kWh，所以 2.5 MWh × 1,000 = 2,500 kWh（度）。MWh 換 kWh 是乘 1,000，不是除。',
+  },
+  {
+    id: 'unit_q2',
+    question: '算出排放量 3,200 kgCO₂e，換成公噸（tCO₂e）是多少？',
+    options: [
+      { id: 'a', text: '3.2 tCO₂e' },
+      { id: 'b', text: '32 tCO₂e' },
+      { id: 'c', text: '320 tCO₂e' },
+      { id: 'd', text: '3,200,000 tCO₂e' },
+    ],
+    correctOptionId: 'a',
+    explanation: '1 t = 1,000 kg，所以 3,200 kgCO₂e ÷ 1,000 kg/t = 3.2 tCO₂e。kg 換 t 是除以 1,000。',
+  },
+  {
+    id: 'unit_q3',
+    question: '柴油單據寫 5 kL，調查表要以公升（L）填寫，應該填多少？',
+    options: [
+      { id: 'a', text: '5 L' },
+      { id: 'b', text: '50 L' },
+      { id: 'c', text: '500 L' },
+      { id: 'd', text: '5,000 L' },
+    ],
+    correctOptionId: 'd',
+    explanation: '1 kL = 1,000 L，所以 5 kL × 1,000 = 5,000 L。把 5 直接填進公升欄，排放量會少算 1,000 倍。',
   },
 ];

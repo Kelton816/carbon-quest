@@ -13,7 +13,7 @@
  */
 import { FACTORY_SOURCES, FACTORY_ZONES } from '../src/data/scenarios/factoryScenario';
 import { SCHOOL_SOURCES, SCHOOL_ZONES } from '../src/data/scenarios/schoolScenario';
-import { SCOPE3_CATEGORIES, TAIWAN_CATEGORIES } from '../src/data/theory/theoryData';
+import { SCOPE3_CATEGORIES, TAIWAN_CATEGORIES, UNIT_CONVERSIONS, UNIT_PRACTICE } from '../src/data/theory/theoryData';
 import { exactIntegerMatch, validateSurveyEntry, withinTolerance } from '../src/engine/validation/surveyValidator';
 import { auditFullInventory, auditZone, getPassedSources, getSourceAuditStatus, isEntryPassed, quantifiedScope3Categories, regionalSourcesForZone, scope3CategoryLists } from '../src/engine/inventoryAudit/inventoryAuditor';
 import { EMISSION_FACTORS } from '../src/data/emission_factors/factors';
@@ -2291,6 +2291,33 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       settings16.includes('newStudentOutcome(rotated)') &&
       !settings16.includes("setResetDoneNotice('已換一位學生"));
   }
+}
+
+// 28. 單位換算教學（第一章單元四，Shen 決定加進理論教學；真行為）
+{
+  const fs28 = await import('node:fs');
+  const theory28 = fs28.readFileSync(process.cwd() + '/src/pages/Theory/TheoryPage.tsx', 'utf8');
+  check('單位換算單元在第一章知識檢核前',
+    theory28.includes('單元四：單位換算') &&
+    theory28.includes('單元五：為什麼要盤查') &&
+    theory28.indexOf('單元四：單位換算') < theory28.indexOf('單元五：為什麼要盤查'));
+  check('換算表涵蓋 MWh/kWh、公噸/公斤、公升/千公升、千元',
+    UNIT_CONVERSIONS.length === 4 &&
+    UNIT_CONVERSIONS.some((r) => r.relation.includes('1 MWh') && r.relation.includes('1,000 kWh')) &&
+    UNIT_CONVERSIONS.some((r) => r.relation.includes('1 t') && r.relation.includes('1,000 kg')) &&
+    UNIT_CONVERSIONS.some((r) => r.relation.includes('1 kL') && r.relation.includes('1,000 L')) &&
+    UNIT_CONVERSIONS.some((r) => r.relation.includes('1 千元')));
+  check('公式兩行示範與差1000倍錯誤在頁面',
+    theory28.includes('180,000 kWh × 0.466 kgCO₂e/kWh = 83,880 kgCO₂e') &&
+    theory28.includes('83,880 kgCO₂e ÷ 1,000 kg/t = 83.880 tCO₂e') &&
+    theory28.includes('常見錯誤：差 1,000 倍'));
+  // 小練習答案與換算函式一致（真行為：用 unitConverter 驗算）
+  check('單位小練習答案正確',
+    UNIT_PRACTICE.length === 3 &&
+    UNIT_PRACTICE.every((q) => q.options.some((o) => o.id === q.correctOptionId)) &&
+    getUnitConversion(2.5, 'MWh', 'kWh').convertedValue === 2500 &&
+    getUnitConversion(3200, 'kg', 't').convertedValue === 3.2 &&
+    getUnitConversion(5, 'kL', 'L').convertedValue === 5000);
 }
 
 console.log(failures === 0 ? '\n全部通過' : `\n${failures} 項失敗`);
