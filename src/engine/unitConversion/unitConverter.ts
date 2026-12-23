@@ -22,11 +22,13 @@ const UNIT_FAMILIES: Record<string, { family: string; toBase: number }> = {
   't-km': { family: 'tonne-km', toBase: 1 },
 };
 
-// 下拉清單：系統單位（千元只是資本財係數的內部計算單位，不列入下拉；
-// 學生選「元」填金額，系統內部換算判分），順序固定但依題目旋轉，正確單位不永遠排第一
+// 下拉清單：只留學生實際會選的單位。千元（資本財係數）、千公升、公里、
+// 延人公里、延噸公里不列入下拉（Shen 指示，實際盤查不會這樣選、只會誤導）；
+// p-km/t-km 仍是通勤/貨運/高鐵的內部計算單位，表單以固定單位標示。
+// 順序固定但依題目旋轉，正確單位不永遠排第一
 export const ALL_ACTIVITY_UNITS = [
-  'kg', 'kWh', 'L', 't', 'MWh', 'm3', 'TWD', 'kL',
-  'g', 'km', 'mL', 'p-km', 't-km', 'm',
+  'kg', 'kWh', 'L', 't', 'MWh', 'm3', 'TWD',
+  'g', 'mL', 'm',
 ];
 
 export function unitOptionsForSource(sourceId: string): string[] {

@@ -243,13 +243,15 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 
 // 9. 單位下拉：全部單位、學生自己選（不只給正確單位代答）
 {
-  check('單位清單涵蓋系統單位', ['kWh','MWh','L','kL','m3','kg','t','TWD','p-km','km'].every(u=>ALL_ACTIVITY_UNITS.includes(u)), ALL_ACTIVITY_UNITS.join(','));
+  check('單位清單只留實際會選的單位', ['kWh','MWh','L','m3','kg','t','TWD','g','mL','m'].every(u=>ALL_ACTIVITY_UNITS.includes(u)), ALL_ACTIVITY_UNITS.join(','));
+  check('單位下拉無千公升/公里/延人公里/延噸公里', !['kL','km','p-km','t-km'].some(u=>ALL_ACTIVITY_UNITS.includes(u)), ALL_ACTIVITY_UNITS.join(','));
   check('單位下拉無千元', !ALL_ACTIVITY_UNITS.includes('TWD1000'), ALL_ACTIVITY_UNITS.join(','));
   let correctFirst = 0;
   for (const src of ALL) {
     const opts = unitOptionsForSource(src.id);
-    // 千元（TWD1000）只是資本財係數內部計算單位，不進下拉；其餘計算單位要在清單內
-    check(`單位選項>1 ${src.id}`, opts.length > 1 && opts.includes(src.rawActivityUnit) && (src.calcActivityUnit === 'TWD1000' || opts.includes(src.calcActivityUnit)) && !opts.includes('TWD1000'));
+    // 千元/延人公里/延噸公里是內部計算單位不進下拉（表單固定標示）；其餘原始單位要在清單內
+    const internal = ['TWD1000','p-km','t-km'];
+    check(`單位選項>1 ${src.id}`, opts.length > 1 && (internal.includes(src.rawActivityUnit) || opts.includes(src.rawActivityUnit)) && (internal.includes(src.calcActivityUnit) || opts.includes(src.calcActivityUnit)) && !opts.some(u=>['TWD1000','kL','km','p-km','t-km'].includes(u)));
     if (opts[0] === src.rawActivityUnit) correctFirst += 1;
   }
   // 資本財：選「元」填 2,000,000，內部換算千元判分照舊通過
@@ -272,7 +274,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   const rightCalc = calculateSourceEmission(elec, correctEntry(elec))!;
   const wrongCalc = calculateSourceEmission(elec, { ...correctEntry(elec), activityUnitInput: 'MWh' })!;
   check('選錯單位結果差1000倍', wrongCalc.supported && Math.abs(wrongCalc.tCO2e / rightCalc.tCO2e - 1000) < 0.01, `${wrongCalc.tCO2e} vs ${rightCalc.tCO2e}`);
-  check('等值單位 kL 通過', validateSurveyEntry(fuel, { ...correctEntry(fuel), activityInput: String(fuel.rawActivityValue/1000), activityUnitInput: 'kL' }).passed);
+  check('內部換算 kL 仍支援（下拉不列）', getUnitConversion(2, 'kL', 'L').convertedValue === 2000 && validateSurveyEntry(fuel, { ...correctEntry(fuel), activityInput: String(fuel.rawActivityValue/1000), activityUnitInput: 'kL' }).passed);
 }
 
 
@@ -337,6 +339,13 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   const scene = fs.readFileSync(process.cwd() + '/src/pages/Scene/ScenePage.tsx', 'utf8');
   const leftCol = scene.slice(scene.indexOf('area-reference-column'), scene.indexOf('area-task-column'));
   check('AI 助教面板在左欄', leftCol.includes('AiTutorPanel'));
+  // AI gating：未提交（無 feedback）點 AI 只跳提示、不發請求；改答案清 feedback 重新 gating
+  const ctx = fs.readFileSync(process.cwd() + '/src/contexts/GameContext.tsx', 'utf8');
+  const askFn = ctx.slice(ctx.indexOf('const askAiTutor'));
+  check('AI gating 未提交跳提示', askFn.includes("if (!entry.feedback)") && askFn.includes("window.alert('請先點擊提交並檢查此項目')") && askFn.indexOf('請先點擊提交並檢查此項目') < askFn.indexOf('requestHint'));
+  check('改答案清 feedback 重新 gating', ctx.includes('feedback: patch.feedback ?? undefined'));
+  const css = fs.readFileSync(process.cwd() + '/src/styles/index.css', 'utf8');
+  check('AI 框加大字體加大', css.includes('font-size: 15.5px') && css.includes('max-height: 62vh') && css.includes('minmax(330px, 1fr)'));
   const worker = fs.readFileSync(process.cwd() + '/backend/worker.js', 'utf8');
   check('Worker prompt 逐項對應 v3', worker.includes('ai-hint-v3') && worker.includes('逐項對應') && worker.includes('studentAnswer'));
 }

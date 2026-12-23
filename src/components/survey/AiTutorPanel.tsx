@@ -31,7 +31,9 @@ export const AiTutorPanel: React.FC<Props> = ({ sceneId, source }) => {
       <p className="ai-tutor-intro">
         {issueCount > 0
           ? '按下方按鈕，助教會針對你這次錯的每一題逐項引導，不直接給答案。'
-          : '卡住時按下方按鈕，助教會依你目前的作答給引導提示，不直接給答案。'}
+          : entry.feedback
+            ? '卡住時按下方按鈕，助教會依你目前的作答給引導提示，不直接給答案。'
+            : '先填完並點「提交並檢查此項目」，之後才能問助教；助教會針對錯的題目逐項引導，不直接給答案。'}
       </p>
       <button
         type="button"

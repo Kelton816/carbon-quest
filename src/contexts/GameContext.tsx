@@ -392,6 +392,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const askAiTutor = useCallback(
     async (scene: SceneId, source: EmissionSourceDefinition) => {
       const entry = sceneStates[scene].entries[source.id] ?? getEmptyEntry(source.id);
+      // AI 助教 gating：必須先提交並檢查此項目才能問 AI。feedback 只在提交後存在，
+      // 改答案時 updateEntryDraft 會清掉 feedback，所以未提交/改了未再提交都會被擋；
+      // 已通過項目 feedback 存在，照常可問。不發送任何請求。
+      if (!entry.feedback) {
+        window.alert('請先點擊提交並檢查此項目');
+        return;
+      }
       const attemptLevel = entry.feedback?.attemptLevel ?? entry.attempts;
       const hintIssues = buildHintIssues(
         entry,

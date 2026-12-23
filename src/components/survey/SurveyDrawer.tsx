@@ -56,8 +56,16 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
     source.calcActivityUnit
   );
   const selectedFactor = EF_BY_ID[entry.selectedFactorId];
-  const unitOptions = unitOptionsForSource(source.id); // 全部單位列出，學生自己判斷，不只給正確單位
   const commuteReady = Boolean(source.commuteMode);
+  const unitOptions = unitOptionsForSource(source.id); // 實際會選的單位列出，學生自己判斷
+  // 延人公里/延噸公里不進下拉（Shen 指示）：貨運/高鐵題以固定單位標示，內部判分照舊
+  const fixedUnit = !commuteReady && (source.rawActivityUnit === 'p-km' || source.rawActivityUnit === 't-km') ? source.rawActivityUnit : '';
+  React.useEffect(() => {
+    if (fixedUnit && entry.activityUnitInput !== fixedUnit) {
+      updateEntryDraft(sceneId, source.id, { activityUnitInput: fixedUnit });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fixedUnit, entry.activityUnitInput, sceneId, source.id]);
   const guideStep = !entry.selectedSourceCategory ? 1 : !entry.selectedScope ? 2 : !entry.selectedTaiwanCategory ? 3 : (!commuteReady && !entry.activityInput) || (commuteReady && (!entry.commuteHeadcountInput || !entry.commuteOneWayKmInput || !entry.commuteDaysPerYearInput)) ? 4 : !entry.selectedFactorId ? 5 : 6;
 
 
@@ -196,7 +204,7 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
             <div className="calculation-data-note">年度延人公里 (p-km) 由系統計算：人數 (人) × 單程距離 (km/單程) × 2（來回） × 通勤天數 (天)。</div>
           </div> : <div className="form-row">
             <div className="form-group"><label>4. 活動數據</label><input type="number" step="any" className="form-control" placeholder="輸入數值" value={entry.activityInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityInput: e.target.value })} /></div>
-            <div className="form-group"><label>活動數據單位</label><select className="form-control" value={entry.activityUnitInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityUnitInput: e.target.value })}><option value="">-- 選擇單位 --</option>{unitOptions.map((u) => <option key={u} value={u}>{formatUnitLabel(u)}</option>)}</select></div>
+            <div className="form-group"><label>活動數據單位</label>{fixedUnit ? <div className="form-control" aria-label="活動數據單位（固定）" style={{ display: 'flex', alignItems: 'center', background: 'var(--surface-alt)' }}>{formatUnitLabel(fixedUnit)}</div> : <select className="form-control" value={entry.activityUnitInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityUnitInput: e.target.value })}><option value="">-- 選擇單位 --</option>{unitOptions.map((u) => <option key={u} value={u}>{formatUnitLabel(u)}</option>)}</select>}</div>
           </div>}
 
           {/* 5. 排放係數選擇 */}

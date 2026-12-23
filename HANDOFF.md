@@ -3,7 +3,22 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-23（Muse，AI 助教對症下藥＋左欄面板）
+最後更新：2026-12-23（Muse，AI 框加大＋提交後才能問 AI＋單位下拉刪四個）
+
+## 2026-12-23 AI 框加大＋提交 gating＋單位下拉刪四個（Shen 授權）
+
+- AI 助教左欄加寬（area-workspace 左欄 minmax(330px,1fr)）、面板 padding 加大、
+  回覆字級 13→15.5px、max-height 46→62vh、標題/說明/按鈕字級提升；手機版照舊上下排列。
+- AI gating：必須先填完點「提交並檢查此項目」才能問 AI。askAiTutor 開頭檢查
+  entry.feedback（只在提交後存在；改答案 updateEntryDraft 清掉 feedback，
+  所以改了未再提交同樣被擋），無 feedback 跳 alert「請先點擊提交並檢查此項目」、
+  不發請求；已通過項目 feedback 存在照常可問。面板說明同步提示先提交。
+- 單位下拉刪千公升(kL)/公里(km)/延人公里(p-km)/延噸公里(t-km)，只留
+  kg/kWh/L/t/MWh/m3/TWD/g/mL/m 共 10 個。p-km/t-km 仍是通勤/貨運/高鐵
+  內部計算單位：通勤表單本無單位欄，貨運/高鐵表單改固定單位標示（不進下拉），
+  判分照舊；kL 內部換算保留但學生選不到。
+- 驗證：`npm run verify` 704 項全過（新增下拉無四單位、AI gating、AI 框加大檢查；
+  43 題正確答案仍全過）、tsc、build 通過。
 
 ## 2026-12-23 AI 助教對症下藥＋左欄面板（Shen 授權）
 
