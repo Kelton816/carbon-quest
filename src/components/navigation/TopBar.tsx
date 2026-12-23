@@ -28,7 +28,7 @@ export const TopBar: React.FC = () => {
       </nav>
 
       <div className="topbar-right">
-        <button type="button" className={`settings-button ${route.page === 'settings' ? 'active' : ''}`} onClick={() => navigate({ page: 'settings', scene: route.page === 'scene' ? route.scene : 'factory' })} aria-label="設定" title="設定">
+        <button type="button" className={`settings-button ${route.page === 'settings' ? 'active' : ''}`} onClick={() => navigate({ page: 'settings', scene: route.page === 'scene' || route.page === 'settings' ? route.scene ?? 'factory' : 'factory' })} aria-label="設定" title="設定">
           <Settings size={19} /><span>設定</span>
         </button>
       </div>

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Compass, RotateCcw, Sparkles, UserRoundPlus } from 'lucide-react';
-import { getHintMode, getUrlLockedHintMode, setHintMode, HintMode } from '../../services/hintProvider';
+import { AI_MODE_STORAGE_KEY, getHintMode, getUrlLockedHintMode, setHintMode, HintMode } from '../../services/hintProvider';
 import { getSessionCode, rotateSessionCode, SESSION_STORAGE_KEY } from '../../services/eventLogger';
 import { useGame } from '../../contexts/GameContext';
 import { getPassedSources } from '../../engine/inventoryAudit/inventoryAuditor';
@@ -15,13 +15,23 @@ export const SettingsPage: React.FC = () => {
   const [aiMode, setAiMode] = useState<HintMode>(() => getHintMode());
   const aiLocked = getUrlLockedHintMode() !== null;
   const [sessionCode, setSessionCode] = useState(() => getSessionCode());
+  const sessionCodeRef = React.useRef(sessionCode);
   const [sessionCodeWarning, setSessionCodeWarning] = useState('');
-  // 跨分頁換學生：另一分頁輪換匿名代碼時，本頁顯示同步更新，
-  // 不可停在 useState 初值的舊代碼讓老師誤認；回到分頁（focus）也重讀一次。
+  // 跨分頁同步：另一分頁換學生（代碼）或切換 AI 模式時，本頁顯示同步更新，
+  // 不可停在 useState 初值讓老師誤認代碼/實驗 AI 設定；focus 時也重讀。
+  // 代碼沒變就不清寫入失敗警告（alt-tab 回來警告不可無聲消失）。
   useEffect(() => {
-    const refresh = () => { setSessionCode(getSessionCode()); setSessionCodeWarning(''); };
+    const refresh = () => {
+      const next = getSessionCode();
+      if (next !== sessionCodeRef.current) {
+        sessionCodeRef.current = next;
+        setSessionCode(next);
+        setSessionCodeWarning('');
+      }
+      setAiMode(getHintMode());
+    };
     const onStorage = (e: StorageEvent) => {
-      if (e.key === SESSION_STORAGE_KEY || e.key === null) refresh();
+      if (e.key === SESSION_STORAGE_KEY || e.key === AI_MODE_STORAGE_KEY || e.key === null) refresh();
     };
     window.addEventListener('storage', onStorage);
     window.addEventListener('focus', refresh);
@@ -43,6 +53,7 @@ export const SettingsPage: React.FC = () => {
   const startNewStudent = () => {
     resetForNewStudent();
     const rotated = rotateSessionCode();
+    sessionCodeRef.current = rotated.code;
     setSessionCode(rotated.code);
     // 新代碼寫入失敗明示：畫面顯示的是實際舊代碼，不可假裝已換人。
     setSessionCodeWarning(rotated.persisted ? '' :

@@ -69,7 +69,8 @@ export interface HintResult {
   promptVersion?: string;
 }
 
-const AI_MODE_STORAGE_KEY = 'carbon-quest-ai-mode';
+/** AI 模式 localStorage key（設定頁跨分頁同步監聽用）。 */
+export const AI_MODE_STORAGE_KEY = 'carbon-quest-ai-mode';
 
 /** 目前 AI 模式：網址參數 > 設定頁開關 > 預設開。 */
 /** 網址參數是否鎖定 AI 模式（實驗分組連結）：鎖定時設定頁開關不可改。 */
@@ -220,7 +221,10 @@ export async function requestHint(context: HintContext, options: RequestHintOpti
     } | null;
     // 後端每日上限（防繞過前端計數）：同步本地計數並轉固定提示。
     if (data?.error === AI_DAILY_LIMIT_ERROR) {
-      setAiDailyUsage({ ...getAiDailyUsage(sessionCode), count: AI_DAILY_LIMIT });
+      // 換學生後才回來的舊回應不可覆寫新學生的前端計數槽。
+      if (getSessionCode() === sessionCode) {
+        setAiDailyUsage({ ...getAiDailyUsage(sessionCode), count: AI_DAILY_LIMIT });
+      }
       return quotaExhaustedResult(context);
     }
     // 同一題每日上限（伺服器計）：轉固定提示，不同步每日總計數（其他題目還能問）。
@@ -252,7 +256,9 @@ export async function requestHint(context: HintContext, options: RequestHintOpti
     }
     if (!res.ok) throw new Error(`ai-hint ${res.status}`);
     if (!data?.ok || !data.hint || !data.hint.trim()) throw new Error('ai-hint empty');
-    recordAiUse(sessionCode, data.aiUsage?.used);
+    // 同上：舊學生請求成功回來時若已換人，不覆寫新學生的計數槽
+    // （後端以 sessionCode 分別計數，舊學生次數已正確扣在舊代碼）。
+    if (getSessionCode() === sessionCode) recordAiUse(sessionCode, data.aiUsage?.used);
     return {
       text: data.hint,
       source: 'ai',

@@ -156,7 +156,7 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
                     ? 'badge-muted'
                     : status === '尚未調查'
                     ? 'badge-muted'
-                    : 'badge-err';
+                    : 'badge-warn';
 
                 return (
                   <tr key={src.id}>

@@ -93,8 +93,8 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
 
 
   return (
-    <div className={inline ? 'survey-inline' : 'drawer-backdrop'}>
-      <div className={`drawer-panel ${inline ? 'survey-inline-panel' : ''}`} ref={panelRef} tabIndex={inline ? undefined : -1} role={inline ? undefined : 'dialog'} aria-modal={inline ? undefined : true} aria-label={`調查表：${source.name}`}>
+    <div className={inline ? 'survey-inline' : 'drawer-backdrop'} onClick={inline ? undefined : closeSurvey}>
+      <div className={`drawer-panel ${inline ? 'survey-inline-panel' : ''}`} onClick={inline ? undefined : (e) => e.stopPropagation()} ref={panelRef} tabIndex={inline ? undefined : -1} role={inline ? undefined : 'dialog'} aria-modal={inline ? undefined : true} aria-label={`調查表：${source.name}`}>
         <div className="drawer-header">
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>

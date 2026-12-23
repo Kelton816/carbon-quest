@@ -100,7 +100,9 @@ export function adoptExternalSessionRotation(): void {
   flushing = false;
   retryDelayMs = 5000;
   pending.length = 0;
-  try { localStorage.removeItem(PENDING_KEY); } catch { /* ignore */ }
+  // 不刪 PENDING_KEY：輪換分頁寫新代碼前已先清掉舊佇列，此時儲存裡
+  // 若有待送事件，是新學生剛排入的，刪掉會遺失新學生研究資料。
+  // 本分頁記憶體舊事件已清，之後 persistPending 會以新佇列覆寫。
 }
 
 /** 待送佇列上限（舊 500 太低，整班離線累積會靜默丟最舊事件）與單批送出筆數。 */
@@ -110,6 +112,35 @@ export const EVENT_BATCH_SIZE = 500;
 export const EVENT_FLUSH_TIMEOUT_MS = 15000;
 /** session 代碼的 localStorage key（雙分頁同步監聽用）。 */
 export const SESSION_STORAGE_KEY = SESSION_KEY;
+/** sendBeacon/keepalive 單次 body 上限約 64KB：超過瀏覽器直接拒收。 */
+export const EVENT_BEACON_LIMIT_BYTES = 60000;
+/** flush 單批 body 上限（後端 /events 上限 8MB，留餘裕分批）。 */
+export const EVENT_FLUSH_BODY_LIMIT_BYTES = 7 * 1024 * 1024;
+
+/**
+ * 依筆數與 body 大小選一批事件：離線累積大批次若整批送出，
+ * keepalive/beacon 超過 64KB 被瀏覽器拒收、或超過後端上限回 413，
+ * 重試永遠失敗、佇列卡死。改分批送到送完為止。
+ * 第一筆本身就超限時仍回傳該筆（由呼叫端失敗保留，不無限空轉）。
+ */
+export function selectEventBatch(
+  events: LearningEvent[],
+  maxCount: number,
+  maxBodyBytes: number,
+  sessionCode: string,
+): LearningEvent[] {
+  const encoder = new TextEncoder();
+  let bytes = encoder.encode(JSON.stringify({ sessionCode, events: [] })).length;
+  const batch: LearningEvent[] = [];
+  for (const event of events) {
+    if (batch.length >= maxCount) break;
+    const size = encoder.encode(JSON.stringify(event) ?? 'null').length + 1;
+    if (batch.length > 0 && bytes + size > maxBodyBytes) break;
+    batch.push(event);
+    bytes += size;
+  }
+  return batch;
+}
 
 const pending: LearningEvent[] = loadPending();
 let queueGeneration = 0;
@@ -158,16 +189,18 @@ export async function flushEvents(): Promise<boolean> {
   if (!EVENT_COLLECTION_ENABLED || pending.length === 0 || flushing) return false;
   flushing = true;
   const generation = queueGeneration;
-  const batch = pending.slice(0, EVENT_BATCH_SIZE);
   const batchSessionCode = getSessionCode();
+  const batch = selectEventBatch(pending, EVENT_BATCH_SIZE, EVENT_FLUSH_BODY_LIMIT_BYTES, batchSessionCode);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), EVENT_FLUSH_TIMEOUT_MS);
   try {
+    const body = JSON.stringify({ sessionCode: batchSessionCode, events: batch });
     const res = await fetch(EVENT_ENDPOINT, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionCode: batchSessionCode, events: batch }),
-      keepalive: true,
+      body,
+      // keepalive body 超過約 64KB 瀏覽器會拒收，大批次改一般 fetch。
+      keepalive: new TextEncoder().encode(body).length <= EVENT_BEACON_LIMIT_BYTES,
       signal: controller.signal,
     });
     if (!res.ok) throw new Error(`events ${res.status}`);
@@ -207,18 +240,22 @@ if (EVENT_COLLECTION_ENABLED && typeof window !== 'undefined') {
   window.addEventListener('pagehide', () => {
     if (pending.length === 0) return;
     try {
-      const batch = pending.slice(0, EVENT_BATCH_SIZE);
-      const body = JSON.stringify({ sessionCode: getSessionCode(), events: batch });
-      // 只移除本批送出的事件：超過一批的其餘事件留在佇列下次送，
-      // 不可整批清空（舊寫法 >500 筆時未送的也一起被刪）。
-      // sendBeacon 回 false（瀏覽器拒收）就全部保留，下次開啟再送。
-      if (navigator.sendBeacon(EVENT_ENDPOINT, new Blob([body], { type: 'application/json' }))) {
+      const sessionCode = getSessionCode();
+      // 依 64KB 上限分批 beacon：整批超過上限 sendBeacon 直接回 false，
+      // 一筆都送不出去。只移除實際送出的事件，拒收就保留下次再送。
+      let sentAny = false;
+      while (pending.length > 0) {
+        const batch = selectEventBatch(pending, EVENT_BATCH_SIZE, EVENT_BEACON_LIMIT_BYTES, sessionCode);
+        if (batch.length === 0) break;
+        const body = JSON.stringify({ sessionCode, events: batch });
+        if (!navigator.sendBeacon(EVENT_ENDPOINT, new Blob([body], { type: 'application/json' }))) break;
         const sent = new Set(batch);
         for (let i = pending.length - 1; i >= 0; i -= 1) {
           if (sent.has(pending[i])) pending.splice(i, 1);
         }
-        persistPending();
+        sentAny = true;
       }
+      if (sentAny) persistPending();
     } catch {
       // 補送失敗就留在待送佇列，下次開啟再送
     }

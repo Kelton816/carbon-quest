@@ -5,6 +5,10 @@ import React from 'react';
  * Esc 關閉、關閉後焦點還原到開啟前的元素。鍵盤與螢幕閱讀器使用者
  * 不會被困在背景或遺失位置。
  */
+// 對話框堆疊：巢狀對話框（調查抽屜內開資料依據 modal）只有最上層
+// 回應 Esc/Tab 焦點陷阱，不可一次 Esc 把抽屜和 modal 全關。
+const dialogStack: object[] = [];
+
 export function useDialogA11y(
   open: boolean,
   onClose: () => void,
@@ -15,6 +19,9 @@ export function useDialogA11y(
 
   React.useEffect(() => {
     if (!open) return;
+    const token = {};
+    dialogStack.push(token);
+    const isTop = () => dialogStack[dialogStack.length - 1] === token;
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const container = containerRef.current;
     const focusables = () =>
@@ -31,6 +38,7 @@ export function useDialogA11y(
     else container?.focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!isTop()) return; // 巢狀對話框只有最上層處理 Esc/Tab
       if (event.key === 'Escape') {
         // 下拉選單展開時 Esc 先關下拉，不連帶關整個對話框。
         if ((event.target as HTMLElement)?.tagName === 'SELECT') return;
@@ -53,6 +61,8 @@ export function useDialogA11y(
     };
     document.addEventListener('keydown', onKeyDown, true);
     return () => {
+      const idx = dialogStack.indexOf(token);
+      if (idx >= 0) dialogStack.splice(idx, 1);
       document.removeEventListener('keydown', onKeyDown, true);
       // 關閉後還原焦點到開啟前的按鈕，鍵盤操作不中斷。
       if (previouslyFocused && document.contains(previouslyFocused)) {

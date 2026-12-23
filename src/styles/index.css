@@ -623,7 +623,7 @@ textarea {
   z-index: 50;
   display: flex;
   justify-content: flex-end;
-  pointer-events: none;
+  /* aria-modal 對話框：背景不可點擊操作，點背景關閉抽屜 */
 }
 
 .drawer-panel {

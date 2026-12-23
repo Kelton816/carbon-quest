@@ -249,10 +249,7 @@ export interface AuditIssue {
 
 export type SourceAuditStatus =
   | '尚未調查'
-  | '已調查但未納入'
-  | '已辨識但 Scope 錯誤'
-  | '已納入但活動數據不完整'
-  | '已納入但係數不適用'
+  | '調查中，尚未通過檢查'
   | '已完成且檢查通過'
   | '不適用且有合理說明';
 

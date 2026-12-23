@@ -114,7 +114,7 @@ export const CommuteView: React.FC<Props> = ({ sceneId }) => {
                       : modeIndex === MODE_ORDER.length - 1
                         ? { right: 0, transform: 'none' }
                         : { left: '50%', transform: 'translateX(-50%)' }),
-                    width: 210,
+                    width: 'min(210px, calc(50vw - 28px))',
                     maxWidth: 'calc(100vw - 48px)',
                     background: 'rgba(18,32,26,0.94)',
                     color: '#fff',

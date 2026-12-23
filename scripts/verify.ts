@@ -20,10 +20,10 @@ import { EMISSION_FACTORS } from '../src/data/emission_factors/factors';
 import { factorOptionsForSource } from '../src/engine/validation/factorOptions';
 import { sanitizeSavedProgress } from '../src/services/progressSanitizer';
 import { requestHint } from '../src/services/hintProvider';
-import { answerFingerprint, entryFingerprint, isNewerSavedVersion, shouldConfirmAiReask } from '../src/contexts/GameContext';
+import { answerFingerprint, entryFingerprint, isNewerSavedVersion, progressContentKey, shouldConfirmAiReask } from '../src/contexts/GameContext';
 import { calculateSourceEmission, fixedUnitForSource } from '../src/engine/calculations/sourceCalculator';
 import { classifyNumericInput, normalizeNumericInput, parseNumericInput } from '../src/services/numericInput';
-import { EVENT_BATCH_SIZE, EVENT_FLUSH_TIMEOUT_MS, MAX_PENDING_EVENTS, SESSION_STORAGE_KEY, adoptExternalSessionRotation, getSessionCode, isValidSessionCode, rotateSessionCode } from '../src/services/eventLogger';
+import { EVENT_BATCH_SIZE, EVENT_FLUSH_TIMEOUT_MS, MAX_PENDING_EVENTS, SESSION_STORAGE_KEY, adoptExternalSessionRotation, getSessionCode, isValidSessionCode, rotateSessionCode, selectEventBatch } from '../src/services/eventLogger';
 import { getUnitConversion, ALL_ACTIVITY_UNITS, unitOptionsForSource } from '../src/engine/unitConversion/unitConverter';
 import type { EmissionSourceDefinition, SceneState, SurveyEntryState } from '../src/types';
 import { buildFixedHintText, buildHintIssues } from '../src/services/aiTutorContext';
@@ -125,7 +125,7 @@ for (const source of ALL) {
     entries: { [gen.id]: { ...e, status: 'passed' } },
     submittedZones: {}, zoneAudits: {}, inventoryAudit: null, selectedScope3Assessments: {},
   };
-  check('取消勾選狀態為已調查但未納入', getSourceAuditStatus(gen, state) === '已調查但未納入');
+  check('取消勾選稽核狀態中性不洩判斷', getSourceAuditStatus(gen, state) === '調查中，尚未通過檢查');
   const audit = auditFullInventory(FACTORY_ZONES, FACTORY_SOURCES, state);
   check('取消勾選不計入總量', audit.totalTCO2e === 0 && audit.completedCount === 0, `total=${audit.totalTCO2e}`);
 }
@@ -200,7 +200,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   check('isIncluded字串不通過', !validateSurveyEntry(gen, { ...correctEntry(gen), isIncluded: 'false' as never }).passed);
   // 完整性狀態不當 oracle
   const draftState: SceneState = { entries: { [gen.id]: { ...correctEntry(gen), selectedScope: 'Scope 2', status: 'draft' } }, submittedZones: {}, zoneAudits: {}, inventoryAudit: null, selectedScope3Assessments: {} };
-  check('稽核狀態中性不洩欄位對錯', getSourceAuditStatus(gen, draftState) === '已納入但活動數據不完整');
+  check('稽核狀態中性不洩欄位對錯', getSourceAuditStatus(gen, draftState) === '調查中，尚未通過檢查');
   // audit 不信任偽造 passed
   const fake = fullState(factoryUi, 'factory');
   fake.entries[gen.id] = { ...fake.entries[gen.id], selectedScope: 'Scope 2', activityInput: 'garbage' };
@@ -1060,8 +1060,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     ctx8.includes("logEvent('scene_reset'") && ctx8.includes('preservedFirstScore'));
   // (6) 事件佇列上限/分批/beacon 只刪本批
   check('事件佇列上限提高分批', MAX_PENDING_EVENTS === 2000 && EVENT_BATCH_SIZE === 500 &&
-    ev8.includes('pending.slice(0, EVENT_BATCH_SIZE)') && ev8.includes('只移除本批送出的事件') &&
-    ev8.includes('sendBeacon 回 false'));
+    ev8.includes('selectEventBatch(pending, EVENT_BATCH_SIZE') && ev8.includes('只移除實際送出的事件'));
   // (7) AI 成功快取跨日不回舊 used
   check('AI快取存日期跨日失效', wk8.includes('cached.day === taipeiDayKey()') &&
     wk8.includes('day: taipeiDayKey()') && wk8.includes('不回舊結果'));
@@ -1159,8 +1158,8 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       removeItem: (k: string) => { store9.delete(k); },
     };
     adoptExternalSessionRotation();
-    check('雙分頁換學生清舊事件', SESSION_STORAGE_KEY === 'carbon-quest-session-code' &&
-      !store9.has('carbon-quest-pending-events') &&
+    check('雙分頁換學生清記憶體不刪新佇列', SESSION_STORAGE_KEY === 'carbon-quest-session-code' &&
+      store9.has('carbon-quest-pending-events') &&
       ctx9.includes('event.key === SESSION_STORAGE_KEY') && ctx9.includes('adoptExternalSessionRotation()'));
     delete (globalThis as Record<string, unknown>).localStorage;
   }
@@ -1293,7 +1292,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   check('設定頁代碼跨分頁同步', settings10.includes('SESSION_STORAGE_KEY') &&
     settings10.includes("window.addEventListener('storage', onStorage)") &&
     settings10.includes("window.addEventListener('focus', refresh)") &&
-    settings10.includes('setSessionCode(getSessionCode())') &&
+    settings10.includes('const next = getSessionCode()') && settings10.includes('setSessionCode(next)') &&
     settings10.includes("window.removeEventListener('storage', onStorage)"));
 
   // (3) 通勤卡鍵盤 focus 顯示問卷摘要（button 本可 focus）+ tooltip 關聯
@@ -1382,6 +1381,116 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       { getItem: (k: string) => store10.get(k) ?? null, setItem: () => {} },
       new Date('2026-12-23T16:30:00.000Z'));
     check('AI用量跨台灣午夜歸零邊界', usage10.date === '2026-12-24' && usage10.count === 3);
+  }
+}
+
+
+// 22. 2026-12-23 第六輪 16 項 bug 防回歸（stub，不調 Gemini；教授清單回歸在第 20 節）
+{
+  const fs11 = await import('node:fs');
+  const read11 = (f: string) => fs11.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const ctx11 = read11('src/contexts/GameContext.tsx');
+
+  // (1) 雙分頁內容相同不採用/不重寫（防乒乓寫入與誤殺 AI）
+  {
+    const base11 = { guideMode: true, theoryState: { ch1QuizAnswers: {}, ch1QuizSubmitted: {}, ch2DragAssignments: {}, ch2DragChecked: false, ch3SelectedOrgUnit: 'warehouse_jv', ch3SelectedBoundaryApproach: 'operational' as const },
+      sceneStates: { factory: { entries: {}, submittedZones: {}, zoneAudits: {}, inventoryAudit: null, selectedScope3Assessments: {} }, school: { entries: {}, submittedZones: {}, zoneAudits: {}, inventoryAudit: null, selectedScope3Assessments: {} } },
+      scope3Submissions: { factory: { submitted: false, needsResubmit: false, firstScore: null, lastScore: null, submissionCount: 0, submittedAssessments: null }, school: { submitted: false, needsResubmit: false, firstScore: null, lastScore: null, submissionCount: 0, submittedAssessments: null } } };
+    check('雙分頁同內容不乒乓', progressContentKey(base11) === progressContentKey({ ...base11 }) &&
+      progressContentKey(base11) !== progressContentKey({ ...base11, guideMode: false }) &&
+      ctx11.includes('progressContentKey(incoming) === lastProgressSerializedRef.current') &&
+      ctx11.includes("window.localStorage.getItem(STORAGE_KEY) !== serialized"));
+  }
+  // (2) AI 事件世代守護（換學生/重置後舊回覆不記事件串人）
+  check('AI事件世代守護', ctx11.includes('identityGenerationRef.current === identityGeneration') &&
+    ctx11.includes('sceneGenerationRef.current[scene] === sceneGeneration') &&
+    (ctx11.match(/identityGenerationRef\.current \+= 1/g) ?? []).length >= 2);
+  // (3) 換學生後舊 AI 回應不覆寫新學生前端計數槽（行為 stub）
+  {
+    const store11 = new Map<string, string>([
+      ['carbon-quest-session-code', 'S-OLDSTUD1'],
+      ['carbon-quest-ai-daily-usage', JSON.stringify({ date: todayKey(), sessionCode: 'S-NEWSTUD1', count: 1 })],
+    ]);
+    (globalThis as Record<string, unknown>).localStorage = {
+      getItem: (k: string) => store11.get(k) ?? null,
+      setItem: (k: string, v: string) => { store11.set(k, v); },
+      removeItem: (k: string) => { store11.delete(k); },
+    };
+    const realFetch11 = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      store11.set('carbon-quest-session-code', 'S-NEWSTUD1'); // 請求進行中換學生
+      return new Response(JSON.stringify({ ok: true, hint: '舊學生提示', model: 'stub', promptVersion: 'v', aiUsage: { used: 5, limit: 10, remaining: 5 } }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }) as typeof fetch;
+    try {
+      await requestHint({ sourceId: 'f_gen_diesel', sourceName: '題目', equipmentName: '設備', purpose: '用途', teachingObservation: '觀察', guideStep: 2, attemptLevel: 1, issues: [], fixedHint: '固定' });
+      const usage11 = JSON.parse(store11.get('carbon-quest-ai-daily-usage')!);
+      check('舊AI回應不覆寫新學生計數', usage11.sessionCode === 'S-NEWSTUD1' && usage11.count === 1);
+    } finally {
+      globalThis.fetch = realFetch11;
+      delete (globalThis as Record<string, unknown>).localStorage;
+    }
+  }
+  // (4) adoptExternalSessionRotation 不刪 PENDING_KEY（新學生待送事件）
+  {
+    const ev11 = read11('src/services/eventLogger.ts');
+    const adoptBody = ev11.slice(ev11.indexOf('export function adoptExternalSessionRotation'),
+      ev11.indexOf('export const MAX_PENDING_EVENTS'));
+    check('雙分頁輪換不刪新待送佇列', !adoptBody.includes('removeItem(PENDING_KEY)') &&
+      adoptBody.includes('不刪 PENDING_KEY'));
+  }
+  // (5) 巢狀對話框只有最上層回應 Esc/Tab
+  check('巢狀對話框堆疊', read11('src/components/common/useDialogA11y.ts').includes('dialogStack') &&
+    read11('src/components/common/useDialogA11y.ts').includes('if (!isTop()) return'));
+  // (6) 抽屜 backdrop 可點關閉、背景不可操作
+  check('抽屜backdrop modal一致', read11('src/components/survey/SurveyDrawer.tsx').includes('onClick={inline ? undefined : closeSurvey}') &&
+    !read11('src/styles/index.css').includes('pointer-events: none;\n}\n\n.drawer-panel'));
+  // (7) 設定頁 AI 模式跨分頁同步、警告不清於無變化 focus
+  {
+    const settings11 = read11('src/pages/Settings/SettingsPage.tsx');
+    check('設定頁AI跨分頁同步', settings11.includes('AI_MODE_STORAGE_KEY') &&
+      settings11.includes('setAiMode(getHintMode())') &&
+      settings11.includes('next !== sessionCodeRef.current'));
+  }
+  // (8) TopBar 設定保留目前場景
+  check('TopBar設定保留場景', read11('src/components/navigation/TopBar.tsx')
+    .includes("route.page === 'scene' || route.page === 'settings'"));
+  // (9) 成果頁零排放通過不誤報尚無項目
+  check('成果頁零排放訊息', read11('src/pages/Results/ResultsView.tsx').includes('皆為零排放項目'));
+  // (10) 清冊稽核狀態中性：未勾選 draft 不揭露納入判斷
+  {
+    const uncheckedDraft = { ...correctEntry(gen), isIncluded: false, status: 'draft' as const };
+    const state11 = { entries: { [gen.id]: uncheckedDraft }, submittedZones: {}, zoneAudits: {}, inventoryAudit: null, selectedScope3Assessments: {} };
+    const zone11 = FACTORY_ZONES.find((z) => z.id === gen.zoneId)!;
+    const audit11 = auditZone(zone11, regionalSourcesForZone(zone11.id, FACTORY_SOURCES), state11);
+    const issueText11 = audit11.issues.map((i) => `${i.message}${i.suggestion}`).join(' ');
+    check('清冊狀態不洩納入判斷', getSourceAuditStatus(gen, state11) === '調查中，尚未通過檢查' &&
+      !issueText11.includes('未勾選') && !issueText11.includes('請勾選') &&
+      !read11('src/types/index.ts').includes('已調查但未納入'));
+  }
+  // (11) 理論拖曳 dragEnd 清殘留
+  check('理論拖曳清殘留', (read11('src/pages/Theory/TheoryPage.tsx').match(/onDragEnd=\{\(\) => setDraggedId\(null\)\}/g) ?? []).length >= 2);
+  // (12) CI 先 verify 再部署、npm ci
+  {
+    const ci11 = read11('.github/workflows/deploy.yml');
+    check('CI部署前verify', ci11.includes('npm ci') && ci11.includes('npm run verify') &&
+      ci11.indexOf('npm run verify') < ci11.indexOf('npm run build'));
+  }
+  // (13) README 提示分層與實際一致
+  check('README提示分層正確', read11('README.md').includes('第五次以上才展開解題步驟'));
+  // (14) 通勤提示手機寬度不超出
+  check('通勤提示手機寬度', read11('src/components/survey/CommuteView.tsx').includes("min(210px, calc(50vw - 28px))"));
+  // (15) 重置場景不殺另一場景 AI loading
+  check('重置不殺他場景AI', ctx11.includes('aiTutorRef.current?.sceneId === scene') &&
+    ctx11.includes("lastSubmitRef.current?.key.startsWith(`${scene}:`)"));
+  // (16) 事件批次依大小分批（keepalive/beacon 64KB、後端上限）
+  {
+    const bigEvents = Array.from({ length: 5 }, (_, i) => ({ type: 'ai_hint', at: 'x', i, hintText: '提'.repeat(15000) }));
+    const batch11 = selectEventBatch(bigEvents, 500, 60000, 'S-TEST1234');
+    const small11 = selectEventBatch([{ type: 'a', at: 'x' }, { type: 'b', at: 'x' }], 500, 60000, 'S-TEST1234');
+    const ev11 = read11('src/services/eventLogger.ts');
+    check('事件批次依大小分批', batch11.length === 1 && small11.length === 2 &&
+      ev11.includes('EVENT_BEACON_LIMIT_BYTES') && ev11.includes('keepalive: new TextEncoder()'));
   }
 }
 

@@ -60,18 +60,15 @@ export function getSourceAuditStatus(
     return '尚未調查';
   }
 
-  if (entry.isIncluded !== true) {
-    return '已調查但未納入';
-  }
-
   if (entry.status === 'passed') {
     // 不無條件信任 status：重新驗證答案，偽造/過期狀態不算完成。
-    return isEntryPassed(source, entry) ? '已完成且檢查通過' : '已納入但活動數據不完整';
+    return isEntryPassed(source, entry) ? '已完成且檢查通過' : '調查中，尚未通過檢查';
   }
 
-  // 未通過前只顯示中性狀態，不逐欄告訴學生哪一欄對/錯，
-  // 避免完整性檢查頁變成繞過嘗試次數的對錯 oracle。
-  return '已納入但活動數據不完整';
+  // 未通過前只顯示中性狀態，不逐欄告訴學生哪一欄對/錯（包含納入勾選
+  // 判斷），避免完整性檢查頁變成繞過嘗試次數的對錯 oracle。
+  // 取消勾選的判錯由提交判分（validator）與總量排除把關。
+  return '調查中，尚未通過檢查';
 }
 
 export function auditZone(
@@ -105,36 +102,6 @@ export function auditZone(
         message: `遺漏排放源：「${src.name}」尚未進行調查。`,
         reason: `區域「${zone.name}」的預期排放源清單包含此項目，不可遺漏。`,
         suggestion: `請點擊「${src.equipmentName || src.name}」並填寫調查表完成盤查。`,
-      });
-    } else if (status === '已調查但未納入') {
-      issues.push({
-        dimension: '排放源辨識',
-        severity: 'error',
-        sourceId: src.id,
-        sourceName: src.name,
-        message: `「${src.name}」已調查但未勾選納入組織清册。`,
-        reason: '所有符合組織邊界與盤查邊界的排放活動都應納入清冊。',
-        suggestion: '請開啟該設備調查表並勾選「納入本組織盤查清冊」。',
-      });
-    } else if (status === '已辨識但 Scope 錯誤') {
-      issues.push({
-        dimension: 'Scope 分類',
-        severity: 'error',
-        sourceId: src.id,
-        sourceName: src.name,
-        message: `「${src.name}」之 Scope 分類尚有錯誤。`,
-        reason: '請確認活動是否發生在組織控制邊界內、是否為外購能源，或屬於價值鏈活動。',
-        suggestion: '請返回該設備調查表，修正 Scope 分類並重新檢查。',
-      });
-    } else if (status === '已納入但係數不適用') {
-      issues.push({
-        dimension: '排放係數適用性',
-        severity: 'error',
-        sourceId: src.id,
-        sourceName: src.name,
-        message: `「${src.name}」所選排放係數不適用。`,
-        reason: '可能誤選不同電價類別、不同燃料或不同冷媒之排放係數。',
-        suggestion: '請開啟調查表並核對「資料依據」後重選係數。',
       });
     } else {
       const entry = sceneState.entries[src.id];

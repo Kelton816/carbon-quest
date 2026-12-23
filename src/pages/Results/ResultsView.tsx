@@ -135,7 +135,9 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
           {total === 0 ? (
             <div style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted)', fontSize: 13.5 }}>
               <Info size={20} style={{ marginBottom: 6 }} /><br />
-              尚無已通過檢查的排放項目，請先完成調查並提交檢查。
+{passedItems.length === 0
+                ? '尚無已通過檢查的排放項目，請先完成調查並提交檢查。'
+                : `已通過 ${passedItems.length} 項皆為零排放項目（步行／自行車），目前小計 0 tCO₂e。`}
             </div>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 28, flexWrap: 'wrap' }}>

@@ -538,6 +538,7 @@ export const TheoryPage: React.FC = () => {
                         e.preventDefault();
                         setDragOverScope(null);
                         if (draggedId) assignScope(draggedId, scope);
+                        setDraggedId(null);
                       }}
                       className={`scope-dropzone ${dragOverScope === scope ? 'drag-over' : ''}`}
                     >
@@ -554,6 +555,7 @@ export const TheoryPage: React.FC = () => {
                               key={item.id}
                               draggable
                               onDragStart={() => setDraggedId(item.id)}
+                              onDragEnd={() => setDraggedId(null)}
                               className="drag-chip"
                               style={{
                                 borderColor: theoryState.ch2DragChecked
