@@ -2,7 +2,7 @@ import { EmissionSourceDefinition, ZoneDefinition } from '../../types';
 
 export const SCHOOL_ORG_INFO = {
   id: 'school' as const,
-  name: '明德示範大學',
+  name: '國立X大學',
   subtitle: '大專校院模擬盤查場域（教學模擬資料，非真實學校數據）',
   inventoryYear: '2025（民國 114 年）',
   orgBoundary: '營運控制法（Operational Control Approach）',
@@ -235,7 +235,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     commonMistakes: {},
     documentRef: {
       docNo: 'UNI-ADM-2025-12',
-      docTitle: '明德大學影印紙採購彙總單',
+      docTitle: '國立X大學影印紙採購彙總單',
       docType: '採購單',
       date: '2025-11-20',
       vendorOrUnit: '模擬校園合作社與總務處',

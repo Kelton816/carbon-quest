@@ -2,7 +2,7 @@ import { EmissionSourceDefinition, ZoneDefinition } from '../../types';
 
 export const FACTORY_ORG_INFO = {
   id: 'factory' as const,
-  name: '翠綠精密製造股份有限公司・示範廠',
+  name: '精密製造股份有限公司',
   subtitle: '一般製造業模擬盤查場域（教學模擬資料，非真實企業數據）',
   inventoryYear: '2025（民國 114 年）',
   orgBoundary: '營運控制法（Operational Control Approach）',
@@ -416,7 +416,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
       docType: '原材料採購紀錄',
       date: '2025-07-15',
       vendorOrUnit: '模擬協誠鋼鐵股份有限公司',
-      summary: '示範廠精密零件生產用碳鋼批號採購紀錄。',
+      summary: '本廠精密零件生產用碳鋼批號採購紀錄。',
       details: [
         { label: '品項', value: '碳鋼／結構鋼材（S45C）' },
         { label: '採購淨重', value: '500 kg' },
@@ -521,7 +521,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
       docType: '運輸資料',
       date: '2025-12-01',
       vendorOrUnit: '模擬通順貨運有限公司',
-      summary: '鋼材原料由台中港區倉庫運送至示範廠之總延噸公里統計。',
+      summary: '鋼材原料由台中港區倉庫運送至本廠之總延噸公里統計。',
       details: [
         { label: '貨物總重 × 距離', value: '10,000 t-km（延噸公里）' },
         { label: '運費負擔方', value: '本公司（買方）' },

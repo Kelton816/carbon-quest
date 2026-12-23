@@ -111,7 +111,7 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
       {/* 完整 15 類 Scope 3 適用性判定表 */}
       <div className="card">
         <h3 style={{ margin: '0 0 6px', fontSize: 18 }}>
-          Scope 3 完整 15 類別適用性檢核（{sceneId === 'factory' ? '一般工廠' : '明德示範大學'}）
+          Scope 3 完整 15 類別適用性檢核（{sceneId === 'factory' ? '一般工廠' : '國立X大學'}）
         </h3>
         <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)' }}>
           依據組織實際活動與邊界區分「適用 / 不適用 / 尚待判斷」。活動存在但資料還沒收集，仍是「適用」。全部判斷完按「送出適用性判斷」，才會顯示建議判定與原因。
