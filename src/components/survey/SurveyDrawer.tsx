@@ -147,7 +147,7 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
               '檢查系統即時計算的公式與結果，確認單位換算和數值合理後提交。',
             ][guideStep - 1]}<div style={{ marginTop: 4 }}><strong>觀察重點：</strong>{source.teachingObservation}</div>
               <div style={{ marginTop: 4, color: 'var(--text-muted)' }}><strong>判斷原理：</strong>{source.purpose}；Scope 判斷依排放活動與組織邊界，排放源類型則描述活動本身，兩者分開判斷。</div>
-              {conv.needsConversion && <div style={{ marginTop: 4, color: 'var(--amber)' }}><strong>單位提醒：</strong>{conv.explanation}</div>}
+              {conv.needsConversion && <div style={{ marginTop: 4, color: 'var(--amber)' }}><strong>單位提醒：</strong>原始數據的單位與係數計算單位不同，先想清楚要怎麼換算再填。</div>}
             </div>
           </div>}
 
