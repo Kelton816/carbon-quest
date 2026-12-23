@@ -90,6 +90,27 @@ export function rotateSessionCode(): RotateSessionResult {
 }
 
 /**
+ * 設定頁換學生後的通知文案（單一定義）：代碼寫入失敗時警告與完成
+ * 通知不可互相矛盾——不可一邊說「仍是舊代碼」、一邊說「已換一位
+ * 學生、新匿名代碼已產生」。失敗時只說進度已清除、換人未完成。
+ */
+export function newStudentOutcome(rotated: RotateSessionResult): {
+  warning: string;
+  notice: string;
+} {
+  if (rotated.persisted) {
+    return {
+      warning: '',
+      notice: '已換一位學生：進度已清除、新匿名代碼已產生。可以開始盤查，或回首頁選擇場景。',
+    };
+  }
+  return {
+    warning: `新匿名代碼寫入失敗（瀏覽器儲存不可用），目前仍是舊代碼 ${rotated.code}。請勿在此瀏覽器換人共用，或先清除瀏覽器儲存空間後再試。`,
+    notice: `進度已清除，但新匿名代碼未寫入成功，仍是舊代碼 ${rotated.code}：換人尚未完成，請勿讓下一位學生在此瀏覽器作答。清除瀏覽器儲存空間後再按一次「換一位學生」。`,
+  };
+}
+
+/**
  * 雙分頁換學生：另一分頁已輪換 session 代碼時，本分頁跟著清掉舊學生
  * 待送事件與重試（不產生新代碼、不寫 localStorage）。不清的話本分頁
  * 記憶體裡的舊事件之後 flush 會用新代碼送出，舊學生事件串到新學生名下。

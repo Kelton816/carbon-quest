@@ -3,7 +3,30 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-23（Muse，複審 12 項全修＋教授清單全量回歸）
+最後更新：2026-12-23（Muse，最終複審 3+1 項全修＋教授清單全量回歸）
+
+## 2026-12-23 最終複審 3+1 項全修（Shen 授權；架構/UI/玩法不動、收集仍 OFF）
+
+1 答錯改一格改回死路：指紋回到 lastSubmitted 且 attempts>0 時，
+restoredErrorFeedback（progressSanitizer 單一定義）重算恢復 error
+feedback，不累計 attempts、不記事件，feedback 存在即可問 AI；
+updateEntryDraft 與 sanitizer draft（及 error 回饋遺失）同恢復。
+重算已通過不自動給 passed，通過仍須正式提交。
+2 成果頁文案區分：scope3CategoryLists 拆 applicableNoQuestions
+（本教材未設題量化，全通過也量化不了）與
+applicableQuestionsNotAllPassed（有設題、該類題目尚未全部通過），
+成果頁分兩列；applicableNotQuantified 為聯集保留。
+3 指紋碰撞：整數欄（通勤人數/天數/車輛數）改 exactDecimalString
+精確十進位字串，不經浮點/toPrecision 捨入；活動數據換算非有限
+（溢位 Infinity）或過大（>MAX_SAFE_INTEGER）退回原始正規化字串
+＋原單位，不與其他大數碰撞。一般量級等值單位同指紋不變。
+4 設定換學生代碼寫入失敗通知不矛盾：eventLogger.newStudentOutcome
+單一定義警告＋完成通知；失敗時只說進度已清除、換人未完成、
+仍是舊代碼，不再同時宣稱已換人/新代碼已產生。
+驗證：verify 1099 項全過（新增第 27 節 7 項真行為；第 20 節教授
+清單陳文盛 13／楊悠娟 4／Shen 6 全量回歸通過，本地 stub 未調
+Gemini）、tsc、build 通過。收集開關仍 OFF（前端+後端）。
+本輪未改 Worker，無需重新部署；不推 .github/workflows（同前）。
 
 ## 2026-12-23 複審 12 項全修（Shen 授權；架構/UI/玩法不動、收集仍 OFF）
 

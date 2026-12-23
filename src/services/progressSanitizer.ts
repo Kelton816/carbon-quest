@@ -15,6 +15,7 @@
  */
 import {
   AuditIssue,
+  EmissionSourceDefinition,
   FeedbackResult,
   PageRoute,
   SceneId,
@@ -302,6 +303,24 @@ function sanitizeScope3Submission(
   };
 }
 
+/**
+ * 答錯後改一格、再改回上次提交的答案（指紋回到 lastSubmitted、
+ * attempts>0）：重算並恢復 error feedback，不累計 attempts、不記事件。
+ * 否則 feedback 已被改答案清掉、同答案重送又被擋、AI gating 又要求
+ * feedback，學生卡在死路（不能重送也不能問 AI）。
+ * 只恢復錯誤回饋：重算已通過者不自動給 passed（通過仍須正式提交），
+ * 指紋不符/未提交過一律回 null。
+ */
+export function restoredErrorFeedback(
+  source: EmissionSourceDefinition,
+  entry: SurveyEntryState,
+): FeedbackResult | null {
+  if (entry.attempts < 1 || !entry.lastSubmittedFingerprint) return null;
+  if (answerFingerprint(entry, source) !== entry.lastSubmittedFingerprint) return null;
+  const fb = validateSurveyEntry(source, { ...entry, attempts: entry.attempts - 1 });
+  return !fb.passed && fb.issues.length > 0 ? fb : null;
+}
+
 function sanitizeSceneState(
   raw: unknown,
   scene: SceneId,
@@ -341,8 +360,15 @@ function sanitizeSceneState(
       // 提示層級只由真實嘗試次數決定（attempts=0 卻有 error 亦為竄改）。
       if (!entry.feedback || entry.feedback.passed || entry.feedback.issues.length === 0 ||
           entry.attempts < 1) {
-        entry.status = 'draft';
-        entry.feedback = undefined;
+        // 回饋遺失但答案指紋回到上次提交：重算恢復 error feedback，
+        // 不降級成 draft 卡死（同答案重送被擋、AI 又需 feedback）。
+        const restored = restoredErrorFeedback(source, entry);
+        if (restored) {
+          entry.feedback = restored;
+        } else {
+          entry.status = 'draft';
+          entry.feedback = undefined;
+        }
       } else {
         const fb = validateSurveyEntry(source, { ...entry, attempts: entry.attempts - 1 });
         if (fb.passed || fb.issues.length === 0) {
@@ -354,8 +380,17 @@ function sanitizeSceneState(
         }
       }
     } else {
-      // draft/pending 是改過未再提交，舊檢查結果不得殘留。
-      entry.feedback = undefined;
+      // draft 是改過未再提交，舊檢查結果不得殘留——但若已改回上次
+      // 提交的答案（指紋相同、attempts>0），重算恢復 error feedback，
+      // 否則重送被同答案防護擋下、AI gating 又擋，卡成死路。
+      const restored = entry.status === 'draft'
+        ? restoredErrorFeedback(source, entry) : null;
+      if (restored) {
+        entry.status = 'error';
+        entry.feedback = restored;
+      } else {
+        entry.feedback = undefined;
+      }
     }
     state.entries[source.id] = entry;
   }

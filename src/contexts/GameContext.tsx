@@ -29,6 +29,7 @@ import {
   createEmptyScope3Submission,
   createEmptyTheoryState,
   normalizeNumericInput,
+  restoredErrorFeedback,
   sanitizeSavedProgress,
 } from '../services/progressSanitizer';
 
@@ -651,6 +652,17 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           updated.status = 'passed';
           updated.feedback = validateSurveyEntry(source, { ...updated, attempts: Math.max(0, updated.attempts - 1) });
           updated.lastSubmittedFingerprint = existing.passedFingerprint;
+        }
+        // 答錯改一格再改回上次提交答案（指紋回到 lastSubmitted、
+        // attempts>0）：重算恢復 error feedback，不累計 attempts、
+        // 不記事件，學生可直接問 AI；否則同答案重送被擋、AI gating
+        // 又要求 feedback，卡成死路。
+        if (!restoredPassed && source) {
+          const restoredError = restoredErrorFeedback(source, updated);
+          if (restoredError) {
+            updated.status = 'error';
+            updated.feedback = restoredError;
+          }
         }
         // 只有區域實體項目改答案才失效該區檢查；單據/通勤項目雖掛在某區，
         // 改它們不該把已通過的區域進度打回去（整本稽核仍失效重檢）。

@@ -18,14 +18,14 @@ import { exactIntegerMatch, validateSurveyEntry, withinTolerance } from '../src/
 import { auditFullInventory, auditZone, getPassedSources, getSourceAuditStatus, isEntryPassed, quantifiedScope3Categories, regionalSourcesForZone, scope3CategoryLists } from '../src/engine/inventoryAudit/inventoryAuditor';
 import { EMISSION_FACTORS } from '../src/data/emission_factors/factors';
 import { factorOptionsForSource } from '../src/engine/validation/factorOptions';
-import { sanitizeSavedProgress } from '../src/services/progressSanitizer';
+import { restoredErrorFeedback, sanitizeSavedProgress } from '../src/services/progressSanitizer';
 import { getHintModeInfo, requestHint } from '../src/services/hintProvider';
 import { answerFingerprint, canRestoreInventoryAudit, entryFingerprint, hasAiReply, isNewerSavedVersion, loadLastAiReplies, mergeScope3SubmissionsMonotonic, persistLastAiReplies, progressContentKey, rememberAiReply, shouldConfirmAiReask } from '../src/contexts/GameContext';
 import { isValidAnswerFingerprint } from '../src/services/entryFingerprint';
 import { trapTabTargetIndex } from '../src/components/common/useDialogA11y';
 import { calculateSourceEmission, fixedUnitForSource } from '../src/engine/calculations/sourceCalculator';
-import { classifyNumericInput, formatNumberForDisplay, normalizeNumericInput, parseNumericInput } from '../src/services/numericInput';
-import { EVENT_BATCH_SIZE, EVENT_FLUSH_TIMEOUT_MS, MAX_PENDING_EVENTS, SESSION_STORAGE_KEY, adoptExternalSessionRotation, getSessionCode, isValidSessionCode, rotateSessionCode, selectEventBatch } from '../src/services/eventLogger';
+import { classifyNumericInput, exactDecimalString, formatNumberForDisplay, normalizeNumericInput, parseNumericInput } from '../src/services/numericInput';
+import { EVENT_BATCH_SIZE, EVENT_FLUSH_TIMEOUT_MS, MAX_PENDING_EVENTS, SESSION_STORAGE_KEY, adoptExternalSessionRotation, getSessionCode, isValidSessionCode, newStudentOutcome, rotateSessionCode, selectEventBatch } from '../src/services/eventLogger';
 import { formatFactorUnit, getUnitConversion, ALL_ACTIVITY_UNITS, unitOptionsForSource } from '../src/engine/unitConversion/unitConverter';
 import type { EmissionSourceDefinition, SceneState, SurveyEntryState } from '../src/types';
 import { buildFixedHintText, buildHintIssues } from '../src/services/aiTutorContext';
@@ -1088,7 +1088,8 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       store8.get('carbon-quest-session-code') === okRotate.code && isValidSessionCode(okRotate.code));
     delete (globalThis as Record<string, unknown>).localStorage;
     check('設定頁代碼失敗警告', settings8.includes('sessionCodeWarning') &&
-      settings8.includes('新匿名代碼寫入失敗') && settings8.includes('role="alert"'));
+      settings8.includes('newStudentOutcome(rotated)') && settings8.includes('role="alert"') &&
+      newStudentOutcome({ code: 'S-OLDCODE1', persisted: false }).warning.includes('新匿名代碼寫入失敗'));
   }
   // (9) 設定頁已通過數用 getPassedSources
   check('設定頁已通過定義一致', settings8.includes('getPassedSources(getSceneData(scene).sources, sceneStates[scene].entries)') &&
@@ -1800,7 +1801,8 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   {
     const results14 = read14('src/pages/Results/ResultsView.tsx');
     check('成果頁已量化合計分開列示', results14.includes('本教材已量化項目合計') &&
-      results14.includes('Scope 1+2') && results14.includes('適用、但本教材尚未量化') &&
+      results14.includes('Scope 1+2') && results14.includes('本教材未設題量化') &&
+      results14.includes('該類題目尚未全部通過') &&
       results14.includes('尚待判斷（教材暫定）') && !results14.includes('組織盤查總排放量'));
   }
   // (13) 術語
@@ -2186,6 +2188,108 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       !results15.includes('直接排放與移除') &&
       drawer15.includes('類別 1–8 上游、類別 9–15 下游') &&
       drawer15.includes("c.number <= 8 ? '上游' : '下游'"));
+  }
+}
+
+// 27. 2026-12-23 最終複審 3+1 項修復防回歸（真行為）
+{
+  const fs16 = await import('node:fs');
+  const read16 = (f: string) => fs16.readFileSync(process.cwd() + '/' + f, 'utf8');
+
+  // (1) 答錯改一格改回死路：指紋回 lastSubmitted、attempts>0 重算
+  // 恢復 error feedback（不累計、不記事件），feedback 存在即可問 AI；
+  // sanitizer draft 同恢復。
+  {
+    const wrong16 = { ...correctEntry(gen), selectedScope: 'Scope 2' as const,
+      attempts: 2, status: 'draft' as const, feedback: undefined };
+    wrong16.lastSubmittedFingerprint = answerFingerprint(wrong16, gen);
+    const restored16 = restoredErrorFeedback(gen, wrong16);
+    check('改回上次提交答案恢復error回饋可問AI',
+      !!restored16 && !restored16.passed && restored16.issues.length > 0 &&
+      restored16.attemptLevel === 2 && wrong16.attempts === 2 &&
+      // AI gating 只要求 feedback 存在：恢復後即滿足
+      restoredErrorFeedback(gen, { ...wrong16, attempts: 0 }) === null &&
+      restoredErrorFeedback(gen, { ...wrong16, activityInput: '999' }) === null &&
+      restoredErrorFeedback(gen, { ...correctEntry(gen), attempts: 1,
+        lastSubmittedFingerprint: answerFingerprint(correctEntry(gen), gen) }) === null);
+    const cleaned16 = sanitizeSavedProgress({ version: 1,
+      sceneStates: { factory: { entries: { [gen.id]: wrong16 },
+        submittedZones: {}, zoneAudits: {}, inventoryAudit: null, selectedScope3Assessments: {} },
+        school: { entries: {}, submittedZones: {}, zoneAudits: {}, inventoryAudit: null, selectedScope3Assessments: {} } },
+      scope3Submissions: {} });
+    const entry16 = cleaned16?.sceneStates.factory.entries[gen.id];
+    check('sanitizer draft改回原答案恢復error',
+      entry16?.status === 'error' && !!entry16.feedback &&
+      entry16.feedback.attemptLevel === 2 && entry16.attempts === 2);
+    const ctx16 = read16('src/contexts/GameContext.tsx');
+    const draftBlock16 = ctx16.slice(ctx16.indexOf('const updateEntryDraft'),
+      ctx16.indexOf('const submitEntry'));
+    check('updateEntryDraft恢復不累計不記事件',
+      draftBlock16.includes('restoredErrorFeedback(source, updated)') &&
+      !draftBlock16.includes('logEvent(') &&
+      !draftBlock16.includes('attempts + 1') && !draftBlock16.includes('attempts +='));
+  }
+
+  // (2) 成果頁文案區分：本教材未設題量化 vs 該類題目未全通過。
+  {
+    const allPassed16: Record<string, SurveyEntryState> = {};
+    for (const src of FACTORY_SOURCES) {
+      allPassed16[src.id] = { ...correctEntry(src), status: 'passed', isIncluded: true };
+    }
+    const lists16 = scope3CategoryLists('factory', FACTORY_SOURCES, allPassed16, true);
+    const steel16 = FACTORY_SOURCES.find((x) => x.id === 'f_s3_steel')!;
+    const oneLists16 = scope3CategoryLists('factory', FACTORY_SOURCES,
+      { [steel16.id]: { ...correctEntry(steel16), status: 'passed' as const, isIncluded: true } }, true);
+    const results16 = read16('src/pages/Results/ResultsView.tsx');
+    check('成果頁未設題與未全通過分開列',
+      // 全通過後：有設題類別全量化，只剩未設題類別（含類別 3）
+      lists16.applicableQuestionsNotAllPassed.length === 0 &&
+      lists16.applicableNoQuestions.some((c) => c.number === 3) &&
+      lists16.applicableNoQuestions.length === lists16.applicableNotQuantified.length &&
+      lists16.applicableNoQuestions.every((c) =>
+        !FACTORY_SOURCES.some((s) => s.expectedScope3Category === c.number)) &&
+      // 只通過類別 1 一題：類別 1 屬未全通過，不屬未設題
+      oneLists16.applicableQuestionsNotAllPassed.some((c) => c.number === 1) &&
+      !oneLists16.applicableNoQuestions.some((c) => c.number === 1) &&
+      results16.includes('本教材未設題量化') &&
+      results16.includes('該類題目尚未全部通過'));
+  }
+
+  // (3) 指紋碰撞：整數欄精確字串、非有限/過大退回原始正規化字串。
+  {
+    const moto16 = ALL.find((x) => x.commuteMode === 'motorcycle')!;
+    const fpHead = (v: string) =>
+      answerFingerprint({ ...correctEntry(moto16), commuteHeadcountInput: v }, moto16);
+    const fpActivity = (v: string, unit: string) =>
+      answerFingerprint({ ...correctEntry(gen), activityInput: v, activityUnitInput: unit }, gen);
+    check('整數欄指紋精確不碰撞',
+      fpHead('1234567890123') !== fpHead('1234567890124') &&
+      fpHead('12345678901234567890') !== fpHead('12345678901234567891') &&
+      ['1000.0', '1e3', '+1000', '01000', '1,000', '１０００'].every((v) => fpHead(v) === fpHead('1000')) &&
+      exactDecimalString('1.50') === '1.5' && exactDecimalString('-0') === '0' &&
+      exactDecimalString('1e999') === exactDecimalString('10e998'));
+    check('活動大數指紋不碰撞退回原始字串',
+      fpActivity('1e308', 'MWh') !== fpActivity('9e307', 'MWh') &&
+      fpActivity('1e308', 'MWh') !== fpActivity('1e308', 't') &&
+      fpActivity('123456789012345678', 'kg') !== fpActivity('123456789012345679', 'kg') &&
+      isValidAnswerFingerprint(fpActivity('1e308', 'MWh')) &&
+      // 一般量級等值單位仍同指紋
+      fpActivity('180000', 'kWh') === fpActivity('180', 'MWh'));
+  }
+
+  // (4) 設定換學生代碼寫入失敗：警告與完成通知不矛盾。
+  {
+    const failed16 = newStudentOutcome({ code: 'S-OLDCODE1', persisted: false });
+    const ok16 = newStudentOutcome({ code: 'S-NEWCODE1', persisted: true });
+    const settings16 = read16('src/pages/Settings/SettingsPage.tsx');
+    check('換學生寫入失敗通知不矛盾',
+      failed16.warning.includes('仍是舊代碼 S-OLDCODE1') &&
+      failed16.notice.includes('仍是舊代碼 S-OLDCODE1') &&
+      !failed16.notice.includes('新匿名代碼已產生') &&
+      !failed16.notice.includes('已換一位學生') &&
+      ok16.warning === '' && ok16.notice.includes('新匿名代碼已產生') &&
+      settings16.includes('newStudentOutcome(rotated)') &&
+      !settings16.includes("setResetDoneNotice('已換一位學生"));
   }
 }
 

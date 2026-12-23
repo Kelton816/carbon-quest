@@ -52,7 +52,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
   // 列出來等於直接洩露 15 類的正確判定。量化以該類全部題目通過為準。
   const submission = scope3Submissions[sceneId];
   const assessmentsSubmitted = submission.submitted && !submission.needsResubmit;
-  const { applicableNotQuantified, pendingCategories } = scope3CategoryLists(
+  const { applicableNoQuestions, applicableQuestionsNotAllPassed, pendingCategories } = scope3CategoryLists(
     sceneId, sources, state.entries, assessmentsSubmitted);
 
   const p1 = total > 0 ? (s1 / total) * 100 : 0;
@@ -221,10 +221,16 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
         ) : (
         <div style={{ fontSize: 13.5, display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div>
-            <strong>適用、但本教材尚未量化（該類題目尚未全部通過）：</strong>
-            {applicableNotQuantified.length === 0
-              ? '無，適用類別的題目皆已全部通過並量化。'
-              : applicableNotQuantified.map((cat) => `GHG Protocol 類別 ${cat.number}「${cat.nameZh}」`).join('、')}
+            <strong>適用、本教材有設題但該類題目尚未全部通過（通過後才計入合計）：</strong>
+            {applicableQuestionsNotAllPassed.length === 0
+              ? '無，有設題的適用類別題目皆已全部通過並量化。'
+              : applicableQuestionsNotAllPassed.map((cat) => `GHG Protocol 類別 ${cat.number}「${cat.nameZh}」`).join('、')}
+          </div>
+          <div>
+            <strong>適用、但本教材未設題量化（合計未計入，與是否通過題目無關；正式報告須另行量化）：</strong>
+            {applicableNoQuestions.length === 0
+              ? '無。'
+              : applicableNoQuestions.map((cat) => `GHG Protocol 類別 ${cat.number}「${cat.nameZh}」`).join('、')}
           </div>
           <div>
             <strong>尚待判斷（教材暫定）：</strong>

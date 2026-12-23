@@ -74,6 +74,48 @@ export function canonicalNumericString(raw: unknown): string {
   return Number(value.toPrecision(12)).toString();
 }
 
+/**
+ * 精確十進位字串（整數欄位指紋用）：以字串運算正規化，不經浮點，
+ * 人數/天數/車輛數是精確核對欄位，指紋也必須精確——
+ * 1234567890123 與 1234567890124 不可因 toPrecision(12)/浮點捨入碰撞，
+ * 否則改了答案卻被誤擋同答案重送。等值寫法仍同字串
+ * （1000／1000.0／1e3／+1000／01000／1,000 皆為 '1000'）；
+ * 空白回 ''、格式錯誤回原始正規化字串（與正確寫法不同指紋）。
+ */
+export function exactDecimalString(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const normalized = normalizeNumericInput(raw);
+  if (normalized === '') return '';
+  if (classifyNumericInput(raw) !== 'valid' && !STRICT_DECIMAL.test(normalized)) {
+    return normalized;
+  }
+  const m = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(normalized);
+  if (!m) return normalized;
+  const sign = m[1] === '-' ? '-' : '';
+  const intPart = m[2] ?? '';
+  const fracPart = m[3] ?? '';
+  const expPart = m[4] ? Number(m[4]) : 0;
+  // 指數過大（1e999999）不展開成百萬位字串，保留科學記號精確表示。
+  if (!Number.isSafeInteger(expPart) || Math.abs(expPart) > 999999) return normalized;
+  let digits = (intPart + fracPart).replace(/^0+/, '');
+  if (digits === '') return '0';
+  // value = digits × 10^scale；先去掉尾零並同步調整 scale。
+  let scale = expPart - fracPart.length;
+  const trimmed = digits.replace(/0+$/, '');
+  scale += digits.length - trimmed.length;
+  digits = trimmed;
+  // 科學記號指數：value = d.ddd × 10^sciExp
+  const sciExp = scale + digits.length - 1;
+  if (sciExp >= 21 || sciExp <= -7) {
+    const mantissa = digits.length > 1 ? `${digits[0]}.${digits.slice(1)}` : digits;
+    return `${sign}${mantissa}e${sciExp}`;
+  }
+  if (scale >= 0) return sign + digits + '0'.repeat(scale);
+  const point = digits.length + scale;
+  if (point > 0) return `${sign}${digits.slice(0, point)}.${digits.slice(point)}`;
+  return `${sign}0.${'0'.repeat(-point)}${digits}`;
+}
+
 /** 已是正規化數值字串的量再正規化（等值單位換算後用）。 */
 export function canonicalNumberValue(value: number): string {
   if (!Number.isFinite(value)) return String(value);

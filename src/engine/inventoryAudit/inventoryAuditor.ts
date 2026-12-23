@@ -290,6 +290,11 @@ export function quantifiedScope3Categories(
  * 成果頁「適用未量化／尚待判斷」清單：學生送出適用性判斷前一律不列
  * （列出來等於直接洩露 15 類的正確判定）；送出後才列，且量化
  * 以該類全部題目通過為準。
+ * 適用未量化再分兩類，文案不可混為一談：
+ * - applicableNoQuestions：本教材未設題量化（學生全通過也量化不了，
+ *   不可寫成「該類題目尚未全部通過」讓學生以為自己還沒做完）；
+ * - applicableQuestionsNotAllPassed：本教材有設題、該類題目未全通過。
+ * applicableNotQuantified 為兩者聯集（合計未計入範圍）。
  */
 export function scope3CategoryLists(
   scene: 'factory' | 'school',
@@ -298,15 +303,25 @@ export function scope3CategoryLists(
   assessmentsSubmitted: boolean,
 ): {
   applicableNotQuantified: typeof SCOPE3_CATEGORIES;
+  applicableNoQuestions: typeof SCOPE3_CATEGORIES;
+  applicableQuestionsNotAllPassed: typeof SCOPE3_CATEGORIES;
   pendingCategories: typeof SCOPE3_CATEGORIES;
 } {
-  if (!assessmentsSubmitted) return { applicableNotQuantified: [], pendingCategories: [] };
+  if (!assessmentsSubmitted) {
+    return { applicableNotQuantified: [], applicableNoQuestions: [],
+      applicableQuestionsNotAllPassed: [], pendingCategories: [] };
+  }
   const quantified = quantifiedScope3Categories(sources, entries);
   const statusOf = (cat: (typeof SCOPE3_CATEGORIES)[number]) =>
     scene === 'school' ? cat.schoolStatus : cat.factoryStatus;
+  const hasQuestions = (cat: (typeof SCOPE3_CATEGORIES)[number]) =>
+    sources.some((source) => source.expectedScope3Category === cat.number);
+  const applicable = SCOPE3_CATEGORIES.filter(
+    (cat) => statusOf(cat) === '適用' && !quantified.has(cat.number));
   return {
-    applicableNotQuantified: SCOPE3_CATEGORIES.filter(
-      (cat) => statusOf(cat) === '適用' && !quantified.has(cat.number)),
+    applicableNotQuantified: applicable,
+    applicableNoQuestions: applicable.filter((cat) => !hasQuestions(cat)),
+    applicableQuestionsNotAllPassed: applicable.filter((cat) => hasQuestions(cat)),
     pendingCategories: SCOPE3_CATEGORIES.filter((cat) => statusOf(cat) === '尚待判斷'),
   };
 }

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Compass, RotateCcw, Sparkles, UserRoundPlus } from 'lucide-react';
 import { AI_MODE_STORAGE_KEY, getHintMode, getUrlLockedHintMode, setHintMode, HintMode } from '../../services/hintProvider';
-import { getSessionCode, rotateSessionCode, SESSION_STORAGE_KEY } from '../../services/eventLogger';
+import { getSessionCode, newStudentOutcome, rotateSessionCode, SESSION_STORAGE_KEY } from '../../services/eventLogger';
 import { useGame } from '../../contexts/GameContext';
 import { getPassedSources } from '../../engine/inventoryAudit/inventoryAuditor';
 import { SceneId } from '../../types';
@@ -58,11 +58,12 @@ export const SettingsPage: React.FC = () => {
     resetForNewStudent();
     sessionCodeRef.current = rotated.code;
     setSessionCode(rotated.code);
-    // 新代碼寫入失敗明示：畫面顯示的是實際舊代碼，不可假裝已換人。
-    setSessionCodeWarning(rotated.persisted ? '' :
-      `新匿名代碼寫入失敗（瀏覽器儲存不可用），目前仍是舊代碼 ${rotated.code}。請勿在此瀏覽器換人共用，或先清除瀏覽器儲存空間後再試。`);
+    // 寫入失敗時警告與完成通知同源產生、互不矛盾：不假裝已換人/
+    // 新代碼已產生，只說進度已清除、換人未完成。
+    const outcome = newStudentOutcome(rotated);
+    setSessionCodeWarning(outcome.warning);
     setConfirmNewStudent(false);
-    setResetDoneNotice('已換一位學生：進度已清除、新匿名代碼已產生。可以開始盤查，或回首頁選擇場景。');
+    setResetDoneNotice(outcome.notice);
   };
   // 已通過數與成果頁同一定義（getPassedSources：status=passed 且重驗答案），
   // 不只看存檔 status，改答案未重送/舊存檔降級時數字一致。
