@@ -110,7 +110,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     name: '柴油固定燃燒（發電機／鍋爐，NCV 計算法）',
     activityType: '固定燃燒',
     fuelOrSubstance: '柴油',
-    value: 2.7115, // 8636 * 4.1868e-9 * (74100 + 3*28 + 0.6*265) ≈ 2.6881 (fixed) / 2.7115 (mobile CH4=3.9,N2O=3.9)
+    value: 2.6881, // 8636 * 4.1868e-9 * (74100 + 3*28 + 0.6*265) ≈ 2.6881 (fixed combustion)
     unit: 'kgCO2e/L',
     applicableYear: '2025（民國114年）',
     announcementDate: '2024-02-05',
@@ -121,8 +121,8 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     ncv: 8636,
     ncvUnit: 'kcal/L',
     co2FactorKgTJ: 74100,
-    ch4FactorKgTJ: 3.9,
-    n2oFactorKgTJ: 3.9,
+    ch4FactorKgTJ: 3,
+    n2oFactorKgTJ: 0.6,
     calculationMethod: '排放係數法',
     sourceId: 'moenv_ef_table',
     sourceName: '環境部排放係數表 & 114年柴油低位熱值參考',
@@ -130,7 +130,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '待核實',
     applicableScopes: ['Scope 1'],
-    note: '公式：體積(L) × 8,636 kcal/L × 4.1868×10⁻⁹ (TJ/kcal) × [74,100×1 + 3.9×28 + 3.9×265] ≈ 2.7219 kgCO2e/L（以移動源CH4/N2O=3.9計）。註：部分固定源預設CH4=3, N2O=0.6。',
+    note: '公式：體積(L) × 8,636 kcal/L × 4.1868×10⁻⁹ (TJ/kcal) × [74,100×1 + 3×28 + 0.6×265] ≈ 2.6881 kgCO2e/L（固定燃燒 CH4=3、N2O=0.6，與移動燃燒不同）。',
   },
   {
     id: 'ef_fuel_diesel_mobile',

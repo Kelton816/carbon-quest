@@ -63,7 +63,7 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
   const currentAreaIndex = Math.max(0, regionalZones.findIndex((zone) => zone.id === selectedZone.id));
   const doneAreas = areaStatus.filter((item) => item.done).length;
   const docsComplete = docSources.every((source) => state.entries[source.id]?.status === 'passed') &&
-    SCOPE3_CATEGORIES.every((category) => Boolean(state.selectedScope3Assessments[category.number]));
+    SCOPE3_CATEGORIES.every((category) => state.selectedScope3Assessments[category.number] === (sceneId === 'school' ? category.schoolStatus : category.factoryStatus));
   const commuteComplete = commuteSources.length > 0 && commuteSources.every((source) => state.entries[source.id]?.status === 'passed');
   const phaseDone: Record<string, boolean> = {
     area: doneAreas === regionalZones.length,

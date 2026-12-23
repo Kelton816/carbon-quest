@@ -167,31 +167,30 @@ export function validateSurveyEntry(
     });
   } else {
     const unitChosen = entry.activityUnitInput || source.calcActivityUnit;
-    if (unitChosen !== source.calcActivityUnit) {
+    // 單位判定與預覽計算一致：只要數值換算到計算單位後正確即通過，
+    // 不因學生選用等值單位（如 500 kg 與 0.5 t）而判錯。
+    const inputConv = getUnitConversion(inputAct, unitChosen, source.calcActivityUnit);
+    if (!inputConv.supported) {
       issues.push({
         dimension: '單位一致性',
         severity: 'error',
         sourceId: source.id,
         sourceName: source.name,
         field: '活動數據單位',
-        message: `活動數據單位 (${unitChosen}) 與排放係數計算單位 (${source.calcActivityUnit}) 不一致。`,
-        reason:
-          source.commonMistakes.wrongUnit ??
-          `此項目的排放係數是以「${source.calcActivityUnit}」計算，若直接代入 ${unitChosen} 會造成數值相差 1,000 倍等嚴重錯誤。`,
-        suggestion: conv.needsConversion
-          ? `請先換算單位：${conv.explanation}，並將單位選單切換為「${source.calcActivityUnit}」。`
-          : `請確認單位選單選擇「${source.calcActivityUnit}」。`,
+        message: `活動數據單位 (${unitChosen}) 無法換算為排放係數計算單位 (${source.calcActivityUnit})。`,
+        reason: source.commonMistakes.wrongUnit ?? '單位無法換算時直接代入會造成嚴重錯誤。',
+        suggestion: `請改選可換算的單位，並確認數值已正確換算。`,
       });
-    } else if (Math.abs(inputAct - conv.convertedValue) > Math.max(0.001, conv.convertedValue * 0.005)) {
+    } else if (Math.abs(inputConv.convertedValue - conv.convertedValue) > Math.max(0.001, conv.convertedValue * 0.005)) {
       issues.push({
         dimension: '活動數據完整性',
         severity: 'error',
         sourceId: source.id,
         sourceName: source.name,
         field: '活動數據',
-        message: `活動數據數值 (${inputAct} ${unitChosen}) 與題目換算後數據不符。`,
+        message: `活動數據數值 (${inputAct} ${unitChosen}) 與題目數據不符。`,
         reason: conv.needsConversion
-          ? `原始數據為 ${source.rawActivityValue.toLocaleString()} ${source.rawActivityUnit}，但計算單位為 ${source.calcActivityUnit}，可能漏做或做錯單位換算。`
+          ? `原始數據為 ${source.rawActivityValue.toLocaleString()} ${source.rawActivityUnit}，換算後應為 ${conv.convertedValue.toLocaleString()} ${source.calcActivityUnit}，可能漏做或做錯單位換算。`
           : `請核對題目提供的活動數據：${source.rawActivityValue.toLocaleString()} ${source.rawActivityUnit}。`,
         suggestion: conv.needsConversion
           ? `單位換算公式：${conv.explanation}`

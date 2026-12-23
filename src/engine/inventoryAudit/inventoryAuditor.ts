@@ -168,13 +168,24 @@ export function auditFullInventory(
     sourceStatuses.push(...zr.sourceStatuses);
   }
 
+  const sceneId = allSources[0]?.scene;
+  const expectedAssessment = (category: (typeof SCOPE3_CATEGORIES)[number]) =>
+    sceneId === 'school' ? category.schoolStatus : category.factoryStatus;
   for (const category of SCOPE3_CATEGORIES) {
-    if (!sceneState.selectedScope3Assessments[category.number]) {
+    const chosen = sceneState.selectedScope3Assessments[category.number];
+    if (!chosen) {
       issues.push({
         dimension: '排放源辨識', severity: 'error',
         message: `Scope 3 類別 ${category.number}「${category.nameZh}」尚未完成適用性評估。`,
         reason: '組織完整性檢查需要逐項記錄適用、不適用或尚待判斷，不可把未檢視當成不適用。',
         suggestion: '返回 Scope 3 單據階段，依組織活動和邊界完成本類別的判斷。',
+      });
+    } else if (chosen !== expectedAssessment(category)) {
+      issues.push({
+        dimension: '排放源辨識', severity: 'error',
+        message: `Scope 3 類別 ${category.number}「${category.nameZh}」適用性判斷有誤：您選擇「${chosen}」。`,
+        reason: '本情境已有對應單據或活動紀錄，適用性須依組織實際活動與邊界判斷，不可把有單據的類別填為不適用。',
+        suggestion: '返回 Scope 3 單據階段，重新檢視本類別的單據與活動說明後再判斷。',
       });
     }
   }
@@ -196,7 +207,7 @@ export function auditFullInventory(
   const totalPassed =
     allSources.length > 0 &&
     zoneResults.every((z) => z.passed) &&
-    SCOPE3_CATEGORIES.every((category) => Boolean(sceneState.selectedScope3Assessments[category.number])) &&
+    SCOPE3_CATEGORIES.every((category) => sceneState.selectedScope3Assessments[category.number] === expectedAssessment(category)) &&
     completedCount === allSources.length;
 
   return {

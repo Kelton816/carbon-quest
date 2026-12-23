@@ -28,6 +28,10 @@ const CONVERSION_MAP: Record<string, { factor: number; explanation: (raw: number
     factor: 0.001,
     explanation: (raw, res) => `${raw.toLocaleString()} m ÷ 1,000 = ${res} km`,
   },
+  'TWD1000->TWD': {
+    factor: 1000,
+    explanation: (raw, res) => `${raw.toLocaleString()} 千元 × 1,000 = ${res.toLocaleString()} 元`,
+  },
   'TWD->TWD1000': {
     factor: 0.001,
     explanation: (raw, res) => `${raw.toLocaleString()} 元 ÷ 1,000 = ${res} 千元`,
