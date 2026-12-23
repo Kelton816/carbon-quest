@@ -91,15 +91,15 @@ export const SettingsPage: React.FC = () => {
           <button type="button" className="btn btn-danger" onClick={() => setConfirmReset(true)}><RotateCcw size={15} />重置場景</button>
         </div>
       </div>
-      {confirmNewStudent && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="new-student-title">
-        <div className="modal-card reset-confirm-card" ref={newStudentCardRef} tabIndex={-1}>
+      {confirmNewStudent && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="new-student-title" onClick={() => setConfirmNewStudent(false)}>
+        <div className="modal-card reset-confirm-card" ref={newStudentCardRef} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
           <div className="reset-confirm-title"><AlertTriangle size={22} /><h3 id="new-student-title">換一位學生？</h3></div>
           <p>將清除工廠與學校兩個場景及三章理論學習進度，並產生新的匿名代碼，上一位的作答不會留給下一位。</p>
           <div className="reset-confirm-actions"><button type="button" className="btn" onClick={() => setConfirmNewStudent(false)}>取消</button><button type="button" className="btn btn-danger" onClick={startNewStudent}>確認換人</button></div>
         </div>
       </div>}
-      {confirmReset && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="reset-title">
-        <div className="modal-card reset-confirm-card" ref={resetCardRef} tabIndex={-1}>
+      {confirmReset && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="reset-title" onClick={() => setConfirmReset(false)}>
+        <div className="modal-card reset-confirm-card" ref={resetCardRef} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
           <div className="reset-confirm-title"><AlertTriangle size={22} /><h3 id="reset-title">確認重置場景？</h3></div>
           <p>將清除「{scene === 'factory' ? '工廠盤查' : '學校盤查'}」的調查與清冊進度。另一場景和三章理論學習不會受到影響。</p>
           <div className="reset-confirm-actions"><button type="button" className="btn" onClick={() => setConfirmReset(false)}>取消</button><button type="button" className="btn btn-danger" onClick={() => { resetScene(scene); setConfirmReset(false); }}>確認重置</button></div>

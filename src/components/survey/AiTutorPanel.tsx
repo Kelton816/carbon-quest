@@ -1,8 +1,9 @@
 import React from 'react';
 import { Sparkles } from 'lucide-react';
 import { answerFingerprint, useGame } from '../../contexts/GameContext';
-import { getHintMode } from '../../services/hintProvider';
+import { useHintMode } from './useHintMode';
 import type { EmissionSourceDefinition, SceneId } from '../../types';
+import { isEntryPassed } from '../../engine/inventoryAudit/inventoryAuditor';
 
 interface Props {
   sceneId: SceneId;
@@ -23,8 +24,8 @@ export const AiTutorPanel: React.FC<Props> = ({ sceneId, source }) => {
   // 再問扣次，不讓學生以為沒問過而被默默再扣。
   const mine = aiTutor && aiTutor.sceneId === sceneId && aiTutor.sourceId === source.id &&
     (aiTutor.answerFingerprint ?? aiTutor.fingerprint) === answerFingerprint(entry, source) ? aiTutor : null;
-  const aiOn = getHintMode() === 'ai';
-  const passed = entry.feedback?.passed === true || entry.status === 'passed';
+  const aiOn = useHintMode() === 'ai';
+  const passed = isEntryPassed(source, entry);
 
   return (
     <section className="ai-tutor-panel" aria-label="AI 助教">

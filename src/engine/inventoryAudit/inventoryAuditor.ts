@@ -238,7 +238,7 @@ export function auditFullInventory(
 
   return {
     passed: totalPassed,
-    checkedAt: new Date().toLocaleTimeString('zh-TW', { hour12: false }),
+    checkedAt: new Date().toLocaleString('zh-TW', { hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
     totalExpectedApplicable: allSources.length,
     completedCount,
     scope1TCO2e: roundStatutoryTCO2e(scope1),

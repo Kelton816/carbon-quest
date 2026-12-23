@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useGame } from '../../contexts/GameContext';
 import { EmissionSourceDefinition, SceneId } from '../../types';
+import { isEntryPassed } from '../../engine/inventoryAudit/inventoryAuditor';
 
 interface Props {
   sceneId: SceneId;
@@ -63,7 +64,7 @@ export const CommuteView: React.FC<Props> = ({ sceneId }) => {
             <button
               key={item.id}
               type="button"
-              className={`commute-card ${entry.status === 'passed' ? 'passed' : entry.status === 'error' ? 'error' : ''}`}
+              className={`commute-card ${isEntryPassed(item, entry) ? 'passed' : entry.status === 'error' && (entry.feedback?.issues.length ?? 0) > 0 ? 'error' : ''}`}
               onClick={() => openSurvey(item.id)}
               onMouseEnter={() => setHoverId(item.id)}
               onMouseLeave={() => setHoverId(null)}
@@ -89,11 +90,11 @@ export const CommuteView: React.FC<Props> = ({ sceneId }) => {
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                 {item.commuteMeta?.headcount ?? 0} 人・單程 {item.commuteMeta?.oneWayKm ?? 0} km
               </div>
-              {entry.status === 'passed' ? (
+              {isEntryPassed(item, entry) ? (
                 <span className="badge badge-ok">
                   <CheckCircle2 size={12} /> 已通過
                 </span>
-              ) : entry.status === 'error' ? (
+              ) : entry.status === 'error' && (entry.feedback?.issues.length ?? 0) > 0 ? (
                 <span className="badge badge-err">
                   <AlertCircle size={12} /> 待修正
                 </span>
@@ -122,7 +123,7 @@ export const CommuteView: React.FC<Props> = ({ sceneId }) => {
                     borderRadius: 8,
                     fontSize: 12,
                     textAlign: 'left',
-                    zIndex: 20,
+                    zIndex: 60,
                     pointerEvents: 'none',
                   }}
                 >

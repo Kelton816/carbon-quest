@@ -38,7 +38,7 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
   const areaSources = sources.filter((source) => source.zoneId === selectedZone.id && !source.documentRef && !source.commuteMode);
   const [selectedSourceId, setSelectedSourceId] = React.useState<string | null>(null);
   const selectedSource = selectedSourceId === '' ? null : areaSources.find((source) => source.id === selectedSourceId)
-    ?? areaSources.find((source) => state.entries[source.id]?.status !== 'passed')
+    ?? areaSources.find((source) => !isEntryPassed(source, state.entries[source.id]))
     ?? areaSources[0]
     ?? null;
   // 釘住目前題目：通過後停留在該題看回饋/解題步驟，不自動跳下一題；
@@ -57,13 +57,13 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
     if (!zoneChanged && selectedSourceId && areaSources.some((source) => source.id === selectedSourceId)) return;
     if (zoneChanged && selectedSourceId && selectedSourceId !== '' &&
         areaSources.some((source) => source.id === selectedSourceId)) return;
-    const firstOpen = areaSources.find((source) => state.entries[source.id]?.status !== 'passed') ?? areaSources[0];
+    const firstOpen = areaSources.find((source) => !isEntryPassed(source, state.entries[source.id])) ?? areaSources[0];
     setSelectedSourceId(firstOpen.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedZone.id, sceneId, selectedSourceId]);
   const nextAreaSource = selectedSource
-    ? areaSources.slice(areaSources.indexOf(selectedSource) + 1).find((source) => state.entries[source.id]?.status !== 'passed')
-      ?? areaSources.find((source) => source.id !== selectedSource.id && state.entries[source.id]?.status !== 'passed')
+    ? areaSources.slice(areaSources.indexOf(selectedSource) + 1).find((source) => !isEntryPassed(source, state.entries[source.id]))
+      ?? areaSources.find((source) => source.id !== selectedSource.id && !isEntryPassed(source, state.entries[source.id]))
       ?? null
     : null;
   const referenceSource = selectedSource ?? areaSources.find((source) => source.id === selectedSourceId) ?? areaSources[0] ?? null;
@@ -73,7 +73,7 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
     const audit = state.zoneAudits[zone.id];
     const touched = items.some((source) => state.entries[source.id] && state.entries[source.id].status !== 'pending');
     const completedItems = items.filter((source) => isEntryPassed(source, state.entries[source.id])).length;
-    const done = items.length > 0 && audit?.passed === true;
+    const done = items.length > 0 && audit?.passed === true && completedItems === items.length;
     return { zone, items, audit, done, touched, completedItems, empty: items.length === 0, progress: items.length ? Math.round(completedItems / items.length * 100) : 0 };
   }), [regionalZones, sources, state]);
 
@@ -82,6 +82,16 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
     // 補齊 zoneId 是修正目前頁，用 replace 才不會讓瀏覽器上一頁卡在同頁。
     if (route.zoneId !== selectedZone.id) navigate({ page: 'scene', scene: sceneId, tab: activeTab, zoneId: selectedZone.id }, { replace: true });
   }, [activeTab, navigate, route, sceneId, selectedZone]);
+
+  // 手機步驟列橫向捲動時，active 階段/區域自動捲入畫面，不必自己找。
+  const workflowRef = React.useRef<HTMLElement>(null);
+  const areaStripRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    for (const container of [workflowRef.current, areaStripRef.current]) {
+      if (!container || container.scrollWidth <= container.clientWidth) continue;
+      container.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    }
+  }, [activeTab, selectedZone.id]);
 
   const setStage = (tab: SceneStage) => {
     navigate({ page: 'scene', scene: sceneId, tab, zoneId: selectedZone.id });
@@ -102,8 +112,8 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
     area: doneAreas === areaStatus.filter((item) => !item.empty).length && doneAreas > 0,
     scope3: docsComplete,
     commute: commuteComplete,
-    inventory: state.inventoryAudit?.passed === true,
-    results: state.inventoryAudit?.passed === true,
+    inventory: state.inventoryAudit?.passed === true && sources.every((source) => isEntryPassed(source, state.entries[source.id])),
+    results: state.inventoryAudit?.passed === true && sources.every((source) => isEntryPassed(source, state.entries[source.id])),
   };
   const phaseTouched: Record<string, boolean> = {
     area: areaStatus.some((item) => item.touched),
@@ -122,7 +132,7 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
         <div className="fieldwork-progress"><strong>{completedSteps} / {totalSteps}</strong><span>盤查步驟完成</span><div className="progress-track"><i style={{ width: `${Math.round(completedSteps / totalSteps * 100)}%` }} /></div></div>
       </header>
 
-      <nav className="workflow-steps" aria-label="盤查流程">
+      <nav className="workflow-steps" aria-label="盤查流程" ref={workflowRef}>
         {STAGES.map((stage, index) => {
           const Icon = stage.icon;
           const active = activeTab === stage.id;
@@ -130,7 +140,7 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
           const touched = phaseTouched[stage.id];
           const routeTab = stage.id as SceneStage;
           return <React.Fragment key={stage.id}>
-            <button type="button" className={`workflow-step ${active ? 'active' : ''} ${done ? 'done' : touched ? 'in-progress' : ''}`} onClick={() => setStage(routeTab)} aria-current={active ? 'step' : undefined}>
+            <button type="button" className={`workflow-step ${active ? 'active' : ''} ${done ? 'done' : touched ? 'in-progress' : ''}`} onClick={() => setStage(routeTab)} aria-current={active ? 'step' : undefined} aria-label={`${stage.title}${done ? '（已完成）' : touched ? '（進行中）' : ''}`}>
               <span className="workflow-step-icon">{done ? <Check size={15} /> : <Icon size={15} />}</span><span>{stage.title}</span>
             </button>
             {index < STAGES.length - 1 && <span className={`workflow-connector ${done ? 'done' : ''}`} />}
@@ -143,8 +153,8 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
           <div><strong>已完成 {doneAreas} / {areaStatus.filter((item) => !item.empty).length} 個區域</strong><span>{areaStatus.filter((item) => !item.done && item.touched).length} 個進行中・{areaStatus.filter((item) => !item.done && !item.touched).length} 個未開始</span></div>
           <div className="area-progress-line" role="progressbar" aria-valuemin={0} aria-valuemax={areaStatus.filter((item) => !item.empty).length} aria-valuenow={doneAreas} aria-valuetext={`已完成 ${doneAreas} / ${regionalZones.length} 個區域`}><i style={{ width: `${areaStatus.filter((item) => !item.empty).length ? Math.round(doneAreas / areaStatus.filter((item) => !item.empty).length * 100) : 0}%` }} /></div>
         </div>
-        <div className="area-step-strip" aria-label="區域調查步驟">
-          {areaStatus.map(({ zone, done, touched, progress, empty }, index) => <button type="button" key={zone.id} onClick={() => selectZone(zone.id)} className={`area-step ${zone.id === selectedZone.id ? 'active' : ''} ${done ? 'done' : touched ? 'in-progress' : ''}`}>
+        <div className="area-step-strip" aria-label="區域調查步驟" ref={areaStripRef}>
+          {areaStatus.map(({ zone, done, touched, progress, empty }, index) => <button type="button" key={zone.id} onClick={() => selectZone(zone.id)} aria-current={zone.id === selectedZone.id ? 'step' : undefined} className={`area-step ${zone.id === selectedZone.id ? 'active' : ''} ${done ? 'done' : touched ? 'in-progress' : ''}`}>
             <strong>{zone.shortName}</strong><small>{done ? '已完成' : empty ? '至單據階段' : touched ? '進行中' : '未開始'}</small><span className="area-step-track"><i style={{ width: `${progress}%` }} /></span>
           </button>)}
         </div>
@@ -177,7 +187,7 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
                 {areaSources.map((source) => {
             const entry = state.entries[source.id];
             const auditIssues = areaStatus[currentAreaIndex].audit?.issues.filter((issue) => issue.sourceId === source.id) ?? [];
-            const status = auditIssues.length ? '待修正' : entry?.status === 'passed' ? '已完成' : entry?.status === 'error' ? '待修正' : entry?.status === 'draft' ? '進行中' : '未開始';
+            const status = auditIssues.length ? '待修正' : isEntryPassed(source, entry) ? '已完成' : entry?.status === 'error' && (entry.feedback?.issues.length ?? 0) > 0 ? '待修正' : entry?.status === 'draft' || entry?.status === 'error' ? '進行中' : '未開始';
             const selected = selectedSource?.id === source.id;
             return <button type="button" key={source.id} className={`area-source-option ${selected ? 'selected' : ''} ${auditIssues.length || entry?.status === 'error' ? 'has-error' : ''}`} aria-pressed={selected} onClick={() => setSelectedSourceId(source.id)}>
               <span className={`source-status-dot ${auditIssues.length ? 'error' : entry?.status ?? 'pending'}`} /><span className="area-option-copy"><strong>{source.equipmentName || source.name}</strong><small>{source.energyOrFuelType}</small></span><em>{status}</em>
@@ -187,7 +197,7 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
               {selectedSource && <>
                 {areaStatus[currentAreaIndex].audit?.issues.filter((issue) => issue.sourceId === selectedSource.id).map((issue, index) => <div className="area-audit-errors" role="alert" key={`${issue.dimension}-${index}`}><strong>{issue.field ? `${issue.field}：` : ''}{issue.message}</strong><span>原因：{issue.reason}</span><span>建議：{issue.suggestion}</span></div>)}
                 <SurveyDrawer sceneId={sceneId} presentation="inline" inlineSourceId={selectedSource.id} onInlineClose={() => setSelectedSourceId('')} showKnownData={false} />
-                {state.entries[selectedSource.id]?.status === 'passed' && (
+                {isEntryPassed(selectedSource, state.entries[selectedSource.id]) && (
                   <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, marginTop: 12 }}>
                     {nextAreaSource ? (
                       <button type="button" className="btn btn-primary" onClick={() => setSelectedSourceId(nextAreaSource.id)}>

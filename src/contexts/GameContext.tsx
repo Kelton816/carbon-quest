@@ -10,7 +10,8 @@ import { FACTORY_SOURCES, FACTORY_ZONES } from '../data/scenarios/factoryScenari
 import { SCHOOL_SOURCES, SCHOOL_ZONES } from '../data/scenarios/schoolScenario';
 import { validateSurveyEntry } from '../engine/validation/surveyValidator';
 import { formatIncompleteAlert, getIncompleteFields } from '../engine/validation/incompleteFields';
-import { SESSION_STORAGE_KEY, adoptExternalSessionRotation, flushEvents, logEvent } from '../services/eventLogger';
+import { SESSION_STORAGE_KEY, adoptExternalSessionRotation, flushEvents, getSessionCode, logEvent } from '../services/eventLogger';
+import { todayKey } from '../services/aiQuota';
 import { auditFullInventory, auditZone, isEntryPassed, regionalSourcesForZone } from '../engine/inventoryAudit/inventoryAuditor';
 import { calculateSourceEmission, fixedUnitForSource } from '../engine/calculations/sourceCalculator';
 import { requestHint } from '../services/hintProvider';
@@ -109,6 +110,29 @@ export function progressContentKey(p: {
     guideMode: p.guideMode, theoryState: p.theoryState,
     sceneStates: p.sceneStates, scope3Submissions: p.scope3Submissions,
   });
+}
+
+/** AI 再問確認紀錄持久化：只存答案指紋（不存回覆全文），重新整理後
+ * 同答案再問仍先確認再扣次，不默默再扣。換學生代碼不符/換日自動失效。 */
+export const AI_LAST_REPLY_STORAGE_KEY = 'carbon-quest-ai-last-reply';
+export function loadLastAiReplies(): Map<string, string> {
+  try {
+    const raw = window.localStorage.getItem(AI_LAST_REPLY_STORAGE_KEY);
+    if (!raw) return new Map();
+    const parsed = JSON.parse(raw) as { sessionCode?: string; date?: string; replies?: Record<string, string> };
+    if (parsed.sessionCode !== getSessionCode() || parsed.date !== todayKey() || !parsed.replies) return new Map();
+    return new Map(Object.entries(parsed.replies).filter(([, v]) => typeof v === 'string'));
+  } catch {
+    return new Map();
+  }
+}
+export function persistLastAiReplies(replies: Map<string, string>): void {
+  try {
+    if (replies.size === 0) { window.localStorage.removeItem(AI_LAST_REPLY_STORAGE_KEY); return; }
+    window.localStorage.setItem(AI_LAST_REPLY_STORAGE_KEY, JSON.stringify({
+      sessionCode: getSessionCode(), date: todayKey(), replies: Object.fromEntries(replies),
+    }));
+  } catch { /* 寫入失敗只影響再問確認，不擋學習 */ }
 }
 
 const NUMERIC_ENTRY_FIELDS = [
@@ -215,7 +239,7 @@ interface GameContextValue {
     sourceId: string,
     patch: Partial<SurveyEntryState>
   ) => void;
-  submitEntry: (scene: SceneId, source: EmissionSourceDefinition) => void;
+  submitEntry: (scene: SceneId, source: EmissionSourceDefinition) => boolean;
   runZoneAudit: (scene: SceneId, zoneId: string) => void;
   runFullAudit: (scene: SceneId) => void;
   setScope3Assessment: (
@@ -273,7 +297,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const aiInFlightRef = useRef<string | null>(null);
   // 每題最近一次 AI 成功回覆的純答案指紋：切去別題再回來、或同答案重送
   // 讓 attempts 改變，都不能繞過「再問再扣 1 次」確認。
-  const lastAiReplyRef = useRef<Map<string, string>>(new Map());
+  const lastAiReplyRef = useRef<Map<string, string>>(loadLastAiReplies());
   // 整本稽核連點防護：同場景同狀態指紋 1 秒內只跑一次、只記一筆事件。
   const lastFullAuditRef = useRef<{ key: string; at: number } | null>(null);
   const lastProgressSerializedRef = useRef<string | null>(null);
@@ -344,6 +368,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         aiRequestSeqRef.current += 1;
         aiInFlightRef.current = null;
         lastAiReplyRef.current.clear();
+        persistLastAiReplies(lastAiReplyRef.current);
         lastSubmitRef.current = null;
         lastFullAuditRef.current = null;
         setAiTutor(null);
@@ -388,8 +413,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const same = JSON.stringify(routeRef.current) === JSON.stringify(next);
     routeRef.current = next;
     setRoute(next);
-    // 切換頁面時保留填寫資料，但關閉浮動調查抽屜以免遮擋其他章節
+    // 切換頁面時保留填寫資料，但關閉浮動調查抽屜/資料依據 modal 以免遮擋其他章節
     setActiveSurveySourceId(null);
+    setActiveFactorSourceId(null);
     try {
       const url = `${window.location.pathname}${window.location.search}${routeToHash(next)}`;
       // replace 用於自動補齊 zoneId 等修正，避免上一頁被同頁紀錄卡住；
@@ -416,10 +442,26 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       routeRef.current = next;
       setRoute(next);
       setActiveSurveySourceId(null);
+      setActiveFactorSourceId(null);
       window.scrollTo({ top: 0, left: 0 });
     };
     window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    // 手動改 hash（貼上新連結/改網址列）只有 hashchange 沒有 popstate，
+    // 也要同步頁面，避免網址與畫面不一致、重新整理才跳頁。
+    const onHashChange = () => {
+      const next = parseRouteHash(window.location.hash);
+      if (!next || routeToHash(next) === routeToHash(routeRef.current)) return;
+      routeRef.current = next;
+      setRoute(next);
+      setActiveSurveySourceId(null);
+      setActiveFactorSourceId(null);
+      window.scrollTo({ top: 0, left: 0 });
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('hashchange', onHashChange);
+    };
   }, []);
 
   const toggleGuideMode = useCallback(() => {
@@ -438,7 +480,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const cleanPatch: Partial<SurveyEntryState> = { ...patch };
       for (const field of NUMERIC_ENTRY_FIELDS) {
         const v = cleanPatch[field];
-        if (typeof v === 'string') cleanPatch[field] = normalizeNumericInput(v);
+        // 數字欄位長度上限：貼上超長字串不進狀態/存檔，避免卡頓與爆容量。
+        if (typeof v === 'string') cleanPatch[field] = normalizeNumericInput(v.slice(0, 64));
       }
       setSceneStates((prev) => {
         const curScene = prev[scene];
@@ -499,12 +542,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const incomplete = getIncompleteFields(source, current);
       if (incomplete.length > 0) {
         window.alert(formatIncompleteAlert(incomplete));
-        return;
+        return false;
       }
       const fingerprint = answerFingerprint(current, source);
       // 已通過且答案指紋未變重送：什麼都不失效（整本稽核/attempts/feedback 全保留），
       // 只 silent 補固定單位（若舊存檔缺）且不動其他狀態。
-      if (current.status === 'passed' && current.feedback?.passed) {
+      if (isEntryPassed(source, current)) {
         if (rawCurrent.activityUnitInput !== current.activityUnitInput) {
           setSceneStates((prev) => {
             const cur = prev[scene].entries[source.id];
@@ -518,7 +561,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             };
           });
         }
-        return;
+        return true;
       }
       // 提交連點：同題同答案 1 秒內重複提交不累計 attempts（故意重送看下一層提示不受影響）。
       const submitKey = `${scene}:${source.id}`;
@@ -526,7 +569,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const lastSubmit = lastSubmitRef.current;
       if (lastSubmit && lastSubmit.key === submitKey &&
           lastSubmit.fingerprint === fingerprint && nowMs - lastSubmit.at < 1000) {
-        return;
+        return true;
       }
       lastSubmitRef.current = { key: submitKey, fingerprint, at: nowMs };
       setSceneStates((prev) => {
@@ -557,7 +600,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const updated: SurveyEntryState = {
           ...candidate,
           attempts: existing.attempts + (countAttempt ? 1 : 0),
-          lastCheckedAt: new Date().toLocaleTimeString('zh-TW', { hour12: false }),
+          lastCheckedAt: new Date().toLocaleString('zh-TW', { hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
           status: feedback.passed ? 'passed' : 'error',
           feedback,
         };
@@ -590,6 +633,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           },
         };
       });
+      return true;
     },
     [getSceneData, sceneStates]
   );
@@ -750,6 +794,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     for (const key of [...lastAiReplyRef.current.keys()]) {
       if (key.startsWith(`${scene}:`)) lastAiReplyRef.current.delete(key);
     }
+    persistLastAiReplies(lastAiReplyRef.current);
     if (lastSubmitRef.current?.key.startsWith(`${scene}:`)) lastSubmitRef.current = null;
     if (lastFullAuditRef.current?.key.startsWith(`${scene}:`)) lastFullAuditRef.current = null;
     const curSubmission = scope3Submissions[scene];
@@ -783,6 +828,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     aiRequestSeqRef.current += 1;
     aiInFlightRef.current = null;
     lastAiReplyRef.current.clear();
+    persistLastAiReplies(lastAiReplyRef.current);
     lastSubmitRef.current = null;
     lastFullAuditRef.current = null;
     setAiTutor(null);
@@ -805,7 +851,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       // 已通過題目停用 AI：沒有錯誤可引導，送出空 issues 只會得到
       // 「你答錯了」式誤導回覆還扣次數；改答案後 feedback 清除、重新提交未過才可再問。
-      if (entry.feedback.passed || entry.status === 'passed') {
+      if (isEntryPassed(source, entry)) {
         window.alert('這一題已通過檢查，不需要再問助教。想複習可看下方計算／解題步驟。');
         return;
       }
@@ -822,7 +868,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           : attemptLevel === 3
             ? source.hintLevel1
             : '先想三件事：排放發生在哪裡、由誰控制、是買進來的能源還是價值鏈活動？把你的想法說出來，再對照題目資料。';
-      const guideStep = !entry.selectedSourceCategory ? 1 : !entry.selectedScope ? 2 : !entry.selectedTaiwanCategory ? 3 : !entry.activityInput ? 4 : !entry.selectedFactorId ? 5 : 6;
+      const guideStep = !entry.selectedSourceCategory ? 1
+        : !entry.selectedScope || (entry.selectedScope === 'Scope 3' && !entry.selectedScope3Category) ? 2
+        : !entry.selectedTaiwanCategory ? 3
+        : source.commuteMode
+          ? (!entry.commuteHeadcountInput || !entry.commuteOneWayKmInput || !entry.commuteDaysPerYearInput ||
+             (source.commuteMeta?.vehicleCount !== undefined && !entry.commuteVehicleCountInput) ? 4 : !entry.selectedFactorId ? 5 : 6)
+          : !entry.activityInput ? 4 : !entry.selectedFactorId ? 5 : 6;
       // 競態防護：序號確保只有最新請求寫入；指紋確保回覆對應提問當下的答案，
       // 切題後再問、改答案後舊回覆回來，都不會覆寫或顯示在新答案上。
       const fingerprint = entryFingerprint(entry, source);
@@ -880,6 +932,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         if (result.source === 'ai') {
           lastAiReplyRef.current.set(`${scene}:${source.id}`, pureAnswerFingerprint);
+          persistLastAiReplies(lastAiReplyRef.current);
         }
         setAiTutor({ sceneId: scene, sourceId: source.id, text: result.text, label: result.label, loading: false, fingerprint, answerFingerprint: pureAnswerFingerprint, requestId });
       } catch {

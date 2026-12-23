@@ -156,27 +156,40 @@ function loadPending(): LearningEvent[] {
   try {
     const raw = localStorage.getItem(PENDING_KEY);
     const parsed = raw ? (JSON.parse(raw) as LearningEvent[]) : [];
-    return Array.isArray(parsed) ? parsed.slice(-MAX_PENDING_EVENTS) : [];
+    if (!Array.isArray(parsed)) return [];
+    // 損壞/超大單筆事件會卡住整個佇列（後端 413 永遠重試）：載入時剔除
+    // 非物件與序列化超過單批上限的毒丸事件，其餘照常送。
+    return parsed
+      .filter((e) => e && typeof e === 'object' && !Array.isArray(e) &&
+        JSON.stringify(e).length <= EVENT_FLUSH_BODY_LIMIT_BYTES)
+      .slice(-MAX_PENDING_EVENTS);
   } catch {
     return [];
   }
 }
 
 function persistPending(): void {
-  try {
-    if (pending.length === 0) { localStorage.removeItem(PENDING_KEY); return; }
-    localStorage.setItem(PENDING_KEY, JSON.stringify(pending.slice(-MAX_PENDING_EVENTS)));
-  } catch {
-    // 容量滿：退而只存最近一批，至少不整批遺失（記憶體佇列仍完整、會繼續送）。
+  if (pending.length === 0) {
+    try { localStorage.removeItem(PENDING_KEY); } catch { /* ignore */ }
+    return;
+  }
+  // 容量滿時逐步縮小保存量（1000→100→10→1），不要一批存不下就整批放棄；
+  // 記憶體佇列仍完整、會繼續即時送出。
+  for (const keep of [MAX_PENDING_EVENTS, EVENT_BATCH_SIZE, 10, 1]) {
     try {
-      localStorage.setItem(PENDING_KEY, JSON.stringify(pending.slice(-EVENT_BATCH_SIZE)));
-    } catch { /* 連一批都存不下就靠記憶體佇列即時送出 */ }
+      localStorage.setItem(PENDING_KEY, JSON.stringify(pending.slice(-keep)));
+      return;
+    } catch { /* 繼續縮小 */ }
   }
 }
 
 export function logEvent(type: string, detail: Record<string, unknown> = {}): void {
   if (!EVENT_COLLECTION_ENABLED) return;
-  pending.push({ type, at: new Date().toISOString(), ...detail });
+  // 每筆事件帶唯一 eventId：送出逾時重試時後端以此去重，不重複寫研究資料。
+  const eventId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  pending.push({ type, at: new Date().toISOString(), eventId, ...detail });
   if (pending.length > MAX_PENDING_EVENTS) {
     pending.splice(0, pending.length - MAX_PENDING_EVENTS);
   }
@@ -190,6 +203,11 @@ export async function flushEvents(): Promise<boolean> {
   flushing = true;
   const generation = queueGeneration;
   const batchSessionCode = getSessionCode();
+  // 記憶體佇列中的超大毒丸事件直接剔除，避免卡住後面所有事件。
+  for (let i = pending.length - 1; i >= 0; i -= 1) {
+    if (JSON.stringify(pending[i]).length > EVENT_FLUSH_BODY_LIMIT_BYTES) pending.splice(i, 1);
+  }
+  if (pending.length === 0) { flushing = false; persistPending(); return false; }
   const batch = selectEventBatch(pending, EVENT_BATCH_SIZE, EVENT_FLUSH_BODY_LIMIT_BYTES, batchSessionCode);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), EVENT_FLUSH_TIMEOUT_MS);
@@ -219,10 +237,9 @@ export async function flushEvents(): Promise<boolean> {
     return false;
   } finally {
     clearTimeout(timer);
-    if (generation === queueGeneration) {
-      flushing = false;
-      if (pending.length > 0 && retryTimer === null) void flushEvents();
-    }
+    // 換學生（generation 改變）時也要清 flushing，否則新學生事件永遠送不出去。
+    flushing = false;
+    if (pending.length > 0 && retryTimer === null) void flushEvents();
   }
 }
 

@@ -8,7 +8,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { getHintMode } from '../../services/hintProvider';
+import { useHintMode } from './useHintMode';
 import { AiTutorPanel } from './AiTutorPanel';
 import { entryFingerprint, useGame } from '../../contexts/GameContext';
 import { EF_BY_ID } from '../../data/emission_factors/factors';
@@ -18,6 +18,7 @@ import { calculateSourceEmission, fixedUnitForSource } from '../../engine/calcul
 import { factorOptionsForSource } from '../../engine/validation/factorOptions';
 import { EmissionSourceDefinition, SceneId, ScopeType, TaiwanCategory } from '../../types';
 import { useDialogA11y } from '../common/useDialogA11y';
+import { isEntryPassed } from '../../engine/inventoryAudit/inventoryAuditor';
 
 interface Props {
   sceneId: SceneId;
@@ -75,6 +76,7 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
   // 表單欄位 id（label htmlFor 關聯，螢幕閱讀器/點標籤聚焦）：每題唯一。
   const fid = (name: string) => `survey-${sceneId}-${source.id}-${name}`;
   // 提交連點防護：點下後短暫停用按鈕（GameContext 同指紋 1 秒防護為第二層）。
+  const hintMode = useHintMode();
   const [submitCooling, setSubmitCooling] = React.useState(false);
   const submitTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   React.useEffect(() => () => {
@@ -82,14 +84,19 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
   }, []);
   const handleSubmit = () => {
     if (submitCooling) return;
-    submitEntry(sceneId, source);
+    // 未完成跳提示時沒有真的提交，不顯示「已提交檢查」冷卻標籤。
+    if (!submitEntry(sceneId, source)) return;
     setSubmitCooling(true);
     submitTimerRef.current = setTimeout(() => setSubmitCooling(false), 800);
   };
   const panelRef = React.useRef<HTMLDivElement>(null);
   // 抽屜模式：Esc 關閉、焦點陷阱與還原；inline 模式是頁面內容，不攔截。
   useDialogA11y(!inline, closeSurvey, panelRef);
-  const guideStep = !entry.selectedSourceCategory ? 1 : !entry.selectedScope ? 2 : !entry.selectedTaiwanCategory ? 3 : (!commuteReady && !entry.activityInput) || (commuteReady && (!entry.commuteHeadcountInput || !entry.commuteOneWayKmInput || !entry.commuteDaysPerYearInput)) ? 4 : !entry.selectedFactorId ? 5 : 6;
+  const guideStep = !entry.selectedSourceCategory ? 1
+    : !entry.selectedScope || (entry.selectedScope === 'Scope 3' && !entry.selectedScope3Category) ? 2
+    : !entry.selectedTaiwanCategory ? 3
+    : (!commuteReady && !entry.activityInput) || (commuteReady && (!entry.commuteHeadcountInput || !entry.commuteOneWayKmInput || !entry.commuteDaysPerYearInput || (source.commuteMeta?.vehicleCount !== undefined && !entry.commuteVehicleCountInput))) ? 4
+    : !entry.selectedFactorId ? 5 : 6;
 
 
   return (
@@ -100,13 +107,13 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
               <span className="badge badge-muted">{source.code}</span>
               <span className="badge badge-s2">{zone?.shortName}</span>
-              {entry.status === 'passed' && <span className="badge badge-ok">已通過</span>}
-              {entry.status === 'error' && <span className="badge badge-err">待修正</span>}
+              {isEntryPassed(source, entry) && <span className="badge badge-ok">已通過</span>}
+              {entry.status === 'error' && (entry.feedback?.issues.length ?? 0) > 0 && <span className="badge badge-err">待修正</span>}
               {entry.status === 'draft' && <span className="badge badge-warn">草稿暫存</span>}
             </div>
             <h3 style={{ margin: 0, fontSize: 18 }}>{source.name}</h3>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-              設備／單據：{source.equipmentName}{entry.status === 'passed' ? `・類別：${source.sourceCategory}` : ''}
+              設備／單據：{source.equipmentName}{isEntryPassed(source, entry) ? `・類別：${source.sourceCategory}` : ''}
             </div>
           </div>
           <button type="button" className="btn btn-sm" onClick={() => inline ? onInlineClose?.() : closeSurvey()} title="關閉調查表（內容會自動暫存）" aria-label="關閉調查表">
@@ -222,14 +229,14 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
           {commuteReady ? <div className="form-group">
             <span className="form-group-label">4. 通勤活動數據</span>
             <div className="commute-input-grid">
-              <label htmlFor={fid('commute-headcount')}>通勤人數<input id={fid('commute-headcount')} type="text" inputMode="numeric" className="form-control" value={entry.commuteHeadcountInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteHeadcountInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.headcount ?? 0} 人</small></label>
-              <label htmlFor={fid('commute-oneway-km')}>單程距離（km）<input id={fid('commute-oneway-km')} type="text" inputMode="decimal" className="form-control" value={entry.commuteOneWayKmInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteOneWayKmInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.oneWayKm ?? 0} km</small></label>
-              <label htmlFor={fid('commute-days')}>年度通勤天數<input id={fid('commute-days')} type="text" inputMode="numeric" className="form-control" value={entry.commuteDaysPerYearInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteDaysPerYearInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.daysPerYear ?? 0} 天</small></label>
-              {source.commuteMeta?.vehicleCount !== undefined && <label htmlFor={fid('commute-vehicles')}>車輛數<input id={fid('commute-vehicles')} type="text" inputMode="numeric" className="form-control" value={entry.commuteVehicleCountInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteVehicleCountInput: e.target.value })} /><small>模擬資料：{source.commuteMeta.vehicleCount} 輛</small></label>}
+              <label htmlFor={fid('commute-headcount')}>通勤人數<input id={fid('commute-headcount')} type="text" inputMode="numeric" maxLength={32} className="form-control" value={entry.commuteHeadcountInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteHeadcountInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.headcount ?? 0} 人</small></label>
+              <label htmlFor={fid('commute-oneway-km')}>單程距離（km）<input id={fid('commute-oneway-km')} type="text" inputMode="decimal" maxLength={32} className="form-control" value={entry.commuteOneWayKmInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteOneWayKmInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.oneWayKm ?? 0} km</small></label>
+              <label htmlFor={fid('commute-days')}>年度通勤天數<input id={fid('commute-days')} type="text" inputMode="numeric" maxLength={32} className="form-control" value={entry.commuteDaysPerYearInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteDaysPerYearInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.daysPerYear ?? 0} 天</small></label>
+              {source.commuteMeta?.vehicleCount !== undefined && <label htmlFor={fid('commute-vehicles')}>車輛數<input id={fid('commute-vehicles')} type="text" inputMode="numeric" maxLength={32} className="form-control" value={entry.commuteVehicleCountInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteVehicleCountInput: e.target.value })} /><small>模擬資料：{source.commuteMeta.vehicleCount} 輛</small></label>}
             </div>
             <div className="calculation-data-note">年度延人公里 (p-km) 由系統計算：人數 (人) × 單程距離 (km/單程) × 2（來回） × 通勤天數 (天)。</div>
           </div> : <div className="form-row">
-            <div className="form-group"><label htmlFor={fid('activity')}>4. 活動數據</label><input id={fid('activity')} type="text" inputMode="decimal" className="form-control" placeholder="輸入數值（可貼上 180,000）" value={entry.activityInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityInput: e.target.value })} /></div>
+            <div className="form-group"><label htmlFor={fid('activity')}>4. 活動數據</label><input id={fid('activity')} type="text" inputMode="decimal" maxLength={32} className="form-control" placeholder="輸入數值（可貼上 180,000）" value={entry.activityInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityInput: e.target.value })} /></div>
             <div className="form-group"><label htmlFor={fid('activity-unit')}>活動數據單位</label>{fixedUnit ? <div className="form-control" aria-label="活動數據單位（固定）" style={{ display: 'flex', alignItems: 'center', background: 'var(--surface-alt)' }}>{formatUnitLabel(fixedUnit)}</div> : <select id={fid('activity-unit')} className="form-control" value={entry.activityUnitInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityUnitInput: e.target.value })}><option value="">-- 選擇單位 --</option>{unitOptions.map((u) => <option key={u} value={u}>{formatUnitLabel(u)}</option>)}</select>}</div>
           </div>}
 
@@ -346,9 +353,9 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
 
         <div className="drawer-footer">
 {!inline && (
-          <button type="button" className="btn" onClick={() => void askAiTutor(sceneId, source)} disabled={entry.status === 'passed' || entry.feedback?.passed === true || (aiTutor?.loading && aiTutor.sourceId === source.id && aiTutor.fingerprint === entryFingerprint(entry, source))}>
+          <button type="button" className="btn" onClick={() => void askAiTutor(sceneId, source)} disabled={isEntryPassed(source, entry) || (aiTutor?.loading && aiTutor.sourceId === source.id && aiTutor.fingerprint === entryFingerprint(entry, source))}>
             <Sparkles size={15} />
-            {entry.status === 'passed' || entry.feedback?.passed === true ? '已通過，不需再問' : aiTutor?.loading && aiTutor.sourceId === source.id && aiTutor.fingerprint === entryFingerprint(entry, source) ? '思考中…' : getHintMode() === 'ai' ? 'AI 助教' : '固定提示'}
+            {isEntryPassed(source, entry) ? '已通過，不需再問' : aiTutor?.loading && aiTutor.sourceId === source.id && aiTutor.fingerprint === entryFingerprint(entry, source) ? '思考中…' : hintMode === 'ai' ? 'AI 助教' : '固定提示'}
           </button>
           )}
           <button type="button" className="btn" onClick={() => inline ? onInlineClose?.() : closeSurvey()}>

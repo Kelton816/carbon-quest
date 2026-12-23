@@ -20,7 +20,7 @@ import { EMISSION_FACTORS } from '../src/data/emission_factors/factors';
 import { factorOptionsForSource } from '../src/engine/validation/factorOptions';
 import { sanitizeSavedProgress } from '../src/services/progressSanitizer';
 import { requestHint } from '../src/services/hintProvider';
-import { answerFingerprint, entryFingerprint, isNewerSavedVersion, progressContentKey, shouldConfirmAiReask } from '../src/contexts/GameContext';
+import { answerFingerprint, entryFingerprint, isNewerSavedVersion, loadLastAiReplies, persistLastAiReplies, progressContentKey, shouldConfirmAiReask } from '../src/contexts/GameContext';
 import { calculateSourceEmission, fixedUnitForSource } from '../src/engine/calculations/sourceCalculator';
 import { classifyNumericInput, normalizeNumericInput, parseNumericInput } from '../src/services/numericInput';
 import { EVENT_BATCH_SIZE, EVENT_FLUSH_TIMEOUT_MS, MAX_PENDING_EVENTS, SESSION_STORAGE_KEY, adoptExternalSessionRotation, getSessionCode, isValidSessionCode, rotateSessionCode, selectEventBatch } from '../src/services/eventLogger';
@@ -682,7 +682,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     const callAi = async (sessionCode: string, requestId: string, sourceId = 'f_gen_diesel') => {
       const req = new Request('https://worker.test/ai-hint', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.1' },
+        headers: { 'Content-Type': 'application/json', Origin: 'https://kelton816.github.io', 'cf-connecting-ip': '203.0.113.1' },
         body: JSON.stringify({ sessionCode, requestId, sourceId, sourceName: '題目', equipmentName: '設備', purpose: '用途', teachingObservation: '觀察', guideStep: 2, attemptLevel: 1, issues: [] }),
       });
       const res = await worker.fetch(req, env);
@@ -908,7 +908,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     }) as typeof fetch;
     const callAi = async (sessionCode: string, requestId: string) => {
       const res = await worker.fetch(new Request('https://worker.test/ai-hint', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.9' },
+        method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://kelton816.github.io', 'cf-connecting-ip': '203.0.113.9' },
         body: JSON.stringify({ sessionCode, requestId, sourceId: 'timeout_src', sourceName: '題目', equipmentName: '設備', purpose: '用途', teachingObservation: '觀察', guideStep: 2, attemptLevel: 1, issues: [] }),
       }), env);
       return { status: res.status, body: await res.json() as Record<string, unknown> };
@@ -939,7 +939,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     const env = { COLLECT_ENABLED: 'true', DB: fakeDb };
     const post = async (events: unknown[]) => {
       const res = await worker.fetch(new Request('https://worker.test/events', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://kelton816.github.io' },
         body: JSON.stringify({ sessionCode: 'S-EVENTTEST', events }),
       }), env);
       return { status: res.status, body: await res.json() as Record<string, unknown> };
@@ -952,7 +952,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 
   // (2) 通過後停留該題、按下一題才前進
   check('區域通過後停留不自動跳題', scene7.includes('釘住目前題目') && scene7.includes('下一題：') &&
-    scene7.includes("state.entries[selectedSource.id]?.status === 'passed'"));
+    scene7.includes("isEntryPassed(selectedSource, state.entries[selectedSource.id])"));
   // (3) 換學生完整重置
   check('換學生清theory與暫態', ctx7.includes('resetForNewStudent') && ctx7.includes('setTheoryState(createEmptyTheoryState())') &&
     ctx7.includes('aiInFlightRef.current = null') && ctx7.includes('lastSubmitRef.current = null') &&
@@ -1022,7 +1022,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     };
     const post8 = async (body: unknown, env: Record<string, unknown>) => {
       const res = await worker.fetch(new Request('https://worker.test/events', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://kelton816.github.io' },
         body: JSON.stringify(body),
       }), env);
       return { status: res.status, body: await res.json() as Record<string, unknown> };
@@ -1139,7 +1139,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     const rows: unknown[][] = [];
     const db = { prepare: () => ({ bind: (...a: unknown[]) => a }), batch: async (stmts: unknown[][]) => { rows.push(...stmts); } };
     const res = await worker.fetch(new Request('https://worker.test/events', { method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: 'https://kelton816.github.io' },
       body: JSON.stringify({ sessionCode: 'S-EVENTTEST', events: [{ type: 'ai_hint', at: '2026-12-23T00:00:00.000Z', hintText: 'x'.repeat(9000) }] }) }),
       { COLLECT_ENABLED: 'true', DB: db });
     const payload = JSON.parse(String(rows[0][2])) as Record<string, unknown>;
@@ -1199,7 +1199,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   const drawer9 = read9('src/components/survey/SurveyDrawer.tsx');
   const scope3View9 = read9('src/components/survey/Scope3View.tsx');
   // 陳文盛
-  check('回歸陳:類別送出通過後才顯示', drawer9.includes("entry.status === 'passed' ? `・類別：${source.sourceCategory}` : ''"));
+  check('回歸陳:類別送出通過後才顯示', drawer9.includes("isEntryPassed(source, entry) ? `・類別：${source.sourceCategory}` : ''"));
   check('回歸陳:Scope3建議判定送出後才顯示', scope3View9.includes('assessmentsSubmitted && <th>結果</th>') &&
     scope3View9.includes('chosen === suggested') && !scope3View9.includes('建議判定：'));
   check('回歸陳:觀察重點不洩結論', ALL.every((s) => !/Scope [123]|類別 ?[0-9]/.test(s.teachingObservation)));
@@ -1313,7 +1313,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     };
     const postJson = async (path: string, body: unknown, env: Record<string, unknown>, extraHeaders: Record<string, string> = {}) => {
       const res = await worker.fetch(new Request(`https://worker.test${path}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', ...extraHeaders },
+        method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://kelton816.github.io', ...extraHeaders },
         body: typeof body === 'string' ? body : JSON.stringify(body),
       }), env);
       return { status: res.status, body: await res.json() as Record<string, unknown> };
@@ -1491,6 +1491,151 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     const ev11 = read11('src/services/eventLogger.ts');
     check('事件批次依大小分批', batch11.length === 1 && small11.length === 2 &&
       ev11.includes('EVENT_BEACON_LIMIT_BYTES') && ev11.includes('keepalive: new TextEncoder()'));
+  }
+}
+
+
+// 23. 2026-12-23 第七輪 12 組 bug 防回歸（stub，不調 Gemini；教授清單回歸在第 20 節）
+{
+  const fs12 = await import('node:fs');
+  const read12 = (f: string) => fs12.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const ctx12 = read12('src/contexts/GameContext.tsx');
+  const css12 = read12('src/styles/index.css');
+
+  // (1)(10) Worker Origin 白名單 + S-UNKNOWN 以 IP 分開計數
+  {
+    const worker = (await import('../backend/worker.js')).default as {
+      fetch: (req: Request, env: Record<string, unknown>) => Promise<Response>;
+    };
+    const post12 = async (path: string, headers: Record<string, string>, body: unknown, env: Record<string, unknown>) => {
+      const res = await worker.fetch(new Request(`https://worker.test${path}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify(body),
+      }), env);
+      return { status: res.status, body: await res.json() as Record<string, unknown> };
+    };
+    const evBody = { sessionCode: 'S-TEST1234', events: [{ type: 'a' }] };
+    const noOrigin = await post12('/events', {}, evBody, { COLLECT_ENABLED: 'false' });
+    const badOrigin = await post12('/events', { Origin: 'https://evil.example' }, evBody, { COLLECT_ENABLED: 'false' });
+    const goodOrigin = await post12('/events', { Origin: 'https://kelton816.github.io' }, evBody, { COLLECT_ENABLED: 'false' });
+    const localOrigin = await post12('/ai-hint', { Origin: 'http://localhost:5173' }, { sessionCode: 'bad' }, { COLLECT_ENABLED: 'false' });
+    check('Worker Origin白名單', noOrigin.status === 403 && noOrigin.body.error === 'origin not allowed' &&
+      badOrigin.status === 403 && goodOrigin.body.error === 'collection disabled' &&
+      localOrigin.status === 400);
+    // S-UNKNOWN 不同 IP 各自計數（stub 上游）
+    const realFetch12 = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(
+      JSON.stringify({ candidates: [{ content: { parts: [{ text: '提示' }] } }] }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } })) as typeof fetch;
+    try {
+      const env12 = { GEMINI_API_KEY: 'stub-not-a-real-key', COLLECT_ENABLED: 'false', AI_QUEUE_INTERVAL_MS: '0', AI_RETRY_BASE_MS: '0' };
+      const aiBody12 = (requestId: string, sourceId: string) => ({ sessionCode: 'S-UNKNOWN', requestId, sourceId,
+        sourceName: '題目', equipmentName: '設備', purpose: '用途', teachingObservation: '觀察', guideStep: 2, attemptLevel: 1, issues: [] });
+      const u1 = await post12('/ai-hint', { Origin: 'https://kelton816.github.io', 'cf-connecting-ip': '203.0.113.21' }, aiBody12('req-unknown-1', 'src_u1'), env12);
+      const u2 = await post12('/ai-hint', { Origin: 'https://kelton816.github.io', 'cf-connecting-ip': '203.0.113.22' }, aiBody12('req-unknown-2', 'src_u2'), env12);
+      check('S-UNKNOWN以IP分開計數', (u1.body.aiUsage as { used: number }).used === 1 &&
+        (u2.body.aiUsage as { used: number }).used === 1 &&
+        read12('backend/worker.js').includes('aiUsage.byIp.size > 10000'));
+    } finally { globalThis.fetch = realFetch12; }
+  }
+  // (2) 數字輸入長度上限
+  check('數字輸入長度上限', (read12('src/components/survey/SurveyDrawer.tsx').match(/maxLength=\{32\}/g) ?? []).length >= 5 &&
+    ctx12.includes('v.slice(0, 64)'));
+  // (3) 焦點可見 + 減少動態
+  check('焦點可見與減少動態', css12.includes(':focus-visible') && css12.includes('prefers-reduced-motion'));
+  // (4) 列印樣式不裁切表格
+  check('列印樣式', css12.includes('@media print') && css12.includes('.data-table-wrap { overflow: visible; }'));
+  // (5) 提交冷卻標籤 + guideStep 完整
+  check('提交冷卻與guideStep', read12('src/components/survey/SurveyDrawer.tsx').includes('if (!submitEntry(sceneId, source)) return;') &&
+    ctx12.includes("entry.selectedScope === 'Scope 3' && !entry.selectedScope3Category") &&
+    read12('src/components/survey/SurveyDrawer.tsx').includes('commuteMeta?.vehicleCount !== undefined'));
+  // (6) 切頁/上一頁關資料依據 modal
+  check('切頁關資料modal', (ctx12.match(/setActiveFactorSourceId\(null\)/g) ?? []).length >= 4);
+  // (7) active 步驟捲入畫面
+  check('active步驟捲入', read12('src/pages/Scene/ScenePage.tsx').includes('scrollIntoView') &&
+    read12('src/pages/Scene/ScenePage.tsx').includes("querySelector('[aria-current]')"));
+  // (8) aria 語意
+  check('aria語意補齊', read12('src/pages/Theory/TheoryPage.tsx').includes('aria-expanded={isOpen}') &&
+    read12('src/pages/Theory/TheoryPage.tsx').includes('aria-pressed={chosen === opt.id}') &&
+    read12('src/pages/Results/ResultsView.tsx').includes('aria-hidden="true"') &&
+    read12('src/components/inventory/InventoryView.tsx').includes('<caption className="sr-only">'));
+  // (9) 檢查時間含日期 h23
+  check('檢查時間含日期', read12('src/engine/inventoryAudit/inventoryAuditor.ts').includes("hourCycle: 'h23'") &&
+    ctx12.includes("hourCycle: 'h23'"));
+  // (11) AI 再問確認紀錄持久化（只存指紋、換學生失效）
+  {
+    const store12 = new Map<string, string>([['carbon-quest-session-code', 'S-REPLYTEST']]);
+    const storage12 = {
+      getItem: (k: string) => store12.get(k) ?? null,
+      setItem: (k: string, v: string) => { store12.set(k, v); },
+      removeItem: (k: string) => { store12.delete(k); },
+    };
+    (globalThis as Record<string, unknown>).localStorage = storage12;
+    (globalThis as Record<string, unknown>).window = { localStorage: storage12 };
+    try {
+      persistLastAiReplies(new Map([['factory:f_gen_diesel', 'fp1']]));
+      const loaded12 = loadLastAiReplies();
+      store12.set('carbon-quest-session-code', 'S-OTHERSTUD');
+      const afterRotate12 = loadLastAiReplies();
+      check('AI再問紀錄持久化換人失效', loaded12.get('factory:f_gen_diesel') === 'fp1' &&
+        afterRotate12.size === 0 && !store12.get('carbon-quest-ai-last-reply')!.includes('提示全文'));
+    } finally {
+      delete (globalThis as Record<string, unknown>).localStorage;
+      delete (globalThis as Record<string, unknown>).window;
+    }
+  }
+  // (12) 單位標籤/徽章重驗/modal 欄寬/提示 z-index
+  check('單位標籤與徽章重驗', read12('src/pages/Results/ResultsView.tsx').includes('formatUnitLabel(entry.activityUnitInput') &&
+    read12('src/components/survey/Scope3View.tsx').includes('isEntryPassed(src, entry)') &&
+    read12('src/components/survey/CommuteView.tsx').includes('isEntryPassed(item, entry)') &&
+    read12('src/components/survey/CommuteView.tsx').includes('zIndex: 60') &&
+    read12('src/components/common/SourceModal.tsx').includes('repeat(2, minmax(0, 1fr))'));
+}
+
+
+// 24. 2026-12-23 第八輪 12 項 bug 防回歸（額外循環第 3 輪；教授清單回歸在第 20 節）
+{
+  const fs13 = await import('node:fs');
+  const read13 = (f: string) => fs13.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const logger13 = read13('src/services/eventLogger.ts');
+  const ctx13 = read13('src/contexts/GameContext.tsx');
+  const scene13 = read13('src/pages/Scene/ScenePage.tsx');
+
+  check('換學生後事件flush不卡死', logger13.includes('// 換學生（generation 改變）時也要清 flushing') &&
+    logger13.includes('flushing = false;\n    if (pending.length > 0 && retryTimer === null)'));
+  check('待送佇列容量滿逐步縮小', logger13.includes('[MAX_PENDING_EVENTS, EVENT_BATCH_SIZE, 10, 1]'));
+  check('毒丸事件剔除不卡佇列', logger13.includes('JSON.stringify(e).length <= EVENT_FLUSH_BODY_LIMIT_BYTES') &&
+    logger13.includes('記憶體佇列中的超大毒丸事件直接剔除'));
+  check('AI按鈕與gating重驗通過', read13('src/components/survey/SurveyDrawer.tsx').includes('disabled={isEntryPassed(source, entry)') &&
+    ctx13.includes('if (isEntryPassed(source, entry)) {\n        window.alert'));
+  check('下一題跳過重驗', scene13.includes('find((source) => !isEntryPassed(source, state.entries[source.id]))') &&
+    !scene13.includes("status !== 'passed'"));
+  check('已通過重送重驗不卡死', ctx13.includes('if (isEntryPassed(source, current)) {'));
+  check('區域完成需項目全通過', scene13.includes('completedItems === items.length'));
+  check('手動改hash同步頁面', ctx13.includes("window.addEventListener('hashchange', onHashChange)"));
+  check('設定確認modal backdrop關閉', read13('src/pages/Settings/SettingsPage.tsx').includes('onClick={() => setConfirmNewStudent(false)}>') &&
+    read13('src/pages/Settings/SettingsPage.tsx').includes('onClick={() => setConfirmReset(false)}>'));
+  check('AI模式跨分頁即時同步', read13('src/components/survey/useHintMode.ts').includes('AI_MODE_STORAGE_KEY') &&
+    read13('src/components/survey/AiTutorPanel.tsx').includes('useHintMode()'));
+  check('工作流完成需項目全通過', scene13.includes('sources.every((source) => isEntryPassed(source, state.entries[source.id]))'));
+  // 事件 eventId 去重：後端 SQL 含 NOT EXISTS，changes=0 計入 skipped
+  {
+    const worker = (await import('../backend/worker.js')).default as {
+      fetch: (req: Request, env: Record<string, unknown>) => Promise<Response>;
+    };
+    const sqls13: string[] = [];
+    const db13 = {
+      prepare: (sql: string) => { sqls13.push(sql); return { bind: (...a: unknown[]) => a }; },
+      batch: async (stmts: unknown[]) => stmts.map(() => ({ meta: { changes: 0 } })),
+    };
+    const res13 = await worker.fetch(new Request('https://worker.test/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://kelton816.github.io' },
+      body: JSON.stringify({ sessionCode: 'S-EVENTTEST', events: [{ type: 'submit_attempt', eventId: 'evt-1' }] }),
+    }), { COLLECT_ENABLED: 'true', DB: db13 });
+    const body13 = await res13.json() as { inserted: number; skipped: number };
+    check('事件eventId去重', sqls13.some((s) => s.includes('NOT EXISTS')) &&
+      body13.inserted === 0 && body13.skipped === 1 && logger13.includes('eventId'));
   }
 }
 

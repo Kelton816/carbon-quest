@@ -3,7 +3,54 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-23（Muse，第六輪 16 項 bug 全修＋教授清單全量回歸；第七輪新 bug 已找到待修）
+最後更新：2026-12-23（Muse，第七輪 12 組＋第八輪 12 項 bug 全修＋教授清單全量回歸；額外循環已達 3 輪上限）
+
+## 2026-12-23 第八輪十二項 bug 全修＋教授清單回歸（Shen 授權，額外循環第 3 輪）
+
+1 換學生時事件 flush 世代改變也清 flushing，新學生事件不再永遠送不出去。
+2 待送佇列容量滿逐步縮小保存（1000→100→10→1），不整批放棄。
+3 損壞/超大毒丸事件載入與送出前剔除，不卡住整個佇列。
+4 抽屜 AI 按鈕與 askAiTutor 通過 gating 改 isEntryPassed 重驗。
+5 下一題/第一未完成題改重驗判斷，竄改 passed 不被跳過。
+6 已通過重送 no-op 改重驗，答案不符可重新判分不卡死。
+7 區域完成需稽核通過且項目全數重驗通過。
+8 手動改 hash（hashchange）同步頁面，網址與畫面一致。
+9 設定頁確認 modal backdrop 可點關閉（與其他 modal 一致）。
+10 事件帶唯一 eventId、後端以 (session,eventId) 去重，逾時重試不重複寫。
+11 AI 模式跨分頁即時同步（useHintMode hook），抽屜/面板標籤不 stale。
+12 工作流清冊/成果完成勾需項目全數重驗通過，不只看存檔稽核。
+驗證：verify 1043 項全過（新增第 24 節 12 項；第 20 節教授清單
+陳文盛 13／楊悠娟 4／Shen 6 全量回歸通過）、tsc、build 通過。
+收集開關仍 OFF。Worker 有改（事件去重），已重新部署。
+
+## 2026-12-23 第七輪十二組 bug 全修＋教授清單回歸（Shen 授權）
+
+1 Worker Origin 白名單（kelton816.github.io＋localhost）：/ai-hint、/events
+跨站呼叫回 403，不被其他網站燒全站 AI 額度（curl 可偽造 Origin，
+額度上限仍是後盾）。
+2 數字輸入欄 maxLength 32、draft 截 64，超長貼上不卡頓不爆存檔。
+3 :focus-visible 焦點外框＋prefers-reduced-motion 減少動態。
+4 列印樣式：隱藏操作 UI、表格不裁切。
+5 提交未完成不顯示「已提交檢查」冷卻；guideStep 計入 Scope3 類別與車輛數。
+6 切頁/上一頁關閉資料依據 modal，不浮在新頁。
+7 手機 active 步驟自動捲入畫面（workflow＋區域列）。
+8 aria 語意：aria-expanded/pressed/current、donut aria-hidden、表格 caption。
+9 稽核/檢查時間含日期、h23 時制。
+10 Worker byIp 定期 prune；S-UNKNOWN 以 IP 分開計數不互相耗盡。
+11 AI 再問確認紀錄持久化（只存指紋），重新整理後同答案再問先確認。
+12 成果單位標籤、徽章全面 isEntryPassed 重驗、modal 欄寬、提示 z-index。
+驗證：verify 1031 項全過（新增第 23 節 12 項；教授清單全量回歸通過）、
+tsc、build 通過。收集開關仍 OFF。Worker 有改，已重新部署。
+
+### 已達額外循環上限，剩餘已知事項（未修，需 Shen 決定或授權）
+- CI workflow 修改（npm ci＋部署前 verify）已在本地完成，但 GitHub
+  connector 無 workflows 權限推不上去（403）；需 Shen 手動套用或授權後再推。
+- 雙分頁同時編輯不同欄位仍 whole-progress last-writer-wins（需 per-entry
+  時間戳合併設計，屬架構改動）。
+- session 代碼首次建立雙分頁 race（同步 API 難以完全解）。
+- AI 請求中關閉分頁：伺服器成功扣次但學生沒看到回覆（再問確認已持久化，
+  但回覆本身不找回）。
+- beacon 多批總量受瀏覽器約 64KB 總配額，拒收批次保留下次送。
 
 ## 2026-12-23 第六輪十六項 bug 全修＋教授清單回歸（Shen 授權）
 

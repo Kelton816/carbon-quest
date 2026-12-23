@@ -123,6 +123,7 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
         </h4>
         <div className="data-table-wrap">
           <table className="data-table">
+            <caption className="sr-only">排放源清冊明細與狀態稽核</caption>
             <thead>
               <tr>
                 <th>編號 / 區域</th>

@@ -61,6 +61,12 @@ function checkIpMinuteGate(request) {
   let rec = aiUsage.byIp.get(ip);
   if (!rec) { rec = { minute, minuteCount: 0, dayCount: 0 }; aiUsage.byIp.set(ip, rec); }
   if (rec.minute !== minute) { rec.minute = minute; rec.minuteCount = 0; }
+  // byIp 只增不減會被大量來源 IP 撐爆記憶體：定期清掉舊分鐘且今日未成功扣次的紀錄。
+  if (aiUsage.byIp.size > 10000) {
+    for (const [key, value] of aiUsage.byIp) {
+      if (key !== ip && value.minute !== minute && value.dayCount === 0) aiUsage.byIp.delete(key);
+    }
+  }
   if (rec.minuteCount >= AI_LIMITS.perIpPerMinute) return ip;
   rec.minuteCount += 1;
   return null;
@@ -77,6 +83,16 @@ const aiPending = { global: 0, bySession: new Map(), bySessionSource: new Map(),
 function pendingAdd(map, key, delta) {
   const next = (map.get(key) || 0) + delta;
   if (next <= 0) map.delete(key); else map.set(key, next);
+}
+
+// Origin 白名單：/ai-hint 與 /events 只接受教材網站（GitHub Pages）
+ // 與本機開發來源，避免其他網站/腳本燒全站 AI 每日額度、灌研究事件。
+ // 非瀏覽器請求可偽造 Origin，這是第一道閘門，額度上限仍是後盾。
+const ALLOWED_ORIGINS = new Set(["https://kelton816.github.io"]);
+function isAllowedOrigin(request) {
+  const origin = request.headers.get("origin") || "";
+  return ALLOWED_ORIGINS.has(origin) ||
+    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 }
 
 const CORS = {
@@ -145,6 +161,7 @@ function serializeEventPayload(e) {
   return JSON.stringify({
     type: String(e.type || "unknown").slice(0, 64),
     at: typeof e.at === "string" ? e.at.slice(0, 64) : null,
+    eventId: typeof e.eventId === "string" ? e.eventId.slice(0, 64) : null,
     truncated: true,
     originalLength: raw.length,
     payloadPreview: raw.slice(0, 3400),
@@ -177,20 +194,35 @@ async function handleEvents(request, env) {
   const validEvents = events.filter((e) => e && typeof e === "object" && !Array.isArray(e));
   const skipped = overflowSkipped + (events.length - validEvents.length);
   if (validEvents.length === 0) return json({ ok: false, error: "no valid events", skipped }, 400);
+  let inserted = validEvents.length;
   try {
     const stmt = env.DB.prepare(
       "INSERT INTO events (session_code, event_type, payload, created_at) VALUES (?, ?, ?, ?)"
     );
+    // 有 eventId 的事件以 (session_code, eventId) 去重：前端送出逾時重試
+    // 不重複寫入研究資料。舊佇列無 eventId 的事件照常插入。
+    const dedupeStmt = env.DB.prepare(
+      "INSERT INTO events (session_code, event_type, payload, created_at) " +
+      "SELECT ?, ?, ?, ? WHERE NOT EXISTS (" +
+      "SELECT 1 FROM events WHERE session_code = ? AND json_extract(payload, '$.eventId') = ?)"
+    );
     const now = new Date().toISOString();
-    await env.DB.batch(validEvents.map((e) =>
-      stmt.bind(sessionCode, String(e.type || "unknown").slice(0, 64), serializeEventPayload(e), now)
-    ));
+    const results = await env.DB.batch(validEvents.map((e) => {
+      const type = String(e.type || "unknown").slice(0, 64);
+      const payload = serializeEventPayload(e);
+      return typeof e.eventId === "string" && e.eventId
+        ? dedupeStmt.bind(sessionCode, type, payload, now, sessionCode, e.eventId.slice(0, 64))
+        : stmt.bind(sessionCode, type, payload, now);
+    }));
+    if (Array.isArray(results) && results.every((r) => r && r.meta && Number.isFinite(r.meta.changes))) {
+      inserted = results.reduce((sum, r) => sum + r.meta.changes, 0);
+    }
   } catch {
     // D1 失敗（未綁定/額度/暫時故障）回 JSON 502，前端佇列保留重試，
     // 不讓未捕捉例外變成非 JSON 500、研究事件無聲遺失。
     return json({ ok: false, error: "events storage unavailable" }, 502);
   }
-  return json({ ok: true, inserted: validEvents.length, skipped });
+  return json({ ok: true, inserted, skipped: skipped + (validEvents.length - inserted) });
 }
 
 // ---- /ai-hint 輸入驗證（防套話／prompt injection）----
@@ -378,10 +410,13 @@ async function processAiHint(request, env, clean) {
   const { sessionCode, sourceId } = clean;
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
   resetAiUsageIfNewDay();
-  const sourceKey = `${sessionCode}|${sourceId}`;
+  // S-UNKNOWN（儲存被擋）全站共用代碼：以 IP 區分計數，
+  // 不同地點的未知代碼學生不互相耗盡每日 10 次。
+  const sessionKey = sessionCode === "S-UNKNOWN" ? `S-UNKNOWN@${ip}` : sessionCode;
+  const sourceKey = `${sessionKey}|${sourceId}`;
   // 上限檢查含進行中佔位；真正扣次在成功後（見下方），失敗不扣。
-  if ((aiUsage.bySession.get(sessionCode) || 0) + (aiPending.bySession.get(sessionCode) || 0) >= AI_LIMITS.perSessionPerDay) {
-    return { status: 429, body: { ok: false, error: "ai_daily_limit_exceeded", limit: AI_LIMITS.perSessionPerDay, used: aiUsage.bySession.get(sessionCode) || 0 } };
+  if ((aiUsage.bySession.get(sessionKey) || 0) + (aiPending.bySession.get(sessionKey) || 0) >= AI_LIMITS.perSessionPerDay) {
+    return { status: 429, body: { ok: false, error: "ai_daily_limit_exceeded", limit: AI_LIMITS.perSessionPerDay, used: aiUsage.bySession.get(sessionKey) || 0 } };
   }
   if ((aiUsage.bySessionSource.get(sourceKey) || 0) + (aiPending.bySessionSource.get(sourceKey) || 0) >= AI_LIMITS.perSessionSourcePerDay) {
     return { status: 429, body: { ok: false, error: "ai_source_daily_limit_exceeded", limit: AI_LIMITS.perSessionSourcePerDay, used: aiUsage.bySessionSource.get(sourceKey) || 0 } };
@@ -399,7 +434,7 @@ async function processAiHint(request, env, clean) {
   }
 
   aiPending.global += 1;
-  pendingAdd(aiPending.bySession, sessionCode, 1);
+  pendingAdd(aiPending.bySession, sessionKey, 1);
   pendingAdd(aiPending.bySessionSource, sourceKey, 1);
   pendingAdd(aiPending.byIp, ip, 1);
   try {
@@ -461,8 +496,8 @@ async function processAiHint(request, env, clean) {
         if (!text) return { status: 502, body: { ok: false, error: "empty ai response" } };
         // 成功才扣次：每人每日、同題每日、每 IP 每日、全站每日各記一次。
         resetAiUsageIfNewDay();
-        const sessionUsed = (aiUsage.bySession.get(sessionCode) || 0) + 1;
-        aiUsage.bySession.set(sessionCode, sessionUsed);
+        const sessionUsed = (aiUsage.bySession.get(sessionKey) || 0) + 1;
+        aiUsage.bySession.set(sessionKey, sessionUsed);
         aiUsage.bySessionSource.set(sourceKey, (aiUsage.bySessionSource.get(sourceKey) || 0) + 1);
         let rec = aiUsage.byIp.get(ip);
         if (!rec) { rec = { minute: Math.floor(Date.now() / 60000), minuteCount: 0, dayCount: 0 }; aiUsage.byIp.set(ip, rec); }
@@ -484,7 +519,7 @@ async function processAiHint(request, env, clean) {
     return { status: 502, body: { ok: false, error: "ai upstream error", status: lastUpstreamStatus } };
   } finally {
     aiPending.global -= 1;
-    pendingAdd(aiPending.bySession, sessionCode, -1);
+    pendingAdd(aiPending.bySession, sessionKey, -1);
     pendingAdd(aiPending.bySessionSource, sourceKey, -1);
     pendingAdd(aiPending.byIp, ip, -1);
   }
@@ -519,8 +554,11 @@ async function handleAiHint(request, env) {
   // 冪等鍵含題目（sourceId）與請求指紋：同鍵被拿去問不同題目/不同答案
   // （前端 bug 或竄改）時不回上一題的快取回覆，改當新請求處理；
   // 正常重試 payload 完全相同，指紋一致，仍命中去重不重扣。
+  const idemSession = clean.sessionCode === "S-UNKNOWN"
+    ? `S-UNKNOWN@${request.headers.get("cf-connecting-ip") || "unknown"}`
+    : clean.sessionCode;
   const idempotencyKey = clean.requestId
-    ? `${clean.sessionCode}|${clean.sourceId}|${clean.requestId}|${aiRequestFingerprint(clean)}`
+    ? `${idemSession}|${clean.sourceId}|${clean.requestId}|${aiRequestFingerprint(clean)}`
     : null;
   if (idempotencyKey) {
     pruneSuccessCache();
@@ -557,12 +595,19 @@ async function handleAiHint(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
+    if (request.method === "OPTIONS") {
+      if ((url.pathname === "/events" || url.pathname === "/ai-hint") && !isAllowedOrigin(request)) {
+        return json({ ok: false, error: "origin not allowed" }, 403);
+      }
+      return new Response(null, { headers: CORS });
+    }
     if (url.pathname === "/health") {
       return json({ ok: true, collectEnabled: env.COLLECT_ENABLED === "true", aiConfigured: Boolean(env.GEMINI_API_KEY), promptVersion: PROMPT_VERSION });
     }
-    if (url.pathname === "/events" && request.method === "POST") return handleEvents(request, env);
-    if (url.pathname === "/ai-hint" && request.method === "POST") return handleAiHint(request, env);
+    if ((url.pathname === "/events" || url.pathname === "/ai-hint") && request.method === "POST") {
+      if (!isAllowedOrigin(request)) return json({ ok: false, error: "origin not allowed" }, 403);
+      return url.pathname === "/events" ? handleEvents(request, env) : handleAiHint(request, env);
+    }
     return json({ ok: false, error: "not found" }, 404);
   },
 };

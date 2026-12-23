@@ -120,21 +120,21 @@ export const TheoryPage: React.FC = () => {
           <button
             type="button"
             className={`btn ${chapter === 1 ? 'btn-primary' : ''}`}
-            onClick={() => navigate({ page: 'theory', chapter: 1 })}
+            onClick={() => navigate({ page: 'theory', chapter: 1 })} aria-current={chapter === 1 ? 'page' : undefined}
           >
             第一章：氣候與溫室氣體基礎
           </button>
           <button
             type="button"
             className={`btn ${chapter === 2 ? 'btn-primary' : ''}`}
-            onClick={() => navigate({ page: 'theory', chapter: 2 })}
+            onClick={() => navigate({ page: 'theory', chapter: 2 })} aria-current={chapter === 2 ? 'page' : undefined}
           >
             第二章：Scope 1、2、3
           </button>
           <button
             type="button"
             className={`btn ${chapter === 3 ? 'btn-primary' : ''}`}
-            onClick={() => navigate({ page: 'theory', chapter: 3 })}
+            onClick={() => navigate({ page: 'theory', chapter: 3 })} aria-current={chapter === 3 ? 'page' : undefined}
           >
             第三章：組織邊界與排放源辨識
           </button>
@@ -267,6 +267,7 @@ export const TheoryPage: React.FC = () => {
                   >
                     <button
                       type="button"
+                      aria-expanded={isOpen}
                       onClick={() => setExpandedGas(isOpen ? '' : gas.id)}
                       style={{
                         width: '100%',
@@ -325,6 +326,7 @@ export const TheoryPage: React.FC = () => {
                         <button
                           key={opt.id}
                           type="button"
+                          aria-pressed={chosen === opt.id}
                           className={`btn btn-sm ${chosen === opt.id ? 'btn-primary' : ''}`}
                           style={{ justifyContent: 'flex-start', textAlign: 'left', padding: '9px 12px' }}
                           onClick={() =>
@@ -607,6 +609,7 @@ export const TheoryPage: React.FC = () => {
             </div>
             <div className="data-table-wrap">
               <table className="data-table">
+                <caption className="sr-only">GHG Protocol Scope 3 完整 15 類別</caption>
                 <thead>
                   <tr>
                     <th>編號</th>
@@ -622,8 +625,7 @@ export const TheoryPage: React.FC = () => {
                       <td><strong>類別 {cat.number}</strong></td>
                       <td>{cat.direction}</td>
                       <td>
-                        {/* 類別 8 正名「上游租賃資產」；theoryData.ts 的 nameZh 誤植「上游資訊／」待主 agent 修正後可移除此覆寫 */}
-                        <strong>{cat.number === 8 ? '上游租賃資產' : cat.nameZh}</strong>
+                        <strong>{cat.nameZh}</strong>
                         <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{cat.nameEn}</div>
                       </td>
                       <td>{cat.shortDesc}</td>

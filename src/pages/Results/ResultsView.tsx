@@ -6,6 +6,7 @@ import { SCHOOL_ORG_INFO } from '../../data/scenarios/schoolScenario';
 import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { roundStatutoryTCO2e } from '../../engine/calculations/calcEngine';
 import { calculateSourceEmission, fixedUnitForSource } from '../../engine/calculations/sourceCalculator';
+import { formatUnitLabel } from '../../engine/unitConversion/unitConverter';
 import { SceneId } from '../../types';
 import { getPassedSources } from '../../engine/inventoryAudit/inventoryAuditor';
 
@@ -141,7 +142,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
             </div>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 28, flexWrap: 'wrap' }}>
-              <svg width="180" height="180" viewBox="0 0 180 180" style={{ width: 'min(180px, 60vw)', height: 'auto', flexShrink: 0 }}>
+              <svg width="180" height="180" viewBox="0 0 180 180" aria-hidden="true" style={{ width: 'min(180px, 60vw)', height: 'auto', flexShrink: 0 }}>
                 <circle cx="90" cy="90" r="70" fill="none" stroke="#e5e7eb" strokeWidth="24" />
                 <circle
                   cx="90" cy="90" r="70" fill="none" stroke="#ea580c" strokeWidth="24"
@@ -200,6 +201,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
         <h4 style={{ margin: '0 0 10px', fontSize: 16 }}>已通過項目清冊追溯表</h4>
         <div className="data-table-wrap">
           <table className="data-table">
+            <caption className="sr-only">已通過項目清冊追溯表</caption>
             <thead>
               <tr>
                 <th>編號 / 排放源</th>
@@ -226,7 +228,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
                     <tr key={s.id}>
                       <td><strong>{s.code}</strong> {s.name}</td>
                       <td>{entry.selectedScope}</td>
-                      <td>{entry.activityInput} {entry.activityUnitInput || fixedUnitForSource(s)}</td>
+                      <td>{entry.activityInput} {formatUnitLabel(entry.activityUnitInput || fixedUnitForSource(s))}</td>
                       <td>{f ? <>{f.value} {f.unit}<div style={{ fontSize: 12, color: 'var(--text-muted)' }}>年份：{f.applicableYear}・版本：{f.version}・狀態：{f.status}</div></> : '—'}</td>
                       <td><strong>{calculation?.supported ? calculation.tCO2e.toFixed(3) : '—'}</strong><div className="formula-text" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{calculation?.formula.map((line, i) => <div key={i}>{line}</div>)}</div></td>
                       <td>

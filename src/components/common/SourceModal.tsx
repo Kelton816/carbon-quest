@@ -49,7 +49,7 @@ export const SourceModal: React.FC = () => {
         {factor && (
           <div style={{ marginBottom: 16, background: 'var(--surface-alt)', padding: 14, borderRadius: 10, border: '1px solid var(--border)' }}>
             <div style={{ fontWeight: 700, marginBottom: 8, fontSize: 15 }}>{factor.name}</div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 13 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, fontSize: 13, overflowWrap: 'anywhere' }}>
               <div><strong>數值：</strong>{factor.value} {factor.unit}</div>
               <div><strong>適用年度：</strong>{factor.applicableYear}</div>
               <div><strong>公告日期：</strong>{factor.announcementDate}</div>

@@ -3,6 +3,7 @@ import { AlertCircle, CheckCircle2, FileText, Info } from 'lucide-react';
 import { useGame } from '../../contexts/GameContext';
 import { SCOPE3_CATEGORIES } from '../../data/theory/theoryData';
 import { SceneId } from '../../types';
+import { isEntryPassed } from '../../engine/inventoryAudit/inventoryAuditor';
 
 interface Props {
   sceneId: SceneId;
@@ -62,7 +63,7 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
                 key={src.id}
                 className="scope3-doc-card"
                 style={{
-                  background: entry.status === 'passed' ? '#f4fcf6' : 'var(--surface-alt)',
+                  background: isEntryPassed(src, entry) ? '#f4fcf6' : 'var(--surface-alt)',
                 }}
               >
                 <div className="scope3-doc-card-head">
@@ -76,9 +77,9 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
                       日期：{doc.date} ｜ 單位／廠商：{doc.vendorOrUnit}
                     </div>
                   </div>
-                  {entry.status === 'passed' ? (
+                  {isEntryPassed(src, entry) ? (
                     <span className="badge badge-ok"><CheckCircle2 size={12} /> 已通過</span>
-                  ) : entry.status === 'error' ? (
+                  ) : entry.status === 'error' && (entry.feedback?.issues.length ?? 0) > 0 ? (
                     <span className="badge badge-err"><AlertCircle size={12} /> 待修正</span>
                   ) : (
                     <span className="badge badge-muted">未完成</span>
@@ -99,7 +100,7 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
                 <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'flex-end' }}>
                   <button type="button" className="btn btn-primary btn-sm" onClick={() => openSurvey(src.id)}>
                     <FileText size={14} />
-                    {entry.status === 'passed' ? '檢視／修改調查表' : '開啟單據調查表'}
+                    {isEntryPassed(src, entry) ? '檢視／修改調查表' : '開啟單據調查表'}
                   </button>
                 </div>
               </div>
@@ -126,6 +127,7 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
 
         <div className="data-table-wrap">
           <table className="data-table">
+            <caption className="sr-only">Scope 3 完整 15 類別適用性檢核</caption>
             <thead>
               <tr>
                 <th>類別</th>
