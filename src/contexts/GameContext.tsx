@@ -10,6 +10,7 @@ import {
 import { FACTORY_SOURCES, FACTORY_ZONES } from '../data/scenarios/factoryScenario';
 import { SCHOOL_SOURCES, SCHOOL_ZONES } from '../data/scenarios/schoolScenario';
 import { validateSurveyEntry } from '../engine/validation/surveyValidator';
+import { formatIncompleteAlert, getIncompleteFields } from '../engine/validation/incompleteFields';
 import { flushEvents, logEvent } from '../services/eventLogger';
 import { auditFullInventory, auditZone } from '../engine/inventoryAudit/inventoryAuditor';
 import { calculateSourceEmission } from '../engine/calculations/sourceCalculator';
@@ -269,6 +270,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const submitEntry = useCallback(
     (scene: SceneId, source: EmissionSourceDefinition) => {
+      // 必填未完成就提交沒有意義：跳提示逐項列第幾題哪裡沒完成，
+      // 不產生檢查回饋、不累計檢查次數、不解鎖 AI 助教（feedback 不產生）。
+      const current = sceneStates[scene].entries[source.id] ?? getEmptyEntry(source.id);
+      const incomplete = getIncompleteFields(source, current);
+      if (incomplete.length > 0) {
+        window.alert(formatIncompleteAlert(incomplete));
+        return;
+      }
       setSceneStates((prev) => {
         const curScene = prev[scene];
         const existing = curScene.entries[source.id] ?? getEmptyEntry(source.id);
@@ -276,10 +285,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const answer = calculated?.supported ? calculated.tCO2e.toFixed(3) : '';
         const candidate = { ...existing, answerInput: answer };
         const feedback = validateSurveyEntry(source, candidate);
-        // 全空白送出或已通過重複送出不累計嘗試次數（防刷提示層級與研究數據污染）。
-        const isBlank = !existing.selectedSourceCategory && !existing.selectedScope && !existing.selectedTaiwanCategory && !existing.selectedFactorId &&
-          !existing.activityInput && !existing.commuteHeadcountInput;
-        const countAttempt = !isBlank && existing.status !== 'passed';
+        // 必填未完成已在提交入口擋下；已通過重複送出不累計嘗試次數（防刷提示層級與研究數據污染）。
+        const countAttempt = existing.status !== 'passed';
         logEvent('submit_attempt', {
           scene,
           sourceId: source.id,
@@ -315,7 +322,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
       });
     },
-    [getSceneData]
+    [getSceneData, sceneStates]
   );
 
   const runZoneAudit = useCallback(

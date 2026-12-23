@@ -20,6 +20,7 @@ import { calculateSourceEmission } from '../src/engine/calculations/sourceCalcul
 import { getUnitConversion, ALL_ACTIVITY_UNITS, unitOptionsForSource } from '../src/engine/unitConversion/unitConverter';
 import type { EmissionSourceDefinition, SceneState, SurveyEntryState } from '../src/types';
 import { buildFixedHintText, buildHintIssues } from '../src/services/aiTutorContext';
+import { formatIncompleteAlert, getIncompleteFields } from '../src/engine/validation/incompleteFields';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail = '') {
@@ -348,6 +349,48 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   check('AI 框加大字體加大', css.includes('font-size: 15.5px') && css.includes('max-height: 62vh') && css.includes('minmax(330px, 1fr)'));
   const worker = fs.readFileSync(process.cwd() + '/backend/worker.js', 'utf8');
   check('Worker prompt 逐項對應 v3', worker.includes('ai-hint-v3') && worker.includes('逐項對應') && worker.includes('studentAnswer'));
+}
+
+// 12. 提交前必填檢查：空白/未填完提交被擋，逐項列第幾題哪裡未完成；
+//     不產生回饋、不累計次數（gating 在判分前 return）；填完可正常檢查。
+{
+  const blankEntry = (source: EmissionSourceDefinition): SurveyEntryState => ({
+    sourceId: source.id, selectedSourceCategory: '', selectedScope: '', selectedTaiwanCategory: '',
+    selectedScope3Category: '', activityInput: '', activityUnitInput: '', commuteHeadcountInput: '',
+    commuteOneWayKmInput: '', commuteDaysPerYearInput: '', commuteVehicleCountInput: '',
+    selectedFactorId: '', answerInput: '', gasTypeInput: '', isIncluded: false, attempts: 0, status: 'pending',
+  });
+  const gen = ALL.find((x) => x.id === 'f_gen_diesel') ?? ALL[0];
+  const blankMissing = getIncompleteFields(gen, blankEntry(gen));
+  check('空白提交列出未完成題號', [1, 2, 3, 4, 5, 6].every((s) => blankMissing.some((m) => m.step === s)), blankMissing.map((m) => m.step).join(','));
+  const alertText = formatIncompleteAlert(blankMissing);
+  check('未完成提示逐項寫題號', alertText.includes('第 1 題') && alertText.includes('第 4 題') && alertText.includes('活動數據') && alertText.includes('第 6 題') && alertText.includes('納入'), alertText.slice(0, 80));
+  // 只缺係數：只列第 5 題
+  const onlyFactor = getIncompleteFields(gen, { ...correctEntry(gen), selectedFactorId: '' });
+  check('只缺係數只列第5題', onlyFactor.length === 1 && onlyFactor[0].step === 5, JSON.stringify(onlyFactor));
+  // 選了 Scope 3 但沒選價值鏈類別：第 2 題未完成
+  const s3 = ALL.find((x) => x.expectedScope3Category)!;
+  const s3Missing = getIncompleteFields(s3, { ...correctEntry(s3), selectedScope3Category: '' });
+  check('Scope3類別未選列第2題', s3Missing.some((m) => m.step === 2 && m.label.includes('Scope 3')), JSON.stringify(s3Missing));
+  // 通勤空白：人數/距離/天數逐項列第 4 題
+  const commute = ALL.find((x) => x.commuteMode && x.commuteMeta?.vehicleCount !== undefined) ?? ALL.find((x) => x.commuteMode)!;
+  const commuteMissing = getIncompleteFields(commute, blankEntry(commute));
+  check('通勤空白列人數距離天數', ['通勤人數', '單程距離', '年度通勤天數'].every((l) => commuteMissing.some((m) => m.step === 4 && m.label.includes(l))), commuteMissing.map((m) => m.label).join('/'));
+  // 固定單位題（延人/延噸公里）不要求選單位
+  const fixedUnitSource = ALL.find((x) => !x.commuteMode && (x.rawActivityUnit === 'p-km' || x.rawActivityUnit === 't-km'));
+  if (fixedUnitSource) {
+    const fm = getIncompleteFields(fixedUnitSource, { ...correctEntry(fixedUnitSource), activityUnitInput: '' });
+    check('固定單位題不要求選單位', fm.length === 0, JSON.stringify(fm));
+  }
+  // 43 題正確填完：未完成清單皆空（填完可正常檢查）
+  check('43題填完未完成清單皆空', ALL.every((s) => getIncompleteFields(s, correctEntry(s)).length === 0));
+  // gating 在判分/累計次數之前 return：不產生 feedback、不累計 attempts、不解鎖 AI
+  const fs2 = await import('node:fs');
+  const ctx2 = fs2.readFileSync(process.cwd() + '/src/contexts/GameContext.tsx', 'utf8');
+  const submitFn = ctx2.slice(ctx2.indexOf('const submitEntry'), ctx2.indexOf('const runZoneAudit'));
+  check('提交gating在判分前擋下', submitFn.includes('getIncompleteFields') && submitFn.includes('window.alert(formatIncompleteAlert(incomplete))') &&
+    submitFn.indexOf('formatIncompleteAlert') < submitFn.indexOf('validateSurveyEntry') &&
+    submitFn.indexOf('formatIncompleteAlert') < submitFn.indexOf('attempts: existing.attempts'));
 }
 
 console.log(failures === 0 ? '\n全部通過' : `\n${failures} 項失敗`);

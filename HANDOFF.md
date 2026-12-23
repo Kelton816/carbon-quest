@@ -3,7 +3,20 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-23（Muse，AI 框加大＋提交後才能問 AI＋單位下拉刪四個）
+最後更新：2026-12-23（Muse，提交前必填檢查：未填完擋下並列題號）
+
+## 2026-12-23 提交前必填檢查（Shen 授權）
+
+- 空白/未填完點「提交並檢查此項目」不再判分：跳提示逐項列
+  「第 X 題：哪裡沒有完成」（排放源類型/Scope/Scope 3 類別/台灣類別/
+  活動數據/單位/通勤人數距離天數車輛數/係數/納入勾選，依表單），
+  不產生檢查回饋、不累計檢查次數、不解鎖 AI 助教。
+- 新模組 `src/engine/validation/incompleteFields.ts`
+  （getIncompleteFields/formatIncompleteAlert），GameContext submitEntry
+  入口先檢查、未完成 alert 後 return。填錯（選錯分類/數值不符）不算未完成，照常判分。
+  固定單位題（延人/延噸公里）不要求選單位；選了 Scope 3 就要選價值鏈類別。
+- 驗證：`npm run verify` 712 項全過（新增空白列題號/只缺係數/通勤逐項/
+  固定單位/43 題填完清單皆空/gating 在判分前檢查）、tsc、build 通過。
 
 ## 2026-12-23 AI 框加大＋提交 gating＋單位下拉刪四個（Shen 授權）
 
