@@ -55,6 +55,9 @@ export function getSessionCode(): string {
  */
 export function rotateSessionCode(): string {
   if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
+  // 世代 +1：進行中的舊學生 flush 回來時認得自己已過期，
+  // 不會把新學生剛排入的事件一起刪掉或排舊重試。
+  queueGeneration += 1;
   flushing = false;
   retryDelayMs = 5000;
   const code = newSessionCode();
@@ -69,6 +72,7 @@ export function rotateSessionCode(): string {
 }
 
 const pending: LearningEvent[] = loadPending();
+let queueGeneration = 0;
 let flushing = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryDelayMs = 5000;
@@ -107,25 +111,34 @@ export function logEvent(type: string, detail: Record<string, unknown> = {}): vo
 export async function flushEvents(): Promise<boolean> {
   if (!EVENT_COLLECTION_ENABLED || pending.length === 0 || flushing) return false;
   flushing = true;
+  const generation = queueGeneration;
   const batch = pending.slice(0, 500);
+  const batchSessionCode = getSessionCode();
   try {
     const res = await fetch(EVENT_ENDPOINT, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionCode: getSessionCode(), events: batch }),
+      body: JSON.stringify({ sessionCode: batchSessionCode, events: batch }),
       keepalive: true,
     });
     if (!res.ok) throw new Error(`events ${res.status}`);
-    pending.splice(0, batch.length);
+    if (generation !== queueGeneration) return true; // 已換學生：新佇列不歸這批管
+    // 對帳刪除：只移除本批送出的事件物件，flush 期間新排入的事件保留。
+    const sent = new Set(batch);
+    for (let i = pending.length - 1; i >= 0; i -= 1) {
+      if (sent.has(pending[i])) pending.splice(i, 1);
+    }
     persistPending();
     retryDelayMs = 5000;
     return true;
   } catch {
-    scheduleRetry();
+    if (generation === queueGeneration) scheduleRetry();
     return false;
   } finally {
-    flushing = false;
-    if (pending.length > 0 && retryTimer === null) void flushEvents();
+    if (generation === queueGeneration) {
+      flushing = false;
+      if (pending.length > 0 && retryTimer === null) void flushEvents();
+    }
   }
 }
 

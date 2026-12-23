@@ -880,5 +880,120 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 }
 
 
+// 18. 2026-12-23 本輪 10 項 bug 修復防回歸（第二輪）
+{
+  const fs7 = await import('node:fs');
+  const read7 = (f: string) => fs7.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const wk7 = read7('backend/worker.js');
+  const ctx7 = read7('src/contexts/GameContext.tsx');
+  const scene7 = read7('src/pages/Scene/ScenePage.tsx');
+
+  // (1) Worker 上游逾時：stub 掛住靠 AbortSignal 中止，退避重試成功只扣 1 次；全逾時不扣
+  {
+    const worker = (await import('../backend/worker.js')).default as {
+      fetch: (req: Request, env: Record<string, unknown>) => Promise<Response>;
+    };
+    const env = { GEMINI_API_KEY: 'stub-not-a-real-key', COLLECT_ENABLED: 'false', AI_QUEUE_INTERVAL_MS: '0', AI_RETRY_BASE_MS: '0', AI_UPSTREAM_TIMEOUT_MS: '30' };
+    const realFetch = globalThis.fetch;
+    let mode: 'hangOnce' | 'hangAll' | 'ok' = 'hangOnce';
+    let calls = 0;
+    globalThis.fetch = ((_url: string, init: { signal: AbortSignal }) => {
+      calls += 1;
+      if (mode === 'ok' || (mode === 'hangOnce' && calls > 1)) {
+        return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '提示' }] } }] }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }
+      return new Promise((_resolve, reject) => {
+        init.signal.addEventListener('abort', () => { const e = new Error('aborted'); e.name = 'AbortError'; reject(e); });
+      });
+    }) as typeof fetch;
+    const callAi = async (sessionCode: string, requestId: string) => {
+      const res = await worker.fetch(new Request('https://worker.test/ai-hint', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.9' },
+        body: JSON.stringify({ sessionCode, requestId, sourceId: 'timeout_src', sourceName: '題目', equipmentName: '設備', purpose: '用途', teachingObservation: '觀察', guideStep: 2, attemptLevel: 1, issues: [] }),
+      }), env);
+      return { status: res.status, body: await res.json() as Record<string, unknown> };
+    };
+    try {
+      const recovered = await callAi('S-TIMEOUT1', 'req-timeout-1');
+      check('Worker逾時退避重試成功只扣1次', recovered.status === 200 && calls === 2 && (recovered.body.aiUsage as { used: number }).used === 1);
+      mode = 'hangAll';
+      const timedOut = await callAi('S-TIMEOUT2', 'req-timeout-2');
+      check('Worker全逾時回502標timeout', timedOut.status === 502 && timedOut.body.timeout === true);
+      mode = 'ok';
+      const afterTimeout = await callAi('S-TIMEOUT2', 'req-timeout-3');
+      check('Worker逾時不扣次', afterTimeout.status === 200 && (afterTimeout.body.aiUsage as { used: number }).used === 1);
+    } finally { globalThis.fetch = realFetch; }
+    check('Worker逾時預設40秒', wk7.includes('upstreamTimeoutMs') && wk7.includes(': 40000'));
+  }
+
+  // (5a) /events 非物件事件逐筆跳過不 500
+  {
+    const worker = (await import('../backend/worker.js')).default as {
+      fetch: (req: Request, env: Record<string, unknown>) => Promise<Response>;
+    };
+    const insertedRows: unknown[][] = [];
+    const fakeDb = {
+      prepare: () => ({ bind: (...args: unknown[]) => { insertedRows.push(args); return args; } }),
+      batch: async (rows: unknown[]) => rows,
+    };
+    const env = { COLLECT_ENABLED: 'true', DB: fakeDb };
+    const post = async (events: unknown[]) => {
+      const res = await worker.fetch(new Request('https://worker.test/events', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionCode: 'S-EVENTTEST', events }),
+      }), env);
+      return { status: res.status, body: await res.json() as Record<string, unknown> };
+    };
+    const mixed = await post([null, 'x', 42, [], { type: 'a' }, { type: 'b' }]);
+    check('events非物件逐筆跳過', mixed.status === 200 && mixed.body.inserted === 2 && mixed.body.skipped === 4 && insertedRows.length === 2);
+    const allBad = await post([null, 'x']);
+    check('events全非物件回400不500', allBad.status === 400 && allBad.body.skipped === 2);
+  }
+
+  // (2) 通過後停留該題、按下一題才前進
+  check('區域通過後停留不自動跳題', scene7.includes('釘住目前題目') && scene7.includes('下一題：') &&
+    scene7.includes("state.entries[selectedSource.id]?.status === 'passed'"));
+  // (3) 換學生完整重置
+  check('換學生清theory與暫態', ctx7.includes('resetForNewStudent') && ctx7.includes('setTheoryState(createEmptyTheoryState())') &&
+    ctx7.includes('aiInFlightRef.current = null') && ctx7.includes('lastSubmitRef.current = null') &&
+    read7('src/pages/Settings/SettingsPage.tsx').includes('resetForNewStudent()'));
+  // (4) 存檔失敗警告
+  check('存檔失敗顯示警告', ctx7.includes('setStorageWarning(true)') && read7('src/App.tsx').includes('進度存檔失敗') && read7('src/App.tsx').includes('role="alert"'));
+  // (5b)(5c) flush 對帳與連點防重複計數
+  const ev7 = read7('src/services/eventLogger.ts');
+  check('flush批次對帳防刪新事件', ev7.includes('queueGeneration') && ev7.includes('對帳刪除') && ev7.includes('generation !== queueGeneration'));
+  check('Scope3送出連點不重複計數', ctx7.includes('已送出且判斷與送出快照完全相同'));
+  check('整本稽核連點不重複計數', ctx7.includes('lastFullAuditRef') && ctx7.includes('連點防護：狀態未變'));
+  // (6) 已通過停用 AI
+  check('已通過題目停用AI', ctx7.includes('已通過題目停用 AI') &&
+    read7('src/components/survey/AiTutorPanel.tsx').includes('已通過，不需再問') &&
+    read7('src/components/survey/SurveyDrawer.tsx').includes('已通過，不需再問'));
+  // (7) 無障礙：Esc/焦點/SVG鍵盤/字級
+  const hook7 = read7('src/components/common/useDialogA11y.ts');
+  check('Esc關閉與焦點管理', hook7.includes("'Escape'") && hook7.includes('previouslyFocused') && hook7.includes('焦點陷阱') &&
+    read7('src/components/common/SourceModal.tsx').includes('useDialogA11y') &&
+    read7('src/pages/Settings/SettingsPage.tsx').includes('useDialogA11y') &&
+    read7('src/components/survey/SurveyDrawer.tsx').includes('useDialogA11y(!inline'));
+  const theory7 = read7('src/pages/Theory/TheoryPage.tsx');
+  check('SVG節點鍵盤替代', (theory7.match(/role="button"/g) ?? []).length >= 5 && theory7.includes('設施節點選擇（鍵盤替代）') && theory7.includes("e.key === 'Enter'"));
+  {
+    const walk = (dir: string): string[] => fs7.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? walk(dir + '/' + e.name) : [dir + '/' + e.name]);
+    const smallFont = walk(process.cwd() + '/src')
+      .filter((f) => /\.(tsx|ts|css)$/.test(f))
+      .filter((f) => /fontSize: 1[01](\.\d)?\b|fontSize="1[01]"|font-size: 1[01](\.\d)?px/.test(fs7.readFileSync(f, 'utf8')));
+    check('inline小字字級>=12px', smallFont.length === 0, smallFont.join(','));
+  }
+  // (8) 階段完成定義一致
+  check('單據完成=已送出分數另標', scene7.includes('單據全通過＋15 類判斷已送出') && scene7.includes('已送出分數'));
+  const results7 = read7('src/pages/Results/ResultsView.tsx');
+  check('成果總量標籤綁整本稽核', results7.includes('auditPassed') && results7.includes("{auditPassed ? '組織盤查總排放量'"));
+  // (9) 空區域隱藏檢查按鈕改文案
+  check('空區域不顯示檢查本區', scene7.includes('本區沒有實體調查項目，不需要檢查本區') && scene7.includes('!areaStatus[currentAreaIndex].empty &&'));
+  // (10) 理論第二章未分類檢查回饋
+  check('理論二章未分類提示剩餘', theory7.includes('ch2CheckNotice') && theory7.includes('張未分類') && theory7.includes('檢查完成：答對'));
+}
+
+
 console.log(failures === 0 ? '\n全部通過' : `\n${failures} 項失敗`);
 if (failures > 0) process.exit(1);

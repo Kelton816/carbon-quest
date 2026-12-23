@@ -97,14 +97,18 @@ async function handleEvents(request, env) {
   const sessionCode = String(data.sessionCode || "").slice(0, 64);
   const events = Array.isArray(data.events) ? data.events.slice(0, 500) : [];
   if (!sessionCode || events.length === 0) return json({ ok: false, error: "missing sessionCode/events" }, 400);
+  // 非物件事件（null/字串/數字/陣列）逐筆跳過，不讓整批 500 遺失其餘研究資料。
+  const validEvents = events.filter((e) => e && typeof e === "object" && !Array.isArray(e));
+  const skipped = events.length - validEvents.length;
+  if (validEvents.length === 0) return json({ ok: false, error: "no valid events", skipped }, 400);
   const stmt = env.DB.prepare(
     "INSERT INTO events (session_code, event_type, payload, created_at) VALUES (?, ?, ?, ?)"
   );
   const now = new Date().toISOString();
-  await env.DB.batch(events.map((e) =>
+  await env.DB.batch(validEvents.map((e) =>
     stmt.bind(sessionCode, String(e.type || "unknown").slice(0, 64), JSON.stringify(e).slice(0, 4000), now)
   ));
-  return json({ ok: true, inserted: events.length });
+  return json({ ok: true, inserted: validEvents.length, skipped });
 }
 
 // ---- /ai-hint 輸入驗證（防套話／prompt injection）----
@@ -221,6 +225,35 @@ function retryBaseMs(env) {
   return Number.isFinite(parsed) && parsed >= 0 && parsed <= 30000 ? parsed : 5000;
 }
 
+// 上游 fetch 逾時：Google 卡住不回時中止並退避重試，不讓請求與 pending 佔位無限掛著；
+// 逾時視同上游失敗，扣次只發生在最後成功時（見 processAiHint）。預設 40 秒，
+// AI_UPSTREAM_TIMEOUT_MS 僅供本地模擬覆寫，正式環境不設。
+function upstreamTimeoutMs(env) {
+  const parsed = Number.parseInt(env.AI_UPSTREAM_TIMEOUT_MS ?? "", 10);
+  return Number.isFinite(parsed) && parsed >= 10 && parsed <= 60000 ? parsed : 40000;
+}
+
+async function fetchUpstreamWithTimeout(env, model, payload) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), upstreamTimeoutMs(env));
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      }
+    );
+    // body 讀取也在逾時保護內：headers 回了但 body 卡住一樣中止重試。
+    const data = res.ok ? await res.json().catch(() => null) : null;
+    return { res, data };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function acquireUpstreamSlot(env) {
   const parsed = Number.parseInt(env.AI_QUEUE_INTERVAL_MS ?? "", 10);
   const intervalMs = Number.isFinite(parsed) && parsed >= 0 && parsed <= 10000 ? parsed : 4050;
@@ -323,26 +356,21 @@ async function processAiHint(request, env, clean) {
         return { status: 429, body: { ok: false, error: "rate limited (queue)", retryAfterMs: slot.retryAfterMs } };
       }
       let res;
+      let data;
       try {
-        res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: systemInstruction }] },
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { temperature: 0.4, maxOutputTokens: 700 },
-            }),
-          }
-        );
-      } catch {
+        ({ res, data } = await fetchUpstreamWithTimeout(env, model, {
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.4, maxOutputTokens: 700 },
+        }));
+      } catch (err) {
+        // 逾時（AbortError）與連線中斷同路徑：退避重試、不扣次；
+        // 三次都逾時才回 502，前端轉固定提示，學生次數不受影響。
         lastUpstreamStatus = 0;
         if (attempt < 2) { await sleep(retryBaseMs(env) * (attempt + 1)); continue; }
-        return { status: 502, body: { ok: false, error: "ai upstream error", status: 0 } };
+        return { status: 502, body: { ok: false, error: "ai upstream error", status: 0, timeout: err?.name === "AbortError" } };
       }
       if (res.ok) {
-        const data = await res.json().catch(() => null);
         const text = data?.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("").trim();
         if (!text) return { status: 502, body: { ok: false, error: "empty ai response" } };
         // 成功才扣次：每人每日、同題每日、每 IP 每日、全站每日各記一次。

@@ -17,6 +17,7 @@ import { formatUnitLabel, getUnitConversion, unitOptionsForSource } from '../../
 import { calculateSourceEmission, fixedUnitForSource } from '../../engine/calculations/sourceCalculator';
 import { factorOptionsForSource } from '../../engine/validation/factorOptions';
 import { EmissionSourceDefinition, SceneId, ScopeType, TaiwanCategory } from '../../types';
+import { useDialogA11y } from '../common/useDialogA11y';
 
 interface Props {
   sceneId: SceneId;
@@ -83,12 +84,15 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
     setSubmitCooling(true);
     submitTimerRef.current = setTimeout(() => setSubmitCooling(false), 800);
   };
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  // 抽屜模式：Esc 關閉、焦點陷阱與還原；inline 模式是頁面內容，不攔截。
+  useDialogA11y(!inline, closeSurvey, panelRef);
   const guideStep = !entry.selectedSourceCategory ? 1 : !entry.selectedScope ? 2 : !entry.selectedTaiwanCategory ? 3 : (!commuteReady && !entry.activityInput) || (commuteReady && (!entry.commuteHeadcountInput || !entry.commuteOneWayKmInput || !entry.commuteDaysPerYearInput)) ? 4 : !entry.selectedFactorId ? 5 : 6;
 
 
   return (
     <div className={inline ? 'survey-inline' : 'drawer-backdrop'}>
-      <div className={`drawer-panel ${inline ? 'survey-inline-panel' : ''}`} role={inline ? undefined : 'dialog'} aria-label={`調查表：${source.name}`}>
+      <div className={`drawer-panel ${inline ? 'survey-inline-panel' : ''}`} ref={panelRef} tabIndex={inline ? undefined : -1} role={inline ? undefined : 'dialog'} aria-modal={inline ? undefined : true} aria-label={`調查表：${source.name}`}>
         <div className="drawer-header">
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
@@ -103,7 +107,7 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
               設備／單據：{source.equipmentName}{entry.status === 'passed' ? `・類別：${source.sourceCategory}` : ''}
             </div>
           </div>
-          <button type="button" className="btn btn-sm" onClick={() => inline ? onInlineClose?.() : closeSurvey()} title="關閉調查表（內容會自動暫存）">
+          <button type="button" className="btn btn-sm" onClick={() => inline ? onInlineClose?.() : closeSurvey()} title="關閉調查表（內容會自動暫存）" aria-label="關閉調查表">
             <X size={16} />
           </button>
         </div>
@@ -117,7 +121,7 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
             <div><strong>數量：</strong>{source.quantity} {source.quantityUnit}</div>
             <div><strong>原始活動數據：</strong>{source.rawActivityValue.toLocaleString()} {formatUnitLabel(source.rawActivityUnit)}</div>
             <div style={{ marginTop: 4, color: 'var(--blue)' }}><strong>數據說明：</strong>{source.knownDataSummary}</div>
-            <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 4 }}>來源：{source.dataSourceNote}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>來源：{source.dataSourceNote}</div>
           </div>}
 
           {/* 教學引導：設定關閉時區域盤查（inline）也要真的關，不可強制顯示 */}
@@ -335,9 +339,9 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
 
         <div className="drawer-footer">
 {!inline && (
-          <button type="button" className="btn" onClick={() => void askAiTutor(sceneId, source)} disabled={aiTutor?.loading && aiTutor.sourceId === source.id && aiTutor.fingerprint === entryFingerprint(entry, source)}>
+          <button type="button" className="btn" onClick={() => void askAiTutor(sceneId, source)} disabled={entry.status === 'passed' || entry.feedback?.passed === true || (aiTutor?.loading && aiTutor.sourceId === source.id && aiTutor.fingerprint === entryFingerprint(entry, source))}>
             <Sparkles size={15} />
-            {aiTutor?.loading && aiTutor.sourceId === source.id && aiTutor.fingerprint === entryFingerprint(entry, source) ? '思考中…' : getHintMode() === 'ai' ? 'AI 助教' : '固定提示'}
+            {entry.status === 'passed' || entry.feedback?.passed === true ? '已通過，不需再問' : aiTutor?.loading && aiTutor.sourceId === source.id && aiTutor.fingerprint === entryFingerprint(entry, source) ? '思考中…' : getHintMode() === 'ai' ? 'AI 助教' : '固定提示'}
           </button>
           )}
           <button type="button" className="btn" onClick={() => inline ? onInlineClose?.() : closeSurvey()}>

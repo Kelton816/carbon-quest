@@ -8,7 +8,7 @@ import { ScenePage } from './pages/Scene/ScenePage';
 import { SettingsPage } from './pages/Settings/SettingsPage';
 
 const AppShell: React.FC = () => {
-  const { route } = useGame();
+  const { route, storageWarning } = useGame();
 
   // 切頁／切階段／切區後捲回頂部，不要停在上一頁的捲動位置。
   React.useEffect(() => {
@@ -18,6 +18,11 @@ const AppShell: React.FC = () => {
   return (
     <div className="app-shell">
       <TopBar />
+      {storageWarning && (
+        <div role="alert" style={{ margin: '12px auto 0', maxWidth: 1200, padding: '10px 14px', borderRadius: 10, background: '#fef3c7', border: '1px solid #f59e0b', color: '#92400e', fontSize: 14 }}>
+          ⚠ 進度存檔失敗（瀏覽器儲存空間不足或隱私模式）：目前作答只保留在這個分頁，重新整理或關閉分頁會遺失。請先不要關閉，並通知老師或清除瀏覽器空間後再繼續作答。
+        </div>
+      )}
       <main className="main-container">
         {route.page === 'home' && <HomePage />}
         {route.page === 'theory' && <TheoryPage />}

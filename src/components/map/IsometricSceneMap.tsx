@@ -569,7 +569,7 @@ export const IsometricSceneMap: React.FC<Props> = ({
           border: '1px solid var(--border)',
           borderRadius: 8,
           padding: '5px 10px',
-          fontSize: 11.5,
+          fontSize: 12,
           display: 'flex',
           gap: 10,
         }}
@@ -599,7 +599,7 @@ export const IsometricSceneMap: React.FC<Props> = ({
               <div style={{ opacity: 0.9, marginTop: 3, color: '#7dd3fc' }}>
                 {hoverInfo.source.knownDataSummary}
               </div>
-              <div style={{ marginTop: 4, fontSize: 11, color: '#a7f3d0' }}>
+              <div style={{ marginTop: 4, fontSize: 12, color: '#a7f3d0' }}>
                 點擊開啟調查表
               </div>
             </>
@@ -610,7 +610,7 @@ export const IsometricSceneMap: React.FC<Props> = ({
               </div>
               <div style={{ opacity: 0.9 }}>{hoverInfo.zone.description}</div>
               {hoverInfo.zone.isCommuteZone && (
-                <div style={{ marginTop: 4, fontSize: 11, color: '#a7f3d0' }}>
+                <div style={{ marginTop: 4, fontSize: 12, color: '#a7f3d0' }}>
                   點擊前往六種交通方式通勤統計頁
                 </div>
               )}

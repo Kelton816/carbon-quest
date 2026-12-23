@@ -110,7 +110,7 @@ export const CommuteView: React.FC<Props> = ({ sceneId }) => {
                     color: '#fff',
                     padding: '8px 10px',
                     borderRadius: 8,
-                    fontSize: 11.5,
+                    fontSize: 12,
                     textAlign: 'left',
                     zIndex: 20,
                     pointerEvents: 'none',

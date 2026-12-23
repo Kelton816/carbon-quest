@@ -3,7 +3,28 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-23（Muse，本輪 10 項 bug 全修）
+最後更新：2026-12-23（Muse，第二輪 10 項 bug 全修）
+
+## 2026-12-23 第二輪十項 bug 全修（Shen 授權）
+
+1 Worker 上游 fetch 40 秒逾時（AbortController，body 讀取也在保護內）：
+逾時/連線中斷退避重試 3 次、只有成功扣次，全逾時回 502 標 timeout。
+2 區域表單通過後停留該題看回饋/步驟，學生按「下一題」才前進（釘住選題）。
+3 換一位學生完整重置 resetForNewStudent：兩場景＋Scope3 送出＋理論進度全清，
+AI 進行中/回覆、aiInFlight、lastSubmit、整本稽核暫態一併失效。
+4 localStorage 存檔失敗顯示 role=alert 警告（不靜默遺失），成功寫入自動消失。
+5 研究事件管線：/events 非物件事件逐筆跳過回 inserted/skipped 不 500；
+flush 世代對帳（換學生後舊 flush 不刪新學生事件、只刪本批物件）；
+Scope3 同快照重送與整本稽核同狀態連點不重複計 submissionCount/事件。
+6 已通過題目停用 AI（面板+抽屜按鈕停用、context 擋下），不再送空 issues 誤導扣次。
+7 無障礙：共用 useDialogA11y（Esc 關閉、焦點陷阱、關閉還原焦點）套
+SourceModal/設定確認框/調查抽屜；理論 SVG 熱點與設施節點可鍵盤操作
+（tabIndex/role/Enter/Space＋按鈕替代列）；inline 字級 <12px 全面修正並加掃描檢查。
+8 階段完成定義一致：單據階段完成=單據全通過＋15 類已送出（不要求全對），
+已送出分數另標；成果頁總量標籤（組織盤查總排放量）綁整本稽核通過，未過只稱小計。
+9 空區域隱藏「檢查本區」按鈕並改文案說明至單據判讀階段。
+10 理論第二章未分類按檢查提示剩餘張數/名稱與已分類計數；全分類檢查顯示答對計數。
+驗證：`npm run verify` 937 項全過（新增 20 項，本地 stub 未調 Gemini）、tsc、build 通過。收集開關仍 OFF。
 
 ## 2026-12-23 本輪十項 bug 全修（Shen 授權）
 

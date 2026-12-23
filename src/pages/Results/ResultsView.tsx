@@ -27,6 +27,9 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
   // 填對但未按提交（draft）不算已通過：須 status='passed' 且重驗通過。
   const passedItems = getPassedSources(sources, state.entries);
   const isComplete = passedItems.length === sources.length;
+  // 總量標籤綁整本稽核通過：項目全通過但 Scope 3 判斷未全對/未稽核時，
+  // 仍只是小計，不能標成組織盤查總排放量。
+  const auditPassed = isComplete && state.inventoryAudit?.passed === true;
 
   passedItems.forEach((s) => {
     const calculation = calculateSourceEmission(s, getEntry(sceneId, s.id));
@@ -78,14 +81,14 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
               註：以下數據僅統計目前已通過檢查之項目（{passedItems.length} / {sources.length} 項）。
-              {isComplete ? '' : '尚未全部完成前，下方總額為目前已完成項目小計，不是組織盤查總排放量。'}
+              {auditPassed ? '' : '整本清冊檢查尚未通過前，下方總額為目前已完成項目小計，不是組織盤查總排放量。'}
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
               電力防重複計算：本教材各電力項目以互不重疊的用電範圍列計——總表／主電表項目只計該生產線或該大樓的用電，
               分表項目是其他區域的用電，同一度電只計一次。實務盤查若總表讀數已包含分表範圍，必須二擇一（用總表就不再加分表），不可重複加總。
             </div>
           </div>
-          {isComplete && state.inventoryAudit?.passed === true && (
+          {auditPassed && (
             <span className="badge badge-ok" style={{ fontSize: 13, padding: '6px 12px' }}>
               <CheckCircle2 size={15} /> 全場域盤查已完成
             </span>
@@ -117,7 +120,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>tCO₂e（占比 {p3.toFixed(1)}%）</div>
         </div>
         <div className="card" style={{ borderTop: '4px solid #0f766e', background: '#f0fdf9' }}>
-          <div style={{ fontSize: 13, color: 'var(--primary)', fontWeight: 700 }}>{isComplete ? '組織盤查總排放量' : '目前已完成項目小計'}</div>
+          <div style={{ fontSize: 13, color: 'var(--primary)', fontWeight: 700 }}>{auditPassed ? '組織盤查總排放量' : '目前已完成項目小計'}</div>
           <div className="kpi-value" style={{ color: 'var(--primary)' }}>
             {total.toFixed(3)}
           </div>
@@ -150,7 +153,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
                   cx="90" cy="90" r="70" fill="none" stroke="#7c3aed" strokeWidth="24"
                   strokeDasharray={`${len3} ${C}`} strokeDashoffset={-(len1 + len2)} transform="rotate(-90 90 90)"
                 />
-                <text x="90" y="86" textAnchor="middle" fontSize="12" fill="#4b6155">{isComplete ? '總排放' : '已完成小計'}</text>
+                <text x="90" y="86" textAnchor="middle" fontSize="12" fill="#4b6155">{auditPassed ? '總排放' : '已完成小計'}</text>
                 <text x="90" y="106" textAnchor="middle" fontSize="16" fontWeight="800" fill="#16241d">
                   {total.toFixed(1)} t
                 </text>

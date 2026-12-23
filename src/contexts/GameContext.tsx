@@ -207,6 +207,10 @@ interface GameContextValue {
   scope3Submissions: Record<SceneId, Scope3SubmissionState>;
   submitScope3Assessments: (scene: SceneId) => boolean;
   resetScene: (scene: SceneId) => void;
+  /** 換一位學生：兩場景＋理論＋AI/提交暫態全清，不留上一位痕跡。 */
+  resetForNewStudent: () => void;
+  /** localStorage 存檔失敗（容量滿/隱私模式）時 true，畫面顯示警告不靜默遺失。 */
+  storageWarning: boolean;
 
   // Active survey drawer
   activeSurveySourceId: string | null;
@@ -243,10 +247,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const lastSavedTabIdRef = useRef(saved?.tabId ?? '');
   // 收到較舊版本時重寫自己的進度，避免 localStorage 被舊版本佔住、重新整理後倒退。
   const [storageRewriteTick, setStorageRewriteTick] = useState(0);
+  const [storageWarning, setStorageWarning] = useState(false);
   // 提交連點防護：同題同答案 1 秒內重複提交視為連點，不累計 attempts。
   const lastSubmitRef = useRef<{ key: string; fingerprint: string; at: number } | null>(null);
   // AI 進行中同答案防重按（按鈕 disabled 之外再加一層，防雙入口同時按）。
   const aiInFlightRef = useRef<string | null>(null);
+  // 整本稽核連點防護：同場景同狀態指紋 1 秒內只跑一次、只記一筆事件。
+  const lastFullAuditRef = useRef<{ key: string; at: number } | null>(null);
   const lastProgressSerializedRef = useRef<string | null>(null);
   const [scope3Submissions, setScope3Submissions] = useState<Record<SceneId, Scope3SubmissionState>>(
     saved?.scope3Submissions ?? { factory: createEmptyScope3Submission(), school: createEmptyScope3Submission() }
@@ -284,8 +291,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         savedAt: lastSavedAtRef.current, tabId: tabIdRef.current,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+      setStorageWarning(false);
     } catch {
-      // Private browsing or quota restrictions should not interrupt the in-session game.
+      // 存檔失敗不再靜默：顯示警告讓學生知道重新整理會遺失進度，
+      // 先不要關閉分頁；本次作答仍保留在記憶體可繼續。
+      setStorageWarning(true);
     }
   }, [route, guideMode, theoryState, sceneStates, scope3Submissions, storageRewriteTick]);
 
@@ -563,6 +573,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         window.alert('請先到「單據判讀」階段完成 15 類 Scope 3 適用性判斷並按「送出適用性判斷」，再執行完整性檢查。');
         return;
       }
+      // 連點防護：狀態未變 1 秒內重複執行不重跑、不重複記 full_audit 事件
+      // （研究數據不被連點灌水）；答案有改指紋不同，立刻可再稽核。
+      const auditKey = `${scene}:${JSON.stringify(sceneStates[scene].entries)}:${JSON.stringify(sceneStates[scene].selectedScope3Assessments)}`;
+      const nowAuditMs = Date.now();
+      if (lastFullAuditRef.current?.key === auditKey && nowAuditMs - lastFullAuditRef.current.at < 1000) return;
+      lastFullAuditRef.current = { key: auditKey, at: nowAuditMs };
       setSceneStates((prev) => {
         const curScene = prev[scene];
         const { zones, sources } = getSceneData(scene);
@@ -585,7 +601,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
       });
     },
-    [getSceneData, scope3Submissions]
+    [getSceneData, scope3Submissions, sceneStates]
   );
 
   const setScope3Assessment = useCallback(
@@ -630,6 +646,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         (cat) => assessments[cat.number] === (scene === 'school' ? cat.schoolStatus : cat.factoryStatus)
       ).length;
       const cur = scope3Submissions[scene];
+      // 連點防護：已送出且判斷與送出快照完全相同，不重複計 submissionCount/事件。
+      if (cur.submitted && !cur.needsResubmit && cur.submittedAssessments &&
+          SCOPE3_CATEGORIES.every((cat) => assessments[cat.number] === cur.submittedAssessments![cat.number])) {
+        return true;
+      }
       const isFirstSubmission = cur.firstScore === null;
       const firstScore = cur.firstScore ?? score;
       const now = new Date().toISOString();
@@ -675,6 +696,22 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setActiveFactorSourceId(null);
   }, []);
 
+  const resetForNewStudent = useCallback(() => {
+    // 換一位學生完整重置：兩場景、Scope3 送出、理論進度全清；
+    // AI 進行中/已顯示回覆、提交連點與整本稽核暫態一併失效，
+    // 上一位的回覆、理論答案與暫態不留給下一位（匿名代碼由設定頁輪換）。
+    aiRequestSeqRef.current += 1;
+    aiInFlightRef.current = null;
+    lastSubmitRef.current = null;
+    lastFullAuditRef.current = null;
+    setAiTutor(null);
+    setTheoryState(createEmptyTheoryState());
+    setScope3Submissions({ factory: createEmptyScope3Submission(), school: createEmptyScope3Submission() });
+    setSceneStates({ factory: createEmptySceneState(), school: createEmptySceneState() });
+    setActiveSurveySourceId(null);
+    setActiveFactorSourceId(null);
+  }, []);
+
   const askAiTutor = useCallback(
     async (scene: SceneId, source: EmissionSourceDefinition) => {
       const entry = sceneStates[scene].entries[source.id] ?? getEmptyEntry(source.id);
@@ -683,6 +720,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 已通過項目 feedback 存在，照常可問。不發送任何請求。
       if (!entry.feedback) {
         window.alert('請先點擊提交並檢查此項目');
+        return;
+      }
+      // 已通過題目停用 AI：沒有錯誤可引導，送出空 issues 只會得到
+      // 「你答錯了」式誤導回覆還扣次數；改答案後 feedback 清除、重新提交未過才可再問。
+      if (entry.feedback.passed || entry.status === 'passed') {
+        window.alert('這一題已通過檢查，不需要再問助教。想複習可看下方計算／解題步驟。');
         return;
       }
       const attemptLevel = entry.feedback?.attemptLevel ?? entry.attempts;
@@ -791,6 +834,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         scope3Submissions,
         submitScope3Assessments,
         resetScene,
+        resetForNewStudent,
+        storageWarning,
         activeSurveySourceId,
         openSurvey: (id) => setActiveSurveySourceId(id),
         closeSurvey: () => setActiveSurveySourceId(null),

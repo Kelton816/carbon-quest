@@ -146,7 +146,7 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
                     <td><strong>類別 {cat.number}</strong></td>
                     <td>
                       <strong>{cat.nameZh}</strong>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{cat.nameEn}</div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{cat.nameEn}</div>
                     </td>
                     <td>
                       <select

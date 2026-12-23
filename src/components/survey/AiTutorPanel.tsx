@@ -22,6 +22,7 @@ export const AiTutorPanel: React.FC<Props> = ({ sceneId, source }) => {
   const mine = aiTutor && aiTutor.sceneId === sceneId && aiTutor.sourceId === source.id &&
     aiTutor.fingerprint === entryFingerprint(entry, source) ? aiTutor : null;
   const aiOn = getHintMode() === 'ai';
+  const passed = entry.feedback?.passed === true || entry.status === 'passed';
 
   return (
     <section className="ai-tutor-panel" aria-label="AI 助教">
@@ -31,7 +32,9 @@ export const AiTutorPanel: React.FC<Props> = ({ sceneId, source }) => {
         {issueCount > 0 && <span className="ai-tutor-badge">這次有 {issueCount} 項要修正</span>}
       </div>
       <p className="ai-tutor-intro">
-        {issueCount > 0
+        {passed
+          ? '這一題已通過檢查，不需要再問助教；想複習可看調查表下方的計算／解題步驟。'
+          : issueCount > 0
           ? '按下方按鈕，助教會針對你這次錯的每一題逐項引導，不直接給答案。'
           : entry.feedback
             ? '卡住時按下方按鈕，助教會依你目前的作答給引導提示，不直接給答案。'
@@ -41,10 +44,12 @@ export const AiTutorPanel: React.FC<Props> = ({ sceneId, source }) => {
         type="button"
         className="btn btn-primary ai-tutor-ask"
         onClick={() => void askAiTutor(sceneId, source)}
-        disabled={mine?.loading}
+        disabled={mine?.loading || passed}
       >
         <Sparkles size={15} />
-        {mine?.loading
+        {passed
+          ? '已通過，不需再問'
+          : mine?.loading
           ? '思考中…'
           : mine && mine.label === 'AI 助教' && mine.text
             ? '同一答案已回覆，再問一次（會再扣 1 次）'

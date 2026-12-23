@@ -41,6 +41,20 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
     ?? areaSources.find((source) => state.entries[source.id]?.status !== 'passed')
     ?? areaSources[0]
     ?? null;
+  // 釘住目前題目：通過後停留在該題看回饋/解題步驟，不自動跳下一題；
+  // 學生按「下一題」才前進。只在尚未選題或換區後自動選第一個未通過。
+  React.useEffect(() => {
+    if (selectedSourceId === '' || areaSources.length === 0) return;
+    if (selectedSourceId && areaSources.some((source) => source.id === selectedSourceId)) return;
+    const firstOpen = areaSources.find((source) => state.entries[source.id]?.status !== 'passed') ?? areaSources[0];
+    setSelectedSourceId(firstOpen.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedZone.id, sceneId]);
+  const nextAreaSource = selectedSource
+    ? areaSources.slice(areaSources.indexOf(selectedSource) + 1).find((source) => state.entries[source.id]?.status !== 'passed')
+      ?? areaSources.find((source) => source.id !== selectedSource.id && state.entries[source.id]?.status !== 'passed')
+      ?? null
+    : null;
   const referenceSource = selectedSource ?? areaSources.find((source) => source.id === selectedSourceId) ?? areaSources[0] ?? null;
 
   const areaStatus = useMemo(() => regionalZones.map((zone) => {
@@ -74,9 +88,10 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
   // Scope 3 完成勾勾送出後才顯示：未送出／改了未重新送出時，即使判斷全對
   // 也不即時亮完成，避免逐格改到勾勾出現為止試答案。
   const scope3Submission = scope3Submissions[sceneId];
+  // 階段完成定義：單據全通過＋15 類判斷已送出（不要求全對）即算完成本階段；
+  // 送出分數另外標示（見單據階段標籤），全對與否由整本稽核把關。
   const docsComplete = scope3Submission.submitted && !scope3Submission.needsResubmit &&
-    docSources.every((source) => isEntryPassed(source, state.entries[source.id])) &&
-    SCOPE3_CATEGORIES.every((category) => state.selectedScope3Assessments[category.number] === (sceneId === 'school' ? category.schoolStatus : category.factoryStatus));
+    docSources.every((source) => isEntryPassed(source, state.entries[source.id]));
   const commuteComplete = commuteSources.length > 0 && commuteSources.every((source) => isEntryPassed(source, state.entries[source.id]));
   const phaseDone: Record<string, boolean> = {
     area: doneAreas === areaStatus.filter((item) => !item.empty).length && doneAreas > 0,
@@ -167,14 +182,25 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
               {selectedSource && <>
                 {areaStatus[currentAreaIndex].audit?.issues.filter((issue) => issue.sourceId === selectedSource.id).map((issue, index) => <div className="area-audit-errors" role="alert" key={`${issue.dimension}-${index}`}><strong>{issue.field ? `${issue.field}：` : ''}{issue.message}</strong><span>原因：{issue.reason}</span><span>建議：{issue.suggestion}</span></div>)}
                 <SurveyDrawer sceneId={sceneId} presentation="inline" inlineSourceId={selectedSource.id} onInlineClose={() => setSelectedSourceId('')} showKnownData={false} />
+                {state.entries[selectedSource.id]?.status === 'passed' && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, marginTop: 12 }}>
+                    {nextAreaSource ? (
+                      <button type="button" className="btn btn-primary" onClick={() => setSelectedSourceId(nextAreaSource.id)}>
+                        下一題：{nextAreaSource.equipmentName || nextAreaSource.name}<ChevronRight size={16} />
+                      </button>
+                    ) : (
+                      <span style={{ fontSize: 13, color: 'var(--green)', fontWeight: 700 }}>本區項目已全部通過，請按下方「檢查本區」。</span>
+                    )}
+                  </div>
+                )}
               </>}
             </>}
-            <div className={`area-review-row ${areaStatus[currentAreaIndex].audit?.passed ? 'passed' : ''}`}><span>{areaStatus[currentAreaIndex].audit?.passed ? `本區已完成並通過檢查（${areaStatus[currentAreaIndex].audit.completedCount} / ${areaStatus[currentAreaIndex].audit.totalExpected} 項）。` : areaStatus[currentAreaIndex].audit ? `檢查發現 ${areaStatus[currentAreaIndex].audit.issues.length} 項待修正。` : '完成本區調查後，執行檢查以查看缺漏與錯誤。'}</span><button type="button" className="btn btn-primary" onClick={() => runZoneAudit(sceneId, selectedZone.id)}><ClipboardCheck size={15} />檢查本區</button></div>
+            <div className={`area-review-row ${areaStatus[currentAreaIndex].audit?.passed ? 'passed' : ''}`}><span>{areaStatus[currentAreaIndex].empty ? '本區沒有實體調查項目，不需要檢查本區；相關單據請至「單據判讀」階段處理。' : areaStatus[currentAreaIndex].audit?.passed ? `本區已完成並通過檢查（${areaStatus[currentAreaIndex].audit.completedCount} / ${areaStatus[currentAreaIndex].audit.totalExpected} 項）。` : areaStatus[currentAreaIndex].audit ? `檢查發現 ${areaStatus[currentAreaIndex].audit.issues.length} 項待修正。` : '完成本區調查後，執行檢查以查看缺漏與錯誤。'}</span>{!areaStatus[currentAreaIndex].empty && <button type="button" className="btn btn-primary" onClick={() => runZoneAudit(sceneId, selectedZone.id)}><ClipboardCheck size={15} />檢查本區</button>}</div>
           </section>
         </div>
       </section>}
 
-      {activeTab === 'scope3' && <div className="workflow-panel"><div className="phase-intro"><h3>第二階段・單據判讀</h3><p>先從組織活動與憑證識別價值鏈排放，再判斷 Scope 3 類別；完整 15 類適用性需逐項記錄。</p><span className="badge badge-muted">單據 {docSources.filter((source) => isEntryPassed(source, state.entries[source.id])).length}/{docSources.length} ・ 類別判斷 {SCOPE3_CATEGORIES.filter((c) => state.selectedScope3Assessments[c.number]).length}/15</span></div><Scope3View sceneId={sceneId} /></div>}
+      {activeTab === 'scope3' && <div className="workflow-panel"><div className="phase-intro"><h3>第二階段・單據判讀</h3><p>先從組織活動與憑證識別價值鏈排放，再判斷 Scope 3 類別；完整 15 類適用性需逐項記錄。</p><span className="badge badge-muted">單據 {docSources.filter((source) => isEntryPassed(source, state.entries[source.id])).length}/{docSources.length} ・ 類別判斷 {SCOPE3_CATEGORIES.filter((c) => state.selectedScope3Assessments[c.number]).length}/15{scope3Submission.submitted && scope3Submission.lastScore !== null ? ` ・ 已送出分數 ${scope3Submission.lastScore}/15` : ''}</span></div><Scope3View sceneId={sceneId} /></div>}
       {activeTab === 'commute' && <div className="workflow-panel"><div className="phase-intro"><h3>第三階段・通勤調查</h3><p>依模擬問卷記錄人數、單程距離和年度通勤天數，系統計算延人公里並即時計算排放。</p><span className="badge badge-muted">已完成 {commuteSources.filter((source) => isEntryPassed(source, state.entries[source.id])).length}/{commuteSources.length} 項</span></div><CommuteView sceneId={sceneId} /></div>}
       {activeTab === 'inventory' && <div className="workflow-panel"><div className="phase-intro"><h3>第四階段・完整性檢查</h3><p>檢查區域調查、15 類 Scope 3 評估和通勤紀錄，找出未辨識或未通過的項目。</p><button type="button" className="btn btn-primary" onClick={() => runFullAudit(sceneId)}><ClipboardCheck size={15} />執行整本清冊檢查</button></div><InventoryView sceneId={sceneId} onGoToResults={() => setStage('results')} /></div>}
       {activeTab === 'results' && <div className="workflow-panel"><div className="phase-intro"><h3>第五階段・成果與圖表</h3><p>成果僅以系統計算並通過檢查的紀錄彙總。</p></div><ResultsView sceneId={sceneId} /></div>}

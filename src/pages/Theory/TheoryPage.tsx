@@ -97,12 +97,14 @@ export const TheoryPage: React.FC = () => {
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverScope, setDragOverScope] = useState<ScopeType | null>(null);
   const [selectedDiagNode, setSelectedDiagNode] = useState<string>('ac');
+  const [ch2CheckNotice, setCh2CheckNotice] = useState<string>('');
 
   const activeHotspot = GH_HOTSPOTS.find((h) => h.id === ghHotspot) ?? GH_HOTSPOTS[0];
   const activeDiag = FACTORY_DIAG_NODES.find((n) => n.id === selectedDiagNode) ?? FACTORY_DIAG_NODES[0];
   const activeOrgUnit = ORG_BOUNDARY_UNITS.find((u) => u.id === theoryState.ch3SelectedOrgUnit) ?? ORG_BOUNDARY_UNITS[0];
 
   const assignScope = (itemId: string, scope: ScopeType | '') => {
+    setCh2CheckNotice('');
     setTheoryState((prev) => ({
       ...prev,
       ch2DragAssignments: { ...prev.ch2DragAssignments, [itemId]: scope },
@@ -183,7 +185,7 @@ export const TheoryPage: React.FC = () => {
             <div className="responsive-split">
               <svg viewBox="0 0 600 240" style={{ width: '100%', background: 'linear-gradient(180deg, #dff0fb 0%, #eef7f2 100%)', borderRadius: 12, border: '1px solid var(--border)' }}>
                 {/* Sun */}
-                <g onClick={() => setGhHotspot('sun')} style={{ cursor: 'pointer' }}>
+                <g onClick={() => setGhHotspot('sun')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setGhHotspot('sun'); } }} tabIndex={0} role="button" aria-label="太陽與太陽輻射" aria-pressed={ghHotspot === 'sun'} style={{ cursor: 'pointer' }}>
                   <circle cx="85" cy="68" r="36" fill="#fbbf24" stroke={ghHotspot === 'sun' ? '#b45309' : '#f59e0b'} strokeWidth={ghHotspot === 'sun' ? 4 : 2} />
                   <text x="85" y="73" textAnchor="middle" fontSize="13" fontWeight="700" fill="#78350f">太陽</text>
                   <line x1="125" y1="88" x2="275" y2="168" stroke="#f59e0b" strokeWidth="3.5" strokeDasharray="7 4" />
@@ -191,13 +193,13 @@ export const TheoryPage: React.FC = () => {
                 </g>
 
                 {/* Atmosphere band */}
-                <g onClick={() => setGhHotspot('atmo')} style={{ cursor: 'pointer' }}>
+                <g onClick={() => setGhHotspot('atmo')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setGhHotspot('atmo'); } }} tabIndex={0} role="button" aria-label="自然大氣層與溫室氣體" aria-pressed={ghHotspot === 'atmo'} style={{ cursor: 'pointer' }}>
                   <path d="M 140 160 Q 350 75 560 160" fill="none" stroke={ghHotspot === 'atmo' ? '#0f766e' : '#38bdf8'} strokeWidth={ghHotspot === 'atmo' ? 18 : 14} opacity="0.45" />
                   <text x="355" y="96" textAnchor="middle" fontSize="12" fontWeight="700" fill="#0369a1">大氣層（自然溫室氣體）</text>
                 </g>
 
                 {/* Human GHG particles */}
-                <g onClick={() => setGhHotspot('human')} style={{ cursor: 'pointer' }}>
+                <g onClick={() => setGhHotspot('human')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setGhHotspot('human'); } }} tabIndex={0} role="button" aria-label="人為溫室氣體增加" aria-pressed={ghHotspot === 'human'} style={{ cursor: 'pointer' }}>
                   <circle cx="290" cy="126" r="14" fill="#ef4444" opacity="0.85" stroke={ghHotspot === 'human' ? '#7f1d1d' : 'none'} strokeWidth="3" />
                   <text x="290" y="130" textAnchor="middle" fontSize="12" fill="#fff" fontWeight="700">CO₂</text>
                   <circle cx="365" cy="122" r="14" fill="#f97316" opacity="0.85" stroke={ghHotspot === 'human' ? '#7f1d1d' : 'none'} strokeWidth="3" />
@@ -208,7 +210,7 @@ export const TheoryPage: React.FC = () => {
                 </g>
 
                 {/* Earth surface */}
-                <g onClick={() => setGhHotspot('earth')} style={{ cursor: 'pointer' }}>
+                <g onClick={() => setGhHotspot('earth')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setGhHotspot('earth'); } }} tabIndex={0} role="button" aria-label="地球表面與熱能釋放" aria-pressed={ghHotspot === 'earth'} style={{ cursor: 'pointer' }}>
                   <rect x="0" y="185" width="600" height="55" fill={ghHotspot === 'earth' ? '#15803d' : '#16a34a'} />
                   <text x="300" y="218" textAnchor="middle" fontSize="14" fontWeight="700" fill="#ffffff">地球表面（吸收太陽能量並釋放長波紅外線熱能）</text>
                 </g>
@@ -446,33 +448,47 @@ export const TheoryPage: React.FC = () => {
                 <button
                   type="button"
                   className="btn btn-sm"
-                  onClick={() =>
+                  onClick={() => {
+                    setCh2CheckNotice('');
                     setTheoryState((prev) => ({
                       ...prev,
                       ch2DragAssignments: {},
                       ch2DragChecked: false,
-                    }))
-                  }
+                    }));
+                  }}
                 >
                   全部重設
                 </button>
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
-                  onClick={() =>
-                    setTheoryState((prev) => ({ ...prev, ch2DragChecked: true }))
-                  }
+                  onClick={() => {
+                    const remaining = SCOPE_DRAG_ITEMS.filter((it) => !theoryState.ch2DragAssignments[it.id]);
+                    if (remaining.length > 0) {
+                      // 未分類完按檢查要有回饋：提示剩餘張數與名稱，不假裝檢查完成。
+                      setCh2CheckNotice(`還有 ${remaining.length} 張未分類（已分類 ${SCOPE_DRAG_ITEMS.length - remaining.length} / ${SCOPE_DRAG_ITEMS.length}）：${remaining.map((it) => it.label).join('、')}。全部歸類後再按「檢查分類結果」。`);
+                      return;
+                    }
+                    const correct = SCOPE_DRAG_ITEMS.filter((it) => theoryState.ch2DragAssignments[it.id] === it.correctScope).length;
+                    setCh2CheckNotice(`檢查完成：答對 ${correct} / ${SCOPE_DRAG_ITEMS.length} 張。${correct === SCOPE_DRAG_ITEMS.length ? '全部正確！' : '紅色卡片請看提示再想想，可移回待分類重新歸類。'}`);
+                    setTheoryState((prev) => ({ ...prev, ch2DragChecked: true }));
+                  }}
                 >
                   檢查分類結果
                 </button>
               </div>
             </div>
 
+            {ch2CheckNotice && (
+              <div role="alert" aria-live="polite" style={{ marginBottom: 12, padding: '10px 12px', borderRadius: 8, background: 'var(--amber-light)', border: '1px solid #f59e0b', color: '#92400e', fontSize: 13.5 }}>
+                {ch2CheckNotice}
+              </div>
+            )}
             <div className="drag-layout">
               {/* Unassigned pool */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-muted)' }}>
-                  待分類活動卡片
+                  待分類活動卡片（剩 {SCOPE_DRAG_ITEMS.filter((it) => !theoryState.ch2DragAssignments[it.id]).length} / {SCOPE_DRAG_ITEMS.length} 張）
                 </div>
                 {SCOPE_DRAG_ITEMS.filter((it) => !theoryState.ch2DragAssignments[it.id]).map((item) => (
                   <div
@@ -712,7 +728,7 @@ export const TheoryPage: React.FC = () => {
                 {FACTORY_DIAG_NODES.map((n) => {
                   const sel = selectedDiagNode === n.id;
                   return (
-                    <g key={n.id} onClick={() => setSelectedDiagNode(n.id)} style={{ cursor: 'pointer' }}>
+                    <g key={n.id} onClick={() => setSelectedDiagNode(n.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedDiagNode(n.id); } }} tabIndex={0} role="button" aria-label={`設施節點：${n.label}`} aria-pressed={sel} style={{ cursor: 'pointer' }}>
                       <rect
                         x={n.x - 62}
                         y={n.y - 24}
@@ -731,6 +747,12 @@ export const TheoryPage: React.FC = () => {
                 })}
               </svg>
 
+              <div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }} aria-label="設施節點選擇（鍵盤替代）">
+                  {FACTORY_DIAG_NODES.map((n) => (
+                    <button key={n.id} type="button" className={`btn btn-sm ${selectedDiagNode === n.id ? 'btn-primary' : ''}`} aria-pressed={selectedDiagNode === n.id} onClick={() => setSelectedDiagNode(n.id)}>{n.label}</button>
+                  ))}
+                </div>
               <div style={{ background: 'var(--primary-light)', border: '1px solid #a7d7d0', borderRadius: 12, padding: 16 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                   <h4 style={{ margin: 0, fontSize: 16, color: 'var(--primary)' }}>{activeDiag.label}</h4>
@@ -738,6 +760,7 @@ export const TheoryPage: React.FC = () => {
                 </div>
                 <div style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 6 }}>排放源類別：{activeDiag.cat}</div>
                 <p style={{ margin: 0, fontSize: 13.5 }}>{activeDiag.detail}</p>
+              </div>
               </div>
             </div>
           </div>

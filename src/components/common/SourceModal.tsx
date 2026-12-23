@@ -3,9 +3,12 @@ import { ExternalLink, FileCheck2, X } from 'lucide-react';
 import { useGame } from '../../contexts/GameContext';
 import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { SOURCE_REGISTRY } from '../../data/source_registry/sources';
+import { useDialogA11y } from './useDialogA11y';
 
 export const SourceModal: React.FC = () => {
   const { activeFactorSourceId, closeSourceModal } = useGame();
+  const cardRef = React.useRef<HTMLDivElement>(null);
+  useDialogA11y(Boolean(activeFactorSourceId), closeSourceModal, cardRef);
   if (!activeFactorSourceId) return null;
 
   const factor = EF_BY_ID[activeFactorSourceId];
@@ -24,7 +27,7 @@ export const SourceModal: React.FC = () => {
 
   return (
     <div className="modal-backdrop" onClick={closeSourceModal} role="dialog" aria-modal="true">
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-card" ref={cardRef} tabIndex={-1} aria-label="資料依據與官方來源" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>

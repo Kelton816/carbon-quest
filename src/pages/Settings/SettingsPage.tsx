@@ -4,15 +4,20 @@ import { getHintMode, getUrlLockedHintMode, setHintMode, HintMode } from '../../
 import { getSessionCode, rotateSessionCode } from '../../services/eventLogger';
 import { useGame } from '../../contexts/GameContext';
 import { SceneId } from '../../types';
+import { useDialogA11y } from '../../components/common/useDialogA11y';
 
 export const SettingsPage: React.FC = () => {
-  const { route, guideMode, toggleGuideMode, resetScene, sceneStates, getSceneData } = useGame();
+  const { route, guideMode, toggleGuideMode, resetScene, resetForNewStudent, sceneStates, getSceneData } = useGame();
   const scene: SceneId = route.page === 'settings' ? route.scene ?? 'factory' : 'factory';
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmNewStudent, setConfirmNewStudent] = useState(false);
   const [aiMode, setAiMode] = useState<HintMode>(() => getHintMode());
   const aiLocked = getUrlLockedHintMode() !== null;
   const [sessionCode, setSessionCode] = useState(() => getSessionCode());
+  const newStudentCardRef = React.useRef<HTMLDivElement>(null);
+  const resetCardRef = React.useRef<HTMLDivElement>(null);
+  useDialogA11y(confirmNewStudent, () => setConfirmNewStudent(false), newStudentCardRef);
+  useDialogA11y(confirmReset, () => setConfirmReset(false), resetCardRef);
   const toggleAiMode = () => {
     if (aiLocked) return;
     const next: HintMode = aiMode === 'ai' ? 'fixed' : 'ai';
@@ -20,8 +25,7 @@ export const SettingsPage: React.FC = () => {
     setAiMode(next);
   };
   const startNewStudent = () => {
-    resetScene('factory');
-    resetScene('school');
+    resetForNewStudent();
     setSessionCode(rotateSessionCode());
     setConfirmNewStudent(false);
   };
@@ -54,14 +58,14 @@ export const SettingsPage: React.FC = () => {
         </div>
       </div>
       {confirmNewStudent && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="new-student-title">
-        <div className="modal-card reset-confirm-card">
+        <div className="modal-card reset-confirm-card" ref={newStudentCardRef} tabIndex={-1}>
           <div className="reset-confirm-title"><AlertTriangle size={22} /><h3 id="new-student-title">換一位學生？</h3></div>
-          <p>將清除工廠與學校兩個場景的進度，並產生新的匿名代碼。理論學習進度保留。</p>
+          <p>將清除工廠與學校兩個場景及三章理論學習進度，並產生新的匿名代碼，上一位的作答不會留給下一位。</p>
           <div className="reset-confirm-actions"><button type="button" className="btn" onClick={() => setConfirmNewStudent(false)}>取消</button><button type="button" className="btn btn-danger" onClick={startNewStudent}>確認換人</button></div>
         </div>
       </div>}
       {confirmReset && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="reset-title">
-        <div className="modal-card reset-confirm-card">
+        <div className="modal-card reset-confirm-card" ref={resetCardRef} tabIndex={-1}>
           <div className="reset-confirm-title"><AlertTriangle size={22} /><h3 id="reset-title">確認重置場景？</h3></div>
           <p>將清除「{scene === 'factory' ? '工廠盤查' : '學校盤查'}」的調查與清冊進度。另一場景和三章理論學習不會受到影響。</p>
           <div className="reset-confirm-actions"><button type="button" className="btn" onClick={() => setConfirmReset(false)}>取消</button><button type="button" className="btn btn-danger" onClick={() => { resetScene(scene); setConfirmReset(false); }}>確認重置</button></div>
