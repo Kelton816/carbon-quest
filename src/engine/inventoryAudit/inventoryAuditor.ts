@@ -12,6 +12,40 @@ import { SCOPE3_CATEGORIES } from '../../data/theory/theoryData';
 import { calculateSourceEmission } from '../calculations/sourceCalculator';
 import { validateSurveyEntry } from '../validation/surveyValidator';
 
+/**
+ * 區域盤查階段的項目範圍（單一定義，區域檢查與整本稽核共用）：
+ * 只含該區實體項目，不含單據判讀（documentRef）與通勤（commuteMode）項目——
+ * 那兩類在各自階段處理。整本稽核的 zoneResults 必須用同一範圍，
+ * 否則整本檢查覆寫區域結果時，已通過的區域會因單據/通勤未完成而倒退。
+ */
+export function regionalSourcesForZone(
+  zoneId: string,
+  allSources: EmissionSourceDefinition[]
+): EmissionSourceDefinition[] {
+  return allSources.filter((s) => s.zoneId === zoneId && !s.documentRef && !s.commuteMode);
+}
+
+/**
+ * 項目是否算「已通過」：必須真的按過提交並通過（status='passed'）、
+ * 勾選納入、且以現行判分重驗仍通過。填對但未提交（draft）不算通過；
+ * 舊存檔/竄改的 passed 若答案已不符也不算。
+ */
+export function isEntryPassed(
+  source: EmissionSourceDefinition,
+  entry: SceneState['entries'][string] | undefined
+): boolean {
+  return !!entry && entry.status === 'passed' && entry.isIncluded === true &&
+    validateSurveyEntry(source, entry).passed;
+}
+
+/** 成果頁/進度統計共用：只列已提交通過的項目。 */
+export function getPassedSources(
+  sources: EmissionSourceDefinition[],
+  entries: SceneState['entries']
+): EmissionSourceDefinition[] {
+  return sources.filter((s) => isEntryPassed(s, entries[s.id]));
+}
+
 export function getSourceAuditStatus(
   source: EmissionSourceDefinition,
   sceneState: SceneState
@@ -32,7 +66,7 @@ export function getSourceAuditStatus(
 
   if (entry.status === 'passed') {
     // 不無條件信任 status：重新驗證答案，偽造/過期狀態不算完成。
-    return validateSurveyEntry(source, entry).passed ? '已完成且檢查通過' : '已納入但活動數據不完整';
+    return isEntryPassed(source, entry) ? '已完成且檢查通過' : '已納入但活動數據不完整';
   }
 
   // 未通過前只顯示中性狀態，不逐欄告訴學生哪一欄對/錯，
@@ -138,7 +172,19 @@ export function auditFullInventory(
   allSources: EmissionSourceDefinition[],
   sceneState: SceneState
 ): InventoryAuditResult {
-  const zoneResults = zones.map((z) => auditZone(z, allSources, sceneState));
+  // zoneResults 用區域階段同一範圍（實體項目），與區域檢查結果可直接互換、
+  // 不會互相覆寫倒退；單據/通勤項目另外逐項檢查（見下方），不塞進區域結果。
+  // 無實體項目的區域（如廢棄物區只在單據階段）區域結果為 0/0 通過，不擋整本。
+  const zoneResults = zones.map((z) => {
+    const regional = regionalSourcesForZone(z.id, allSources);
+    if (regional.length === 0) {
+      return {
+        zoneId: z.id, zoneName: z.name, passed: true, totalExpected: 0,
+        completedCount: 0, missingSources: [], issues: [], sourceStatuses: [],
+      } as ZoneAuditResult;
+    }
+    return auditZone(z, regional, sceneState);
+  });
   const issues: AuditIssue[] = [];
   const sourceStatuses: { source: EmissionSourceDefinition; status: SourceAuditStatus }[] = [];
 
@@ -158,6 +204,23 @@ export function auditFullInventory(
       });
     }
     sourceStatuses.push(...zr.sourceStatuses);
+  }
+  // 單據判讀與通勤項目不在區域結果內，整本檢查逐項確認已提交通過。
+  for (const src of allSources) {
+    if (!src.documentRef && !src.commuteMode) continue;
+    const status = getSourceAuditStatus(src, sceneState);
+    sourceStatuses.push({ source: src, status });
+    if (!isEntryPassed(src, sceneState.entries[src.id])) {
+      issues.push({
+        dimension: '排放源辨識',
+        severity: 'error',
+        sourceId: src.id,
+        sourceName: src.name,
+        message: `「${src.name}」尚未通過${src.commuteMode ? '通勤調查' : '單據判讀'}檢查。`,
+        reason: '整本清冊須包含單據判讀與通勤調查的全部項目，不可遺漏。',
+        suggestion: `請前往${src.commuteMode ? '「通勤調查」' : '「單據判讀」'}階段完成此項目並提交檢查。`,
+      });
+    }
   }
 
   const sceneId = allSources[0]?.scene;
@@ -188,10 +251,10 @@ export function auditFullInventory(
     if (seen.has(src.id)) continue;
     seen.add(src.id);
     const entry = sceneState.entries[src.id];
-    const isDone = entry?.status === 'passed' && entry.isIncluded === true && validateSurveyEntry(src, entry).passed;
+    const isDone = isEntryPassed(src, entry);
     if (isDone) {
       completedCount += 1;
-      const calculation = calculateSourceEmission(src, entry);
+      const calculation = calculateSourceEmission(src, entry!);
       const amount = calculation?.supported && Number.isFinite(calculation.tCO2e) ? calculation.tCO2e : 0;
       if (src.expectedScope === 'Scope 1') scope1 += amount;
       else if (src.expectedScope === 'Scope 2') scope2 += amount;

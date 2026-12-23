@@ -10,11 +10,12 @@ import {
 } from 'lucide-react';
 import { getHintMode } from '../../services/hintProvider';
 import { AiTutorPanel } from './AiTutorPanel';
-import { useGame } from '../../contexts/GameContext';
+import { entryFingerprint, useGame } from '../../contexts/GameContext';
 import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { SCOPE3_CATEGORIES, TAIWAN_CATEGORIES } from '../../data/theory/theoryData';
 import { formatUnitLabel, getUnitConversion, unitOptionsForSource } from '../../engine/unitConversion/unitConverter';
 import { calculateSourceEmission } from '../../engine/calculations/sourceCalculator';
+import { factorOptionsForSource } from '../../engine/validation/factorOptions';
 import { EmissionSourceDefinition, SceneId, ScopeType, TaiwanCategory } from '../../types';
 
 interface Props {
@@ -239,10 +240,7 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
               }
             >
               <option value="">-- 請比較適用條件後選擇 --</option>
-              {[...source.allowedFactorIds].sort((a, b) => {
-                const h = (x: string) => [...(source.id + x)].reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 997, 7);
-                return h(a) - h(b);
-              }).map((fid) => {
+              {factorOptionsForSource(source).map((fid) => {
                 const f = EF_BY_ID[fid];
                 if (!f) return null;
                 return (
@@ -329,9 +327,9 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
 
         <div className="drawer-footer">
 {!inline && (
-          <button type="button" className="btn" onClick={() => void askAiTutor(sceneId, source)} disabled={aiTutor?.loading && aiTutor.sourceId === source.id}>
+          <button type="button" className="btn" onClick={() => void askAiTutor(sceneId, source)} disabled={aiTutor?.loading && aiTutor.sourceId === source.id && aiTutor.fingerprint === entryFingerprint(entry)}>
             <Sparkles size={15} />
-            {aiTutor?.loading && aiTutor.sourceId === source.id ? '思考中…' : getHintMode() === 'ai' ? 'AI 助教' : '固定提示'}
+            {aiTutor?.loading && aiTutor.sourceId === source.id && aiTutor.fingerprint === entryFingerprint(entry) ? '思考中…' : getHintMode() === 'ai' ? 'AI 助教' : '固定提示'}
           </button>
           )}
           <button type="button" className="btn" onClick={() => inline ? onInlineClose?.() : closeSurvey()}>

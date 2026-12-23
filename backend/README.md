@@ -16,4 +16,5 @@
 
 ## 用量限制
 
-AI 提示每人（匿名 sessionCode）每日 10 次（超限回 `ai_daily_limit_exceeded`，前端轉固定提示）；每 IP 每分鐘 20 次、每日 300 次（班級 20–30 人共用 IP 夠用）、全站每日 3000 次（Worker 記憶體計數，防濫用第一道閘門，非精確帳務）。單次回覆上限 700 tokens。
+AI 提示每人（匿名 sessionCode）每日 10 次（超限回 `ai_daily_limit_exceeded`，前端轉固定提示）、同一 session 同一題每日 3 次；每 IP 每日 450 次、全站每日 450 次（Worker 記憶體計數，防濫用第一道閘門，非精確帳務）。**成功才扣次**：上游失敗/限流不扣；前端每次按鈕帶冪等鍵 `requestId`，重試沿用同鍵去重不重複扣。整班 30 人共用 IP 同時按：每 IP 每分鐘 90 次閘門只計新請求不擋整班，Google 免費版每分鐘 15 次由 Worker 排隊（上游間隔約 4.05 秒 FIFO）配合，排隊過長回 429 附 `retryAfterMs`。單次回覆上限 700 tokens。
+`AI_QUEUE_INTERVAL_MS`／`AI_RETRY_BASE_MS` 僅供本地模擬測試覆寫間隔，正式環境不設定。

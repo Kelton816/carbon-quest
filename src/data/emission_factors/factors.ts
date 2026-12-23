@@ -86,7 +86,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     name: '天然氣（NG1）固定燃燒（低位熱值 NCV 計算法）',
     activityType: '固定燃燒',
     fuelOrSubstance: '天然氣 NG1',
-    value: 1.8944, // 教學換算參考顯示：8067 kcal/m3 * 4.1868e-9 TJ/kcal * (56100 + 1*28 + 0.1*265)
+    value: 1.8966, // 教學換算參考顯示：8067 kcal/m3 * 4.1868e-9 TJ/kcal * (56100 + 1*28 + 0.1*265)
     unit: 'kgCO2e/m3',
     applicableYear: '2025（民國114年）',
     announcementDate: '2024-02-05',
@@ -106,14 +106,14 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '待核實',
     applicableScopes: ['Scope 1'],
-    note: '公式：計算排放量 (kgCO₂e) = 體積 (m³) × 低位熱值 (8,067 kcal/m³) × 4.1868×10⁻⁹ TJ/kcal × [56,100 kg/TJ × 1 (GWP) + 1 kg/TJ × 28 (GWP) + 0.1 kg/TJ × 265 (GWP)]。1 m³ ≈ 1.8944 kgCO₂e。CH₄（固定燃燒）= 非石化甲烷 (GWP = 28)。',
+    note: '公式：計算排放量 (kgCO₂e) = 體積 (m³) × 低位熱值 (8,067 kcal/m³) × 4.1868×10⁻⁹ TJ/kcal × [56,100 kg/TJ × 1 (GWP) + 1 kg/TJ × 28 (GWP) + 0.1 kg/TJ × 265 (GWP)]。1 m³ ≈ 1.8966 kgCO₂e。CH₄（固定燃燒）= 非石化甲烷 (GWP = 28)。',
   },
   {
     id: 'ef_fuel_diesel_stat',
     name: '柴油固定燃燒（發電機／鍋爐，NCV 計算法）',
     activityType: '固定燃燒',
     fuelOrSubstance: '柴油',
-    value: 2.6881, // 8636 * 4.1868e-9 * (74100 + 3*28 + 0.6*265) ≈ 2.6881 (fixed combustion)
+    value: 2.6880, // 8636 * 4.1868e-9 * (74100 + 3*28 + 0.6*265) ≈ 2.6880 (fixed combustion)
     unit: 'kgCO2e/L',
     applicableYear: '2025（民國114年）',
     announcementDate: '2024-02-05',
@@ -133,14 +133,14 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '待核實',
     applicableScopes: ['Scope 1'],
-    note: '公式：計算排放量 (kgCO₂e) = 體積 (L) × 8,636 kcal/L × 4.1868×10⁻⁹ TJ/kcal × [74,100 kg/TJ × 1 (GWP) + 3 kg/TJ × 28 (GWP) + 0.6 kg/TJ × 265 (GWP)]，每 1 L ≈ 2.6881 kgCO₂e/L（固定燃燒 CH₄ = 3 kg/TJ、N₂O = 0.6 kg/TJ，與移動燃燒不同）。',
+    note: '公式：計算排放量 (kgCO₂e) = 體積 (L) × 8,636 kcal/L × 4.1868×10⁻⁹ TJ/kcal × [74,100 kg/TJ × 1 (GWP) + 3 kg/TJ × 28 (GWP) + 0.6 kg/TJ × 265 (GWP)]，每 1 L ≈ 2.6880 kgCO₂e/L（固定燃燒 CH₄ = 3 kg/TJ、N₂O = 0.6 kg/TJ，與移動燃燒不同）。',
   },
   {
     id: 'ef_fuel_diesel_mobile',
     name: '柴油移動燃燒（貨車／公務車／堆高機，NCV 計算法）',
     activityType: '移動燃燒',
     fuelOrSubstance: '車用柴油',
-    value: 2.7219, // 8636 * 4.1868e-9 * (74100 + 3.9*28 + 3.9*265)
+    value: 2.7206, // 8636 * 4.1868e-9 * (74100 + 3.9*28 + 3.9*265)
     unit: 'kgCO2e/L',
     applicableYear: '2025（民國114年）',
     announcementDate: '2024-02-05',
@@ -160,14 +160,14 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '待核實',
     applicableScopes: ['Scope 1'],
-    note: '移動燃燒柴油係數（CH₄ = 3.9 kg/TJ、N₂O = 3.9 kg/TJ，AR5 GWP）。',
+    note: '公式：計算排放量 (kgCO₂e) = 體積 (L) × 8,636 kcal/L × 4.1868×10⁻⁹ TJ/kcal × [74,100 kg/TJ × 1 (GWP) + 3.9 kg/TJ × 28 (GWP) + 3.9 kg/TJ × 265 (GWP)]，每 1 L ≈ 2.7206 kgCO₂e/L（移動燃燒 CH₄ = 3.9 kg/TJ、N₂O = 3.9 kg/TJ，與固定燃燒不同）。',
   },
   {
     id: 'ef_fuel_gasoline_mobile',
     name: '車用汽油移動燃燒（未控制／預設保守係數）',
     activityType: '移動燃燒',
     fuelOrSubstance: '車用汽油',
-    value: 2.2572, // 7586 * 4.1868e-9 * (69300 + 33*28 + 3.2*265)
+    value: 2.2573, // 7586 * 4.1868e-9 * (69300 + 33*28 + 3.2*265)
     unit: 'kgCO2e/L',
     applicableYear: '2025（民國114年）',
     announcementDate: '2024-02-05',
@@ -187,7 +187,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '待核實',
     applicableScopes: ['Scope 1', 'Scope 3'],
-    note: '公式：計算排放量 (kgCO₂e) = 體積 (L) × 7,586 kcal/L × 4.1868×10⁻⁹ TJ/kcal × [69,300 kg/TJ × 1 (GWP) + 33 kg/TJ × 28 (GWP) + 3.2 kg/TJ × 265 (GWP)]，每 1 L ≈ 2.2572 kgCO₂e/L。實際車輛可依控制技術（氧化觸媒等）調整。',
+    note: '公式：計算排放量 (kgCO₂e) = 體積 (L) × 7,586 kcal/L × 4.1868×10⁻⁹ TJ/kcal × [69,300 kg/TJ × 1 (GWP) + 33 kg/TJ × 28 (GWP) + 3.2 kg/TJ × 265 (GWP)]，每 1 L ≈ 2.2573 kgCO₂e/L。實際車輛可依控制技術（氧化觸媒等）調整。',
   },
   {
     id: 'ef_fuel_lpg_teaching',

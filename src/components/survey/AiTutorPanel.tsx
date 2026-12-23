@@ -1,6 +1,6 @@
 import React from 'react';
 import { Sparkles } from 'lucide-react';
-import { useGame } from '../../contexts/GameContext';
+import { entryFingerprint, useGame } from '../../contexts/GameContext';
 import { getHintMode } from '../../services/hintProvider';
 import type { EmissionSourceDefinition, SceneId } from '../../types';
 
@@ -18,7 +18,9 @@ export const AiTutorPanel: React.FC<Props> = ({ sceneId, source }) => {
   if (!source) return null;
   const entry = getEntry(sceneId, source.id);
   const issueCount = entry.feedback && !entry.feedback.passed ? entry.feedback.issues.length : 0;
-  const mine = aiTutor && aiTutor.sceneId === sceneId && aiTutor.sourceId === source.id ? aiTutor : null;
+  // 只顯示對應目前答案的回覆：改答案或切題後，舊回覆不顯示在新答案上。
+  const mine = aiTutor && aiTutor.sceneId === sceneId && aiTutor.sourceId === source.id &&
+    aiTutor.fingerprint === entryFingerprint(entry) ? aiTutor : null;
   const aiOn = getHintMode() === 'ai';
 
   return (

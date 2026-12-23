@@ -7,7 +7,7 @@ import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { roundStatutoryTCO2e } from '../../engine/calculations/calcEngine';
 import { calculateSourceEmission } from '../../engine/calculations/sourceCalculator';
 import { SceneId } from '../../types';
-import { validateSurveyEntry } from '../../engine/validation/surveyValidator';
+import { getPassedSources } from '../../engine/inventoryAudit/inventoryAuditor';
 
 interface Props {
   sceneId: SceneId;
@@ -24,10 +24,8 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
   let s1 = 0;
   let s2 = 0;
   let s3 = 0;
-  const passedItems = sources.filter((s) => {
-    const entry = getEntry(sceneId, s.id);
-    return entry.isIncluded === true && validateSurveyEntry(s, entry).passed;
-  });
+  // 填對但未按提交（draft）不算已通過：須 status='passed' 且重驗通過。
+  const passedItems = getPassedSources(sources, state.entries);
   const isComplete = passedItems.length === sources.length;
 
   passedItems.forEach((s) => {

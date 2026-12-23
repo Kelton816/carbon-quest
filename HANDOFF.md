@@ -3,7 +3,30 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-23（Muse，全面檢查 15 項全修）
+最後更新：2026-12-23（Muse，10 項 bug 全修）
+
+## 2026-12-23 十項 bug 全修（Shen 授權）
+
+1 AI 扣次：成功才扣（每人/同題/IP/全站皆然），失敗/限流/排隊不扣；
+前端冪等鍵 requestId 重試去重（進行中共用、成功快取 10 分鐘）；
+每 IP 每分鐘 20→90 只計新請求不擋整班 30 人，Google 每分鐘 15 次由
+Worker 排隊間隔約 4.05 秒 FIFO + 上游 429/5xx 伺服器內重試配合，
+前端逾時放寬 150 秒、依 retryAfterMs 重送。本地 stub 模擬驗證（未調 Gemini）。
+2 燃料係數顯示=公式：天然氣 1.8944→1.8966、柴油移動 2.7219→2.7206
+（同類一併修正柴油固定 2.6881→2.6880、汽油 2.2572→2.2573，答案不變）。
+3 區域/整本稽核同一範圍（regionalSourcesForZone）：整本 zoneResults 只含
+實體項目、單據/通勤另列問題；單據/通勤改答案不失效區域檢查；0/0 區不寫入。
+4 成果頁填對未提交不算通過（getPassedSources：status=passed+重驗；清冊頁同）。
+5 整數欄位精確（通勤人數/天數/車輛數不套 1%）、浮點邊界 epsilon。
+6 verify 假檢查改真行為（初始稽核、係數洗牌用實際函式、Worker/前端 stub
+模擬、存檔清理行為測試）+ 43 題答案逐題釘死表。
+7 AI 競態：請求序號+答案指紋，慢舊回覆不覆寫、改答案/切題舊回覆不顯示。
+8 雙分頁同步：storage 事件 + savedAt 版本 + tabId，舊分頁不覆寫新進度。
+9 舊存檔降級後流程不殘留：zoneAudits 重算、inventoryAudit 不一致丟棄、
+Scope3 快照不一致需重送、進度計數以 isEntryPassed 重驗。
+10 存檔深層清理抽至 src/services/progressSanitizer.ts：theoryState/
+feedback.issues/inventoryAudit 數值/route/列舉全驗證，損壞不白屏。
+驗證：`npm run verify` 879 項全過、tsc、build 通過。收集開關仍 OFF。
 
 ## 2026-12-23 全面檢查 15 項全修（Shen 授權）
 

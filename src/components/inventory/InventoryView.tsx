@@ -11,10 +11,9 @@ import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { FACTORY_ORG_INFO } from '../../data/scenarios/factoryScenario';
 import { SCHOOL_ORG_INFO } from '../../data/scenarios/schoolScenario';
 import { formatUnitLabel, getUnitConversion } from '../../engine/unitConversion/unitConverter';
-import { getSourceAuditStatus } from '../../engine/inventoryAudit/inventoryAuditor';
+import { getSourceAuditStatus, isEntryPassed } from '../../engine/inventoryAudit/inventoryAuditor';
 import { calculateSourceEmission } from '../../engine/calculations/sourceCalculator';
 import { SceneId } from '../../types';
-import { validateSurveyEntry } from '../../engine/validation/surveyValidator';
 
 interface Props {
   sceneId: SceneId;
@@ -39,7 +38,7 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
   const revalidatedPassed = new Map(
     sources.map((src) => {
       const entry = getEntry(sceneId, src.id);
-      return [src.id, entry.isIncluded === true && validateSurveyEntry(src, entry).passed] as const;
+      return [src.id, isEntryPassed(src, entry)] as const;
     })
   );
   const allRevalidatedPassed = sources.every((src) => revalidatedPassed.get(src.id));

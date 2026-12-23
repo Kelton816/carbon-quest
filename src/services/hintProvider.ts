@@ -151,19 +151,29 @@ export async function requestHint(context: HintContext): Promise<HintResult> {
   if (isAiQuotaExhausted(getAiDailyUsage(sessionCode))) {
     return quotaExhaustedResult(context);
   }
+  // 冪等鍵：同一次按鈕的所有重試沿用同一鍵，伺服器去重——
+  // 成功才扣次、重試不重複扣（回應遺失重送也只扣一次）。
+  const requestId = (() => {
+    try {
+      if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
+    } catch { /* 落到隨機字串 */ }
+    return `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  })();
   // 上課集中時段 30 人可能同時按 AI，Google 免費版每分鐘 15 次：
-  // 遇限流（429 rate limited / 上游 429）自動排隊重試，等幾秒再送，
-  // 不要立刻變固定提示。每日/同題上限不重試（重試也沒用）。
-  const RETRY_WAITS_MS = [3000, 6000, 12000];
+  // 伺服器排隊依序送出（最後一位可能等約 2 分鐘），前端逾時放寬配合排隊；
+  // 遇限流依伺服器 retryAfterMs 等候後以同一冪等鍵重送，不扣次數。
+  // 每日/同題上限不重試（重試也沒用）。
+  const RETRY_WAITS_MS = [3000, 6000, 12000, 20000, 30000];
   for (let attempt = 0; ; attempt++) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  const timer = setTimeout(() => controller.abort(), 150000);
   try {
     const res = await fetch(AI_HINT_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         sessionCode,
+        requestId,
         sourceId: context.sourceId,
         sourceName: clampText(context.sourceName, 80),
         equipmentName: clampText(context.equipmentName, 80),
@@ -189,6 +199,7 @@ export async function requestHint(context: HintContext): Promise<HintResult> {
       model?: string;
       promptVersion?: string;
       error?: string;
+      retryAfterMs?: number;
       aiUsage?: { used?: number; limit?: number; remaining?: number };
     } | null;
     // 後端每日上限（防繞過前端計數）：同步本地計數並轉固定提示。
@@ -205,7 +216,9 @@ export async function requestHint(context: HintContext): Promise<HintResult> {
     const upstreamRateLimited = res.status === 502 && (data as { status?: number } | null)?.status === 429;
     if ((rateLimited || upstreamRateLimited) && attempt < RETRY_WAITS_MS.length) {
       clearTimeout(timer);
-      await new Promise((r) => setTimeout(r, RETRY_WAITS_MS[attempt] + Math.random() * 2000));
+      const serverWait = typeof data?.retryAfterMs === 'number' && Number.isFinite(data.retryAfterMs)
+        ? Math.min(45000, Math.max(1000, data.retryAfterMs)) : null;
+      await new Promise((r) => setTimeout(r, (serverWait ?? RETRY_WAITS_MS[attempt]) + Math.random() * 2000));
       continue;
     }
     if (!res.ok) throw new Error(`ai-hint ${res.status}`);

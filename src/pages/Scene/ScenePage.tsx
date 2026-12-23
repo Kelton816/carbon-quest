@@ -12,6 +12,7 @@ import { Scope3View } from '../../components/survey/Scope3View';
 import { InventoryView } from '../../components/inventory/InventoryView';
 import { ResultsView } from '../Results/ResultsView';
 import { PageRoute, SceneId } from '../../types';
+import { isEntryPassed } from '../../engine/inventoryAudit/inventoryAuditor';
 
 interface Props { sceneId: SceneId; }
 type SceneStage = 'area' | 'scope3' | 'commute' | 'inventory' | 'results';
@@ -46,7 +47,7 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
     const items = sources.filter((source) => source.zoneId === zone.id && !source.documentRef && !source.commuteMode);
     const audit = state.zoneAudits[zone.id];
     const touched = items.some((source) => state.entries[source.id] && state.entries[source.id].status !== 'pending');
-    const completedItems = items.filter((source) => state.entries[source.id]?.status === 'passed').length;
+    const completedItems = items.filter((source) => isEntryPassed(source, state.entries[source.id])).length;
     const done = items.length > 0 && audit?.passed === true;
     return { zone, items, audit, done, touched, completedItems, empty: items.length === 0, progress: items.length ? Math.round(completedItems / items.length * 100) : 0 };
   }), [regionalZones, sources, state]);
@@ -74,9 +75,9 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
   // 也不即時亮完成，避免逐格改到勾勾出現為止試答案。
   const scope3Submission = scope3Submissions[sceneId];
   const docsComplete = scope3Submission.submitted && !scope3Submission.needsResubmit &&
-    docSources.every((source) => state.entries[source.id]?.status === 'passed') &&
+    docSources.every((source) => isEntryPassed(source, state.entries[source.id])) &&
     SCOPE3_CATEGORIES.every((category) => state.selectedScope3Assessments[category.number] === (sceneId === 'school' ? category.schoolStatus : category.factoryStatus));
-  const commuteComplete = commuteSources.length > 0 && commuteSources.every((source) => state.entries[source.id]?.status === 'passed');
+  const commuteComplete = commuteSources.length > 0 && commuteSources.every((source) => isEntryPassed(source, state.entries[source.id]));
   const phaseDone: Record<string, boolean> = {
     area: doneAreas === areaStatus.filter((item) => !item.empty).length && doneAreas > 0,
     scope3: docsComplete,
@@ -173,8 +174,8 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
         </div>
       </section>}
 
-      {activeTab === 'scope3' && <div className="workflow-panel"><div className="phase-intro"><h3>第二階段・單據判讀</h3><p>先從組織活動與憑證識別價值鏈排放，再判斷 Scope 3 類別；完整 15 類適用性需逐項記錄。</p><span className="badge badge-muted">單據 {docSources.filter((source) => state.entries[source.id]?.status === 'passed').length}/{docSources.length} ・ 類別判斷 {SCOPE3_CATEGORIES.filter((c) => state.selectedScope3Assessments[c.number]).length}/15</span></div><Scope3View sceneId={sceneId} /></div>}
-      {activeTab === 'commute' && <div className="workflow-panel"><div className="phase-intro"><h3>第三階段・通勤調查</h3><p>依模擬問卷記錄人數、單程距離和年度通勤天數，系統計算延人公里並即時計算排放。</p><span className="badge badge-muted">已完成 {commuteSources.filter((source) => state.entries[source.id]?.status === 'passed').length}/{commuteSources.length} 項</span></div><CommuteView sceneId={sceneId} /></div>}
+      {activeTab === 'scope3' && <div className="workflow-panel"><div className="phase-intro"><h3>第二階段・單據判讀</h3><p>先從組織活動與憑證識別價值鏈排放，再判斷 Scope 3 類別；完整 15 類適用性需逐項記錄。</p><span className="badge badge-muted">單據 {docSources.filter((source) => isEntryPassed(source, state.entries[source.id])).length}/{docSources.length} ・ 類別判斷 {SCOPE3_CATEGORIES.filter((c) => state.selectedScope3Assessments[c.number]).length}/15</span></div><Scope3View sceneId={sceneId} /></div>}
+      {activeTab === 'commute' && <div className="workflow-panel"><div className="phase-intro"><h3>第三階段・通勤調查</h3><p>依模擬問卷記錄人數、單程距離和年度通勤天數，系統計算延人公里並即時計算排放。</p><span className="badge badge-muted">已完成 {commuteSources.filter((source) => isEntryPassed(source, state.entries[source.id])).length}/{commuteSources.length} 項</span></div><CommuteView sceneId={sceneId} /></div>}
       {activeTab === 'inventory' && <div className="workflow-panel"><div className="phase-intro"><h3>第四階段・完整性檢查</h3><p>檢查區域調查、15 類 Scope 3 評估和通勤紀錄，找出未辨識或未通過的項目。</p><button type="button" className="btn btn-primary" onClick={() => runFullAudit(sceneId)}><ClipboardCheck size={15} />執行整本清冊檢查</button></div><InventoryView sceneId={sceneId} onGoToResults={() => setStage('results')} /></div>}
       {activeTab === 'results' && <div className="workflow-panel"><div className="phase-intro"><h3>第五階段・成果與圖表</h3><p>成果僅以系統計算並通過檢查的紀錄彙總。</p></div><ResultsView sceneId={sceneId} /></div>}
 

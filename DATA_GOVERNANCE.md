@@ -42,8 +42,8 @@
 本專案程式碼位於 `src/data/emission_factors/factors.ts` 與 `src/engine/calculations/calcEngine.ts`：
 - 天然氣 NG1：NCV `8,067 kcal/m³`，CO₂ `56,100 kg/TJ`、CH₄ `1 kg/TJ`、N₂O `0.1 kg/TJ`（AR5）。
 - 柴油：NCV `8,636 kcal/L`，CO₂ `74,100 kg/TJ`（AR5）。
-  - 固定燃燒（緊急發電機、鍋爐等固定源）：CH₄ `3 kg/TJ`、N₂O `0.6 kg/TJ`，合成係數約 `2.6881 kgCO₂e/L`。
-  - 移動燃燒（堆高機、車輛等移動源）：CH₄ `3.9 kg/TJ`、N₂O `3.9 kg/TJ`，合成係數約 `2.7219 kgCO₂e/L`。
+  - 固定燃燒（緊急發電機、鍋爐等固定源）：CH₄ `3 kg/TJ`、N₂O `0.6 kg/TJ`，合成係數約 `2.6880 kgCO₂e/L`。
+  - 移動燃燒（堆高機、車輛等移動源）：CH₄ `3.9 kg/TJ`、N₂O `3.9 kg/TJ`，合成係數約 `2.7206 kgCO₂e/L`。
   - 兩者不可混用：固定源誤用移動源係數會把發電機答案算成 2.721 t，正確為 2.688 t。
 - 車用汽油：NCV `7,586 kcal/L`，CO₂ `69,300 kg/TJ`、CH₄ `33 kg/TJ`、N₂O `3.2 kg/TJ`（AR5）。
 

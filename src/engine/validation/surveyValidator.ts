@@ -19,7 +19,18 @@ export const ABSOLUTE_TOLERANCE_FLOOR = 0.001;
 
 export function withinTolerance(actual: number, expected: number): boolean {
   if (!Number.isFinite(actual) || !Number.isFinite(expected)) return false;
-  return Math.abs(actual - expected) <= Math.max(ABSOLUTE_TOLERANCE_FLOOR, Math.abs(expected) * RELATIVE_TOLERANCE);
+  // 浮點邊界：恰好 1% 的值經二進位浮點運算可能差 1e-16 量級而被誤判，
+  // 加極小 epsilon（遠小於任何教學數值精度）只吸收浮點誤差，不放寬容差。
+  const limit = Math.max(ABSOLUTE_TOLERANCE_FLOOR, Math.abs(expected) * RELATIVE_TOLERANCE);
+  return Math.abs(actual - expected) <= limit + 1e-9 * Math.max(1, Math.abs(expected));
+}
+
+/**
+ * 整數欄位（通勤人數／天數／車輛數）精確核對，不套 1% 容差：
+ * 人數 100 填 101、天數 240 填 242 都是填錯已知資料，不是量測誤差。
+ */
+export function exactIntegerMatch(actual: number, expected: number): boolean {
+  return Number.isInteger(actual) && Number.isInteger(expected) && actual === expected;
 }
 
 export function validateSurveyEntry(
@@ -353,7 +364,8 @@ function buildFeedback(
   };
 }
 
-/** 通勤逐欄檢查：與題目給定的人數/距離/天數/車輛數逐一核對（統一容差：相對誤差 1%，絕對下限 0.001）。 */
+/** 通勤逐欄檢查：人數/天數/車輛數為整數欄位，精確核對不套容差；
+ * 單程距離為連續量，套統一容差（相對誤差 1%，絕對下限 0.001）。 */
 function commuteFieldIssues(source: EmissionSourceDefinition, entry: SurveyEntryState): AuditIssue[] {
   const meta = source.commuteMeta;
   if (!meta) return [];
@@ -367,8 +379,8 @@ function commuteFieldIssues(source: EmissionSourceDefinition, entry: SurveyEntry
   for (const [label, raw, expected, integer] of fields) {
     if (expected === undefined) continue;
     const value = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
-    const bad = !Number.isFinite(value) || value < 0 || (integer && !Number.isInteger(value)) ||
-      !withinTolerance(value, expected);
+    const bad = !Number.isFinite(value) || value < 0 ||
+      (integer ? !exactIntegerMatch(value, expected) : !withinTolerance(value, expected));
     if (bad) {
       out.push({
         dimension: '活動數據完整性', severity: 'error', sourceId: source.id, sourceName: source.name,
