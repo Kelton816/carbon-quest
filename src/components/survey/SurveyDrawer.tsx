@@ -265,7 +265,7 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
             )}
           </div>
 
-          <div className="live-calculation" aria-live="polite"><div><span>5. 系統計算結果</span><strong>{calculation?.supported ? `${calculation.tCO2e.toFixed(3)} tCO₂e` : '輸入資料與係數後自動計算'}</strong></div>{calculation?.formula.map((line, index) => <p key={index}>{line}</p>)}{calculation && !calculation.supported && <p className="calculation-error">{calculation.error}</p>}</div>
+          <div className="live-calculation" aria-live="polite"><div><span>5. 系統計算結果</span><strong>{calculation?.supported ? `${calculation.tCO2e.toFixed(3)} tCO₂e` : '輸入資料、選擇單位與係數後自動計算'}</strong></div>{calculation?.formula.map((line, index) => <p key={index}>{line}</p>)}{calculation && !calculation.supported && <p className="calculation-error">{calculation.error}</p>}</div>
 
           {/* 納入勾選 */}
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, cursor: 'pointer' }}>

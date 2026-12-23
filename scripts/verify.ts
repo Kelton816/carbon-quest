@@ -258,6 +258,12 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   check('錯單位數值不搭判錯', !wrongScale.passed);
   check('錯單位回饋顯示倍數差', wrongScale.issues.some(i=>i.reason.includes('1,000 倍')), wrongScale.issues.map(i=>i.reason).join('；'));
   const fuel = ALL.find(x=>x.rawActivityUnit==='L')!;
+  // 未選單位：不跑計算結果（不默認正確單位代答）
+  check('未選單位無計算結果', calculateSourceEmission(elec, { ...correctEntry(elec), activityUnitInput: '' }) === null);
+  // 選錯單位照錯的跑：180,000 填 MWh 結果差 1,000 倍，讓學生看見
+  const rightCalc = calculateSourceEmission(elec, correctEntry(elec))!;
+  const wrongCalc = calculateSourceEmission(elec, { ...correctEntry(elec), activityUnitInput: 'MWh' })!;
+  check('選錯單位結果差1000倍', wrongCalc.supported && Math.abs(wrongCalc.tCO2e / rightCalc.tCO2e - 1000) < 0.01, `${wrongCalc.tCO2e} vs ${rightCalc.tCO2e}`);
   check('等值單位 kL 通過', validateSurveyEntry(fuel, { ...correctEntry(fuel), activityInput: String(fuel.rawActivityValue/1000), activityUnitInput: 'kL' }).passed);
 }
 

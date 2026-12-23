@@ -18,7 +18,7 @@ const numeric = (value: unknown) => typeof value !== 'string' || value.trim() ==
 
 export function calculateSourceEmission(source: EmissionSourceDefinition, entry: SurveyEntryState): SourceCalculation | null {
   let activityValue: number | null;
-  let activityUnit = entry.activityUnitInput || source.calcActivityUnit;
+  let activityUnit = entry.activityUnitInput; // 不默認單位：學生沒選單位就不計算
   const formula: string[] = [];
 
   if (source.commuteMode) {
@@ -33,6 +33,9 @@ export function calculateSourceEmission(source: EmissionSourceDefinition, entry:
   } else {
     activityValue = numeric(entry.activityInput);
     if (activityValue === null || !Number.isFinite(activityValue) || activityValue < 0) return null;
+    // 單位未選：不跑計算結果，避免系統默認正確單位代答；
+    // 選了單位就照學生選的單位跑，選錯自然跑出差很多的數字。
+    if (!activityUnit) return null;
   }
 
   if (source.calculationType === 'non_emitting') {
