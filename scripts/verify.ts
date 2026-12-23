@@ -240,13 +240,18 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 
 // 9. 單位下拉：全部單位、學生自己選（不只給正確單位代答）
 {
-  check('單位清單涵蓋系統單位', ['kWh','MWh','L','kL','m3','kg','t','TWD','TWD1000','p-km','km'].every(u=>ALL_ACTIVITY_UNITS.includes(u)), ALL_ACTIVITY_UNITS.join(','));
+  check('單位清單涵蓋系統單位', ['kWh','MWh','L','kL','m3','kg','t','TWD','p-km','km'].every(u=>ALL_ACTIVITY_UNITS.includes(u)), ALL_ACTIVITY_UNITS.join(','));
+  check('單位下拉無千元', !ALL_ACTIVITY_UNITS.includes('TWD1000'), ALL_ACTIVITY_UNITS.join(','));
   let correctFirst = 0;
   for (const src of ALL) {
     const opts = unitOptionsForSource(src.id);
-    check(`單位選項>1 ${src.id}`, opts.length > 1 && opts.includes(src.rawActivityUnit) && opts.includes(src.calcActivityUnit));
+    // 千元（TWD1000）只是資本財係數內部計算單位，不進下拉；其餘計算單位要在清單內
+    check(`單位選項>1 ${src.id}`, opts.length > 1 && opts.includes(src.rawActivityUnit) && (src.calcActivityUnit === 'TWD1000' || opts.includes(src.calcActivityUnit)) && !opts.includes('TWD1000'));
     if (opts[0] === src.rawActivityUnit) correctFirst += 1;
   }
+  // 資本財：選「元」填 2,000,000，內部換算千元判分照舊通過
+  const capital = ALL.find(x=>x.id==='f_s3_capital')!;
+  check('資本財選元填對通過', validateSurveyEntry(capital, { ...correctEntry(capital), activityInput: '2000000', activityUnitInput: 'TWD' }).passed);
   check('正確單位不永遠第一', correctFirst < ALL.length, `${correctFirst}/${ALL.length} 第一`);
   // 等值單位通過：180 MWh = 180,000 kWh；2 kL = 2,000 L 類推以鋼材 0.0005 kL 不適用，改用電與柴油題
   const elec = ALL.find(x=>x.rawActivityUnit==='kWh' && !x.commuteMode)!;
