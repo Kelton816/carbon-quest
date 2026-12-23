@@ -7,6 +7,7 @@ import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { roundStatutoryTCO2e } from '../../engine/calculations/calcEngine';
 import { calculateSourceEmission } from '../../engine/calculations/sourceCalculator';
 import { SceneId } from '../../types';
+import { validateSurveyEntry } from '../../engine/validation/surveyValidator';
 
 interface Props {
   sceneId: SceneId;
@@ -18,11 +19,16 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
   const state = sceneStates[sceneId];
   const org = sceneId === 'factory' ? FACTORY_ORG_INFO : SCHOOL_ORG_INFO;
 
-  // Summarize completed (passed) items
+  // Summarize completed items. 不信任存檔 status：顯示時以 validator 重驗，
+  // 舊存檔/竄改的 passed 若答案已不符現行判分，一律不計入。
   let s1 = 0;
   let s2 = 0;
   let s3 = 0;
-  const passedItems = sources.filter((s) => state.entries[s.id]?.status === 'passed' && state.entries[s.id]?.isIncluded);
+  const passedItems = sources.filter((s) => {
+    const entry = getEntry(sceneId, s.id);
+    return entry.isIncluded === true && validateSurveyEntry(s, entry).passed;
+  });
+  const isComplete = passedItems.length === sources.length;
 
   passedItems.forEach((s) => {
     const calculation = calculateSourceEmission(s, getEntry(sceneId, s.id));
@@ -74,9 +80,14 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
               註：以下數據僅統計目前已通過檢查之項目（{passedItems.length} / {sources.length} 項）。
+              {isComplete ? '' : '尚未全部完成前，下方總額為目前已完成項目小計，不是組織盤查總排放量。'}
+            </div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
+              電力防重複計算：本教材各電力項目以互不重疊的用電範圍列計——總表／主電表項目只計該生產線或該大樓的用電，
+              分表項目是其他區域的用電，同一度電只計一次。實務盤查若總表讀數已包含分表範圍，必須二擇一（用總表就不再加分表），不可重複加總。
             </div>
           </div>
-          {passedItems.length === sources.length && state.inventoryAudit?.passed === true && (
+          {isComplete && state.inventoryAudit?.passed === true && (
             <span className="badge badge-ok" style={{ fontSize: 13, padding: '6px 12px' }}>
               <CheckCircle2 size={15} /> 全場域盤查已完成
             </span>
@@ -85,31 +96,31 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
       </div>
 
       {/* KPI Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 14 }}>
+      <div className="responsive-grid-4">
         <div className="card" style={{ borderTop: '4px solid #ea580c' }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Scope 1 直接排放</div>
-          <div style={{ fontSize: 28, fontWeight: 800, color: '#c2410c', marginTop: 4 }}>
+          <div className="kpi-value" style={{ color: '#c2410c' }}>
             {s1.toFixed(3)}
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>tCO₂e（占比 {p1.toFixed(1)}%）</div>
         </div>
         <div className="card" style={{ borderTop: '4px solid #0284c7' }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Scope 2 能源間接排放</div>
-          <div style={{ fontSize: 28, fontWeight: 800, color: '#0369a1', marginTop: 4 }}>
+          <div className="kpi-value" style={{ color: '#0369a1' }}>
             {s2.toFixed(3)}
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>tCO₂e（占比 {p2.toFixed(1)}%）</div>
         </div>
         <div className="card" style={{ borderTop: '4px solid #7c3aed' }}>
           <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Scope 3 其他間接排放</div>
-          <div style={{ fontSize: 28, fontWeight: 800, color: '#6d28d9', marginTop: 4 }}>
+          <div className="kpi-value" style={{ color: '#6d28d9' }}>
             {s3.toFixed(3)}
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>tCO₂e（占比 {p3.toFixed(1)}%）</div>
         </div>
         <div className="card" style={{ borderTop: '4px solid #0f766e', background: '#f0fdf9' }}>
-          <div style={{ fontSize: 13, color: 'var(--primary)', fontWeight: 700 }}>組織盤查總排放量</div>
-          <div style={{ fontSize: 28, fontWeight: 800, color: 'var(--primary)', marginTop: 4 }}>
+          <div style={{ fontSize: 13, color: 'var(--primary)', fontWeight: 700 }}>{isComplete ? '組織盤查總排放量' : '目前已完成項目小計'}</div>
+          <div className="kpi-value" style={{ color: 'var(--primary)' }}>
             {total.toFixed(3)}
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>公噸 CO₂e / 年</div>
@@ -117,7 +128,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
       </div>
 
       {/* Charts */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: 16 }}>
+      <div className="results-chart-grid">
         <div className="card">
           <h4 style={{ margin: '0 0 12px', fontSize: 16 }}>各 Scope 排放占比</h4>
           {total === 0 ? (
@@ -127,7 +138,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
             </div>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 28, flexWrap: 'wrap' }}>
-              <svg width="180" height="180" viewBox="0 0 180 180">
+              <svg width="180" height="180" viewBox="0 0 180 180" style={{ width: 'min(180px, 60vw)', height: 'auto', flexShrink: 0 }}>
                 <circle cx="90" cy="90" r="70" fill="none" stroke="#e5e7eb" strokeWidth="24" />
                 <circle
                   cx="90" cy="90" r="70" fill="none" stroke="#ea580c" strokeWidth="24"
@@ -141,7 +152,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
                   cx="90" cy="90" r="70" fill="none" stroke="#7c3aed" strokeWidth="24"
                   strokeDasharray={`${len3} ${C}`} strokeDashoffset={-(len1 + len2)} transform="rotate(-90 90 90)"
                 />
-                <text x="90" y="86" textAnchor="middle" fontSize="11" fill="#4b6155">總排放</text>
+                <text x="90" y="86" textAnchor="middle" fontSize="12" fill="#4b6155">{isComplete ? '總排放' : '已完成小計'}</text>
                 <text x="90" y="106" textAnchor="middle" fontSize="16" fontWeight="800" fill="#16241d">
                   {total.toFixed(1)} t
                 </text>
@@ -159,7 +170,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
           <h4 style={{ margin: '0 0 12px', fontSize: 16 }}>各區域排放量分析（tCO₂e）</h4>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {zoneTotals.map(({ zone, value }) => (
-              <div key={zone.id} style={{ display: 'grid', gridTemplateColumns: '120px 1fr 78px', gap: 10, alignItems: 'center', fontSize: 13 }}>
+              <div key={zone.id} className="zone-bar-row">
                 <div style={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {zone.shortName}
                 </div>
@@ -174,7 +185,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
                     }}
                   />
                 </div>
-                <div style={{ textAlign: 'right', fontWeight: 700 }}>{value.toFixed(3)}</div>
+                <div className="zone-bar-value num">{value.toFixed(3)}</div>
               </div>
             ))}
           </div>
@@ -213,8 +224,8 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
                       <td><strong>{s.code}</strong> {s.name}</td>
                       <td>{entry.selectedScope}</td>
                       <td>{entry.activityInput} {entry.activityUnitInput}</td>
-                      <td>{f ? `${f.value} ${f.unit}` : '—'}</td>
-                      <td><strong>{calculation?.supported ? calculation.tCO2e.toFixed(3) : '—'}</strong><div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{calculation?.formula.join('； ')}</div></td>
+                      <td>{f ? <>{f.value} {f.unit}<div style={{ fontSize: 12, color: 'var(--text-muted)' }}>年份：{f.applicableYear}・版本：{f.version}・狀態：{f.status}</div></> : '—'}</td>
+                      <td><strong>{calculation?.supported ? calculation.tCO2e.toFixed(3) : '—'}</strong><div className="formula-text" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{calculation?.formula.join('； ')}</div></td>
                       <td>
                         {f && (
                           <button type="button" className="btn btn-sm" onClick={() => openSourceModal(f.id)}>

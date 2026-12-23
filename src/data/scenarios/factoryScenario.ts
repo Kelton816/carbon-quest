@@ -110,7 +110,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     scene: 'factory',
     zoneId: 'f_production',
     name: '生產線外購電力',
-    equipmentName: 'CNC 加工與裝配線（總電表 A）',
+    equipmentName: 'CNC 加工與裝配線（生產線專用電表 A，不含冰水主機與行政分表）',
     purpose: '驅動主要製造機械與製程照明',
     sourceCategory: '外購電力',
     energyOrFuelType: '台電高壓電力',
@@ -822,9 +822,8 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     expectedScope: 'Scope 3',
     expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
-    isApplicable: false,
-    notApplicableReason: '步行屬人力移動，不消耗燃料或外購電力，記錄人數與里程供完整性統計，排放係數為 0。',
-    rawActivityValue: 0,
+    isApplicable: true, // 零排放也要記錄人數與里程並判分，排放量 0
+    rawActivityValue: 4608, // 8 * 1.2 * 2 * 240（延人公里，排放係數 0）
     rawActivityUnit: 'p-km',
     calcActivityUnit: 'p-km',
     gasType: '無直接排放',
@@ -860,9 +859,8 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     expectedScope: 'Scope 3',
     expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
-    isApplicable: false,
-    notApplicableReason: '傳統自行車屬人力移動，不產生燃燒排放，排放係數為 0。',
-    rawActivityValue: 0,
+    isApplicable: true, // 零排放也要記錄人數與里程並判分，排放量 0
+    rawActivityValue: 17280, // 12 * 3.0 * 2 * 240（延人公里，排放係數 0）
     rawActivityUnit: 'p-km',
     calcActivityUnit: 'p-km',
     gasType: '無直接排放',

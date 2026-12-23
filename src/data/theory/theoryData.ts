@@ -92,6 +92,12 @@ export const SEVEN_GHGS: GreenhouseGasCard[] = [
   },
 ];
 
+/** Scope 3 適用性統一原則（15 類 factory/school 判定皆依此）：
+ * 活動存在、只是資料未收集 = 適用；活動不存在 = 不適用；
+ * 無法確認活動是否存在 = 尚待判斷。資料齊不齊全不影響適用性。 */
+export const SCOPE3_APPLICABILITY_PRINCIPLE =
+  '活動存在、資料未收集 = 適用；活動不存在 = 不適用；無法確認活動是否存在 = 尚待判斷。';
+
 export const SCOPE3_CATEGORIES: Scope3CategoryInfo[] = [
   {
     number: 1,
@@ -115,7 +121,7 @@ export const SCOPE3_CATEGORIES: Scope3CategoryInfo[] = [
     factoryStatus: '適用',
     factoryReason: '本廠當年度購入自動化 CNC 設備一批。',
     schoolStatus: '尚待判斷',
-    schoolReason: '須檢視學校當年度是否有重大建築或教學設備採購支出。',
+    schoolReason: '目前無法確認學校當年度是否有重大建築或教學設備採購，故尚待判斷；若確認有採購，即使資料未收集仍屬適用。',
   },
   {
     number: 3,
@@ -134,12 +140,12 @@ export const SCOPE3_CATEGORIES: Scope3CategoryInfo[] = [
     nameEn: 'Upstream transportation and distribution',
     nameZh: '上游運輸與配送',
     direction: '上游 (Upstream)',
-    shortDesc: '組織付費採購且由第三方執行之原物料或商品運輸、倉儲配送排放。',
+    shortDesc: '組織購買之產品由供應商運送至組織、及組織購買之第三方運輸／倉儲服務排放（車輛非組織擁有或控制）；判準是運輸對象為組織購買之產品或服務，不以組織直接付運費為限，運費含在售價或由供應商負擔仍屬之。',
     example: '供應商將鋼材委託第三方柴油貨運公司載送至工廠倉庫。',
     factoryStatus: '適用',
     factoryReason: '本廠委外貨運載運原料，有明確延噸公里運輸紀錄。',
-    schoolStatus: '尚待判斷',
-    schoolReason: '若由學校直接負擔物流運費則納入；目前暫列尚待判斷。',
+    schoolStatus: '適用',
+    schoolReason: '學校採購食材、影印紙等需供應商配送至校園，上游運輸活動存在；即使運費含在售價或由供應商負擔仍屬此類，目前未收集重量／里程資料不影響適用性。',
   },
   {
     number: 5,
@@ -163,31 +169,31 @@ export const SCOPE3_CATEGORIES: Scope3CategoryInfo[] = [
     factoryStatus: '適用',
     factoryReason: '本廠有完整年度高鐵出差延人公里統計。',
     schoolStatus: '尚待判斷',
-    schoolReason: '教職員研討會與出差紀錄須另行向人事/會計室彙整確認。',
+    schoolReason: '目前無法確認學校當年度是否有教職員因公出差（研討會、訪視等），故尚待判斷；若確認有出差，即使紀錄尚未向人事/會計室彙整仍屬適用。',
   },
   {
     number: 7,
     nameEn: 'Employee commuting',
     nameZh: '員工通勤',
     direction: '上游 (Upstream)',
-    shortDesc: '員工往返住家與工作場所所產生的交通排放（依組織特性，學校常另分列學生通勤）。',
+    shortDesc: '員工往返住家與工作場所所產生的交通排放。注意：學生通勤不是 GHG Protocol 類別 7 的原定義（員工通勤），是校園盤查的延伸作法，比照類別 7 分列教職員與學生兩組。',
     example: '員工騎機車、開自小客車、搭公車或捷運上下班。',
     factoryStatus: '適用',
     factoryReason: '已完成六種交通方式模擬問卷統計。',
     schoolStatus: '適用',
-    schoolReason: '學校區分教職員工通勤與學生通勤兩組資料進行盤查。',
+    schoolReason: '學校區分教職員工通勤與學生通勤兩組資料進行盤查；其中學生通勤屬校園盤查延伸、比照類別 7 歸類，非 GHG Protocol 類別 7 原定義。',
   },
   {
     number: 8,
     nameEn: 'Upstream leased assets',
-    nameZh: '上游資訊／上游租賃資產',
+    nameZh: '上游租賃資產',
     direction: '上游 (Upstream)',
     shortDesc: '組織承租且未納入 Scope 1、2（例如依選定之控制法已排除）的資產運作排放。',
     example: '向外部房東承租但未納入營運控制邊界之倉庫用電。',
     factoryStatus: '不適用',
-    factoryReason: '本廠所有廠區與倉庫皆屬自有且納入營運控制，無額外排除之承租資產。',
+    factoryReason: '本廠所有廠區與倉庫皆屬自有且納入營運控制，確認無額外排除之承租資產，活動不存在，故不適用。',
     schoolStatus: '不適用',
-    schoolReason: '模擬校舍與宿舍皆在學校營運控制範圍內，無額外上游租賃資產。',
+    schoolReason: '模擬校舍與宿舍皆在學校營運控制範圍內，確認無額外上游租賃資產，活動不存在，故不適用。',
   },
   {
     number: 9,
@@ -196,10 +202,10 @@ export const SCOPE3_CATEGORIES: Scope3CategoryInfo[] = [
     direction: '下游 (Downstream)',
     shortDesc: '售出產品離開組織後，由客戶或第三方自付運費之運輸與配送排放。',
     example: '客戶自行派車來工廠載運成品並運送至終端市場。',
-    factoryStatus: '尚待判斷',
-    factoryReason: '本廠成品主要採客戶自提，尚未建立完整下游配送里程調查。',
+    factoryStatus: '適用',
+    factoryReason: '本廠成品主要採客戶自提，客戶派車載運成品至終端市場的下游運輸活動確實存在；目前只是尚未建立下游配送里程調查，資料未收集不影響適用性。',
     schoolStatus: '不適用',
-    schoolReason: '大學以教育與研究服務為主，無實體商品下游配送行為。',
+    schoolReason: '大學以教育與研究服務為主，無實體商品銷售與下游配送行為，活動不存在，故不適用。',
   },
   {
     number: 10,
@@ -208,10 +214,10 @@ export const SCOPE3_CATEGORIES: Scope3CategoryInfo[] = [
     direction: '下游 (Downstream)',
     shortDesc: '售出之中間產品，由下游客戶進一步加工製造所產生之排放。',
     example: '金屬零件售予組裝廠後進行塗裝或焊接。',
-    factoryStatus: '尚待判斷',
-    factoryReason: '部分精密零件售予下游系統廠組裝，本基礎版尚未取得客戶加工數據。',
+    factoryStatus: '適用',
+    factoryReason: '部分精密零件售予下游系統廠進行組裝／加工，售出產品加工活動確實存在；目前只是尚未取得客戶加工數據，資料未收集不影響適用性。',
     schoolStatus: '不適用',
-    schoolReason: '學校無銷售需再加工之中間產品。',
+    schoolReason: '學校無銷售需再加工之中間產品，活動不存在，故不適用。',
   },
   {
     number: 11,
@@ -221,9 +227,9 @@ export const SCOPE3_CATEGORIES: Scope3CategoryInfo[] = [
     shortDesc: '終端使用者在使用組織所售出產品時直接或間接產生的排放。',
     example: '汽車製造廠售出燃油車後，車主行駛期間之尾氣排放。',
     factoryStatus: '不適用',
-    factoryReason: '本廠生產非直接耗能之機構零組件，使用階段無顯著直接排放。',
+    factoryReason: '本廠生產非直接耗能之機構零組件，產品本身在使用階段無直接排放活動，故不適用。',
     schoolStatus: '不適用',
-    schoolReason: '學校提供教育服務，無耗能實體商品銷售。',
+    schoolReason: '學校提供教育服務，無耗能實體商品銷售，活動不存在，故不適用。',
   },
   {
     number: 12,
@@ -232,10 +238,10 @@ export const SCOPE3_CATEGORIES: Scope3CategoryInfo[] = [
     direction: '下游 (Downstream)',
     shortDesc: '組織售出之產品於使用壽命結束後，廢棄處理或回收過程所產生的排放。',
     example: '包裝材或報廢零組件在消費者端進行掩埋或焚化。',
-    factoryStatus: '尚待判斷',
-    factoryReason: '需視未來產品生命週期評估（LCA）資料收集進度補充。',
+    factoryStatus: '適用',
+    factoryReason: '本廠售出之零組件與包裝材於使用壽命結束後終將被廢棄處理或回收，生命終期處理活動存在；目前只是尚未收集產品生命週期評估（LCA）資料，資料未收集不影響適用性。',
     schoolStatus: '不適用',
-    schoolReason: '學校無需追蹤售出實體商品之生命終期廢棄處理。',
+    schoolReason: '學校無售出實體商品，無生命終期廢棄處理活動，故不適用。',
   },
   {
     number: 13,
@@ -245,9 +251,9 @@ export const SCOPE3_CATEGORIES: Scope3CategoryInfo[] = [
     shortDesc: '組織擁有但出租給第三方運作之資產（且未納入組織 Scope 1、2）的排放。',
     example: '企業將閒置廠房出租給其他廠商營運。',
     factoryStatus: '不適用',
-    factoryReason: '本廠未將任何廠房或設備出租給外部單位。',
+    factoryReason: '本廠確認未將任何廠房或設備出租給外部單位，活動不存在，故不適用。',
     schoolStatus: '尚待判斷',
-    schoolReason: '若校內有獨立電表之外包商場或出租空間，應確認是否已納入 Scope 2 或轉列類別 13。',
+    schoolReason: '目前無法確認校內是否有出租／外包空間且未納入學校 Scope 1、2，故尚待判斷；若確認有此類空間，即使資料未收集仍屬適用。',
   },
   {
     number: 14,
@@ -257,9 +263,9 @@ export const SCOPE3_CATEGORIES: Scope3CategoryInfo[] = [
     shortDesc: '加盟主營運加盟店所產生的排放（適用於加盟總部）。',
     example: '連鎖咖啡品牌總部統計各加盟門市之電力與瓦斯排放。',
     factoryStatus: '不適用',
-    factoryReason: '本廠為一般製造廠，無特許經營／加盟業務。',
+    factoryReason: '本廠為一般製造廠，確認無特許經營／加盟業務，活動不存在，故不適用。',
     schoolStatus: '不適用',
-    schoolReason: '大學為教育機構，無特許經營／加盟業務。',
+    schoolReason: '大學為教育機構，確認無特許經營／加盟業務，活動不存在，故不適用。',
   },
   {
     number: 15,
@@ -269,23 +275,25 @@ export const SCOPE3_CATEGORIES: Scope3CategoryInfo[] = [
     shortDesc: '與組織投資活動（股權、債務、專案融資等）相關之被投資企業排放（常見於金融機構）。',
     example: '銀行或創投公司依持股或融資比例認列投資組合排放。',
     factoryStatus: '不適用',
-    factoryReason: '本廠無金融投資組合或未納入邊界之子公司投資。',
+    factoryReason: '本廠確認無金融投資組合或未納入邊界之子公司投資，活動不存在，故不適用。',
     schoolStatus: '不適用',
-    schoolReason: '模擬學校無大型股權投資事業須認列融資排放。',
+    schoolReason: '模擬情境中學校確認無須認列融資排放之股權／債務投資，活動不存在，故不適用。',
   },
 ];
 
 
 /** ISO 14064-1 台灣類別 1–6：與 GHG Protocol Scope 並行，學生兩種都要判斷。
  * 類別 1 對應 Scope 1、類別 2 對應 Scope 2；Scope 3 依性質分入類別 3（運輸）、
- * 類別 4（組織使用產品）、類別 5（產品使用）、類別 6（其他）。 */
+ * 類別 4（組織使用產品）、類別 5（使用組織產品：產品使用／加工／生命終期、
+ * 下游租賃、特許經營、投資等下游活動）、類別 6（其他間接）。
+ * 學生通勤歸類別 3 是校園盤查延伸（比照員工通勤），非類別定義原文。 */
 export const TAIWAN_CATEGORIES: { number: TaiwanCategory; nameZh: string; desc: string }[] = [
   { number: 1, nameZh: '直接排放', desc: '組織擁有或控制之排放源的直接排放（燃燒、製程、逸散）。' },
   { number: 2, nameZh: '輸入能源間接排放', desc: '外購電力、蒸汽、熱能、冷能等輸入能源的間接排放。' },
-  { number: 3, nameZh: '運輸間接排放', desc: '運輸造成的間接排放：貨運、商務旅行、員工與學生通勤等。' },
-  { number: 4, nameZh: '組織使用產品間接排放', desc: '組織使用之產品與服務的間接排放：採購、資本財、廢棄物處理等。' },
-  { number: 5, nameZh: '產品使用間接排放', desc: '組織產品在下游被使用時產生的間接排放。' },
-  { number: 6, nameZh: '其他間接排放', desc: '不屬於類別 2–5 的其他間接排放。' },
+  { number: 3, nameZh: '運輸間接排放', desc: '運輸造成的間接排放：上游與下游貨運配送、商務旅行、員工通勤、客戶與訪客運輸等。學生通勤歸此類是校園盤查延伸，比照員工通勤處理。' },
+  { number: 4, nameZh: '組織使用產品間接排放', desc: '組織使用之產品與服務的間接排放：採購商品與服務、資本財、營運廢棄物處理、上游租賃資產及其他服務等。判準是組織實際使用該產品／服務，不以組織直接付費為限——費用含在售價、由供應商或第三方負擔但由組織使用者，仍屬此類。' },
+  { number: 5, nameZh: '產品使用間接排放', desc: '使用組織產品產生的間接排放（下游）：售出產品使用、售出產品加工、售出產品生命終期處理、下游租賃資產、特許經營、投資等。' },
+  { number: 6, nameZh: '其他間接排放', desc: '其他間接排放：經逐項對照後不屬於類別 2–5 的間接排放，歸入此類並說明理由，不可把未檢視的項目直接丟進來。' },
 ];
 
 export interface Chapter1QuizQuestion {

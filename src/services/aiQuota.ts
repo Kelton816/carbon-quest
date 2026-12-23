@@ -5,11 +5,17 @@
  * 「換一位學生」產生新 sessionCode 後自動重新計數（代碼不符即歸零）。
  * 後端 Worker 同樣以 sessionCode 做每日 10 次上限防繞過，
  * 超限回 error: 'ai_daily_limit_exceeded'，前端轉固定提示。
- * 班級 20–30 人共用 IP 時，後端每 IP 每日 300 次仍夠用。
+ * 同一 session 同一題目另有每日 3 次上限（伺服器計，防重按同一題套話），
+ * 超限回 error: 'ai_source_daily_limit_exceeded'，前端轉固定提示，
+ * 不影響其他題目（仍受每日 10 次總上限）。
+ * 班級共用 IP：30 人 × 10 次 = 300 次，後端每 IP 每日 600 次、
+ * 全站每日 6000 次，整班不會集體撞牆；每 IP 每分鐘 20 次保留防濫用。
  */
 
 export const AI_DAILY_LIMIT = 10;
 export const AI_DAILY_LIMIT_ERROR = 'ai_daily_limit_exceeded';
+export const AI_SOURCE_DAILY_LIMIT = 3;
+export const AI_SOURCE_LIMIT_ERROR = 'ai_source_daily_limit_exceeded';
 export const AI_QUOTA_STORAGE_KEY = 'carbon-quest-ai-daily-usage';
 
 export interface AiDailyUsage {

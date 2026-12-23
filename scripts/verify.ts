@@ -148,8 +148,8 @@ function fullState(sources: EmissionSourceDefinition[], scene: 'factory' | 'scho
   return { entries, submittedZones: {}, zoneAudits: {}, inventoryAudit: null, selectedScope3Assessments: assessments };
 }
 // 稽核只看場景內來源（步行/自行車在 UI 被過濾，稽核傳入的也是過濾後清單）
-const factoryUi = FACTORY_SOURCES.filter((s) => s.commuteMode !== 'walk' && s.commuteMode !== 'bike');
-const schoolUi = SCHOOL_SOURCES.filter((s) => s.commuteMode !== 'walk' && s.commuteMode !== 'bike');
+const factoryUi = FACTORY_SOURCES;
+const schoolUi = SCHOOL_SOURCES;
 check('工廠整本稽核通過', auditFullInventory(FACTORY_ZONES, factoryUi, fullState(factoryUi, 'factory')).passed);
 check('學校整本稽核通過', auditFullInventory(SCHOOL_ZONES, schoolUi, fullState(schoolUi, 'school')).passed);
 check('類別3填尚待判斷不通過', !auditFullInventory(FACTORY_ZONES, factoryUi, fullState(factoryUi, 'factory', '尚待判斷')).passed);
@@ -349,7 +349,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   const css = fs.readFileSync(process.cwd() + '/src/styles/index.css', 'utf8');
   check('AI 框加大字體加大', css.includes('font-size: 15.5px') && css.includes('max-height: 62vh') && css.includes('minmax(330px, 1fr)'));
   const worker = fs.readFileSync(process.cwd() + '/backend/worker.js', 'utf8');
-  check('Worker prompt 逐項對應 v3', worker.includes('ai-hint-v3') && worker.includes('逐項對應') && worker.includes('studentAnswer'));
+  check('Worker prompt 逐項對應 v4', worker.includes('ai-hint-v4') && worker.includes('逐項對應') && worker.includes('studentAnswer'));
 }
 
 // 12. 提交前必填檢查：空白/未填完提交被擋，逐項列第幾題哪裡未完成；
@@ -414,8 +414,45 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   check('前端先查計數才發請求', hp.indexOf('isAiQuotaExhausted') < hp.indexOf('fetch(AI_HINT_ENDPOINT'));
   const wk = fs3.readFileSync(process.cwd() + '/backend/worker.js', 'utf8');
   check('後端session每日10次防繞過', wk.includes('perSessionPerDay: 10') && wk.includes('ai_daily_limit_exceeded') && wk.includes('bySession'));
-  check('後端IP每日300保留', wk.includes('perIpPerDay: 300'));
+  check('後端IP/全站每日450', wk.includes('perIpPerDay: 450') && wk.includes('globalPerDay: 450'));
 }
+
+// 14. 全面檢查 15 項修復防回歸（2026-12-23，Shen 授權全修）
+{
+  const fs4 = await import('node:fs');
+  const read = (f: string) => fs4.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const drawer = read('src/components/survey/SurveyDrawer.tsx');
+  check('白屏修復:表單本體hooks恆定', drawer.includes('SurveyDrawerForm') && drawer.includes('key={source.id}'));
+  const ctx4 = read('src/contexts/GameContext.tsx');
+  check('換學生清AI面板', ctx4.includes('aiGenerationRef') && /resetScene[\s\S]{0,800}aiTutor/.test(ctx4));
+  check('Scope3送出狀態持久化', ctx4.includes('scope3Submissions') && ctx4.includes('firstScore') && ctx4.includes('scope3_assessment_submit'));
+  check('舊存檔已通過重驗降級', ctx4.includes("e.status === 'passed'") && ctx4.includes("e.status = 'error'"));
+  check('AI請求帶sourceId', ctx4.includes('sourceId: source.id,'));
+  check('通勤六種含步行自行車', ALL.filter((s) => s.commuteMode === 'walk').length === 3 && ALL.filter((s) => s.commuteMode === 'bike').length === 3 &&
+    ALL.filter((s) => s.commuteMode === 'walk' || s.commuteMode === 'bike').every((s) => s.isApplicable !== false));
+  check('題數工廠20學校23', FACTORY_SOURCES.length === 20 && SCHOOL_SOURCES.length === 23);
+  const wk4 = read('backend/worker.js');
+  check('Worker防注入白名單', wk4.includes('sanitizeAiHintRequest') && wk4.includes('systemInstruction') && wk4.includes('學生資料開始'));
+  check('Worker同題每日3次', wk4.includes('perSessionSourcePerDay: 3') && wk4.includes('ai_source_daily_limit_exceeded'));
+  check('Worker sessionCode格式驗證', wk4.includes('S-(UNKNOWN|'));
+  const hp4 = read('src/services/hintProvider.ts');
+  check('AI限流排隊重試', hp4.includes('RETRY_WAITS_MS') && hp4.includes('rate limited') && hp4.includes('upstreamRateLimited'));
+  const cat = (n: number) => SCOPE3_CATEGORIES.find((c) => c.number === n)!;
+  check('Scope3類別9/10/12工廠適用', [9, 10, 12].every((n) => cat(n).factoryStatus === '適用'));
+  check('Scope3類別4學校適用', cat(4).schoolStatus === '適用');
+  check('類別8正名上游租賃資產', cat(8).nameZh === '上游租賃資產');
+  const css4 = read('src/styles/index.css');
+  check('手機響應式格線', css4.includes('responsive-grid-4') && css4.includes('minmax(0'));
+  check('字級無小於12px', !/font-size:\s*(9|10|11)(\.\d+)?px/.test(css4));
+  const results4 = read('src/pages/Results/ResultsView.tsx');
+  check('成果未完成稱小計', results4.includes('目前已完成項目小計'));
+  check('成果重驗不信任存檔', results4.includes('validateSurveyEntry'));
+  const inv4 = read('src/components/inventory/InventoryView.tsx');
+  check('總表分表防重複說明', inv4.includes('只計一次') || inv4.includes('不可重複'));
+  const val4 = read('src/engine/validation/surveyValidator.ts');
+  check('容差統一1%', val4.includes('withinTolerance') && val4.includes('0.01'));
+}
+
 
 console.log(failures === 0 ? '\n全部通過' : `\n${failures} 項失敗`);
 if (failures > 0) process.exit(1);

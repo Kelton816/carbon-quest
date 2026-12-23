@@ -25,9 +25,23 @@ interface Props {
   showKnownData?: boolean;
 }
 
-export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer', inlineSourceId, onInlineClose, showKnownData = true }) => {
+/**
+ * 外層只負責決定「開哪一題」；表單本體是獨立元件。
+ * 舊寫法在同一元件先 early return、後面才呼叫 useEffect，抽屜從關閉
+ * （sourceId=null）變開啟時 hooks 數量改變，React 直接丟錯整頁白屏
+ * （單據判讀／通勤／完整性檢查點開調查表即中）。拆開後表單 hooks 恆定。
+ */
+export const SurveyDrawer: React.FC<Props> = (props) => {
+  const { activeSurveySourceId, getSceneData } = useGame();
+  const sourceId = props.presentation === 'inline' ? props.inlineSourceId : activeSurveySourceId;
+  if (!sourceId) return null;
+  const source = getSceneData(props.sceneId).sources.find((s) => s.id === sourceId);
+  if (!source) return null;
+  return <SurveyDrawerForm key={source.id} {...props} source={source} />;
+};
+
+const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> = ({ sceneId, presentation = 'drawer', onInlineClose, showKnownData = true, source }) => {
   const {
-    activeSurveySourceId,
     closeSurvey,
     getSceneData,
     getEntry,
@@ -40,13 +54,7 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
   } = useGame();
 
   const inline = presentation === 'inline';
-  const sourceId = inline ? inlineSourceId : activeSurveySourceId;
-  if (!sourceId) return null;
-
-  const { sources, zones } = getSceneData(sceneId);
-  const source = sources.find((s) => s.id === sourceId);
-  if (!source) return null;
-
+  const { zones } = getSceneData(sceneId);
   const zone = zones.find((z) => z.id === source.zoneId);
   const entry = getEntry(sceneId, source.id);
   const calculation = calculateSourceEmission(source, entry);
@@ -103,8 +111,8 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
             <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 4 }}>來源：{source.dataSourceNote}</div>
           </div>}
 
-          {/* 教學引導 */}
-          {(guideMode || inline) && <div className={`${inline ? 'inline-step-guide' : 'guide-banner'}`}>
+          {/* 教學引導：設定關閉時區域盤查（inline）也要真的關，不可強制顯示 */}
+          {guideMode && <div className={`${inline ? 'inline-step-guide' : 'guide-banner'}`}>
             <Info size={16} style={{ flexShrink: 0, marginTop: 2 }} />
             <div><strong>第 {guideStep} 步 / 6：</strong>{[
               '先依設備用途、能源和資料來源辨識排放源類型。',
@@ -196,14 +204,14 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
           {commuteReady ? <div className="form-group">
             <label>4. 通勤活動數據</label>
             <div className="commute-input-grid">
-              <label>通勤人數<input type="number" min="0" className="form-control" value={entry.commuteHeadcountInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteHeadcountInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.headcount ?? 0} 人</small></label>
-              <label>單程距離（km）<input type="number" min="0" step="any" className="form-control" value={entry.commuteOneWayKmInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteOneWayKmInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.oneWayKm ?? 0} km</small></label>
-              <label>年度通勤天數<input type="number" min="0" className="form-control" value={entry.commuteDaysPerYearInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteDaysPerYearInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.daysPerYear ?? 0} 天</small></label>
-              {source.commuteMeta?.vehicleCount !== undefined && <label>車輛數<input type="number" min="0" className="form-control" value={entry.commuteVehicleCountInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteVehicleCountInput: e.target.value })} /><small>模擬資料：{source.commuteMeta.vehicleCount} 輛</small></label>}
+              <label>通勤人數<input type="text" inputMode="numeric" className="form-control" value={entry.commuteHeadcountInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteHeadcountInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.headcount ?? 0} 人</small></label>
+              <label>單程距離（km）<input type="text" inputMode="decimal" className="form-control" value={entry.commuteOneWayKmInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteOneWayKmInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.oneWayKm ?? 0} km</small></label>
+              <label>年度通勤天數<input type="text" inputMode="numeric" className="form-control" value={entry.commuteDaysPerYearInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteDaysPerYearInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.daysPerYear ?? 0} 天</small></label>
+              {source.commuteMeta?.vehicleCount !== undefined && <label>車輛數<input type="text" inputMode="numeric" className="form-control" value={entry.commuteVehicleCountInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteVehicleCountInput: e.target.value })} /><small>模擬資料：{source.commuteMeta.vehicleCount} 輛</small></label>}
             </div>
             <div className="calculation-data-note">年度延人公里 (p-km) 由系統計算：人數 (人) × 單程距離 (km/單程) × 2（來回） × 通勤天數 (天)。</div>
           </div> : <div className="form-row">
-            <div className="form-group"><label>4. 活動數據</label><input type="number" step="any" className="form-control" placeholder="輸入數值" value={entry.activityInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityInput: e.target.value })} /></div>
+            <div className="form-group"><label>4. 活動數據</label><input type="text" inputMode="decimal" className="form-control" placeholder="輸入數值（可貼上 180,000）" value={entry.activityInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityInput: e.target.value })} /></div>
             <div className="form-group"><label>活動數據單位</label>{fixedUnit ? <div className="form-control" aria-label="活動數據單位（固定）" style={{ display: 'flex', alignItems: 'center', background: 'var(--surface-alt)' }}>{formatUnitLabel(fixedUnit)}</div> : <select className="form-control" value={entry.activityUnitInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityUnitInput: e.target.value })}><option value="">-- 選擇單位 --</option>{unitOptions.map((u) => <option key={u} value={u}>{formatUnitLabel(u)}</option>)}</select>}</div>
           </div>}
 
@@ -326,7 +334,7 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
             {aiTutor?.loading && aiTutor.sourceId === source.id ? '思考中…' : getHintMode() === 'ai' ? 'AI 助教' : '固定提示'}
           </button>
           )}
-          <button type="button" className="btn" onClick={closeSurvey}>
+          <button type="button" className="btn" onClick={() => inline ? onInlineClose?.() : closeSurvey()}>
             暫存並關閉
           </button>
           <button

@@ -14,6 +14,7 @@ import { formatUnitLabel, getUnitConversion } from '../../engine/unitConversion/
 import { getSourceAuditStatus } from '../../engine/inventoryAudit/inventoryAuditor';
 import { calculateSourceEmission } from '../../engine/calculations/sourceCalculator';
 import { SceneId } from '../../types';
+import { validateSurveyEntry } from '../../engine/validation/surveyValidator';
 
 interface Props {
   sceneId: SceneId;
@@ -34,6 +35,15 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
   const state = sceneStates[sceneId];
   const org = sceneId === 'factory' ? FACTORY_ORG_INFO : SCHOOL_ORG_INFO;
   const audit = state.inventoryAudit;
+  // 不信任存檔 status/audit：顯示時逐項以 validator 重驗。
+  const revalidatedPassed = new Map(
+    sources.map((src) => {
+      const entry = getEntry(sceneId, src.id);
+      return [src.id, entry.isIncluded === true && validateSurveyEntry(src, entry).passed] as const;
+    })
+  );
+  const allRevalidatedPassed = sources.every((src) => revalidatedPassed.get(src.id));
+  const auditStale = audit?.passed === true && !allRevalidatedPassed;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -47,6 +57,7 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
             <div style={{ fontSize: 13, color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', gap: 2 }}>
               <div><strong>盤查年度：</strong>{org.inventoryYear} ｜ <strong>組織邊界：</strong>{org.orgBoundary}</div>
               <div><strong>盤查邊界：</strong>{org.reportingBoundary}</div>
+              <div>電力防重複計算：總表／主電表項目只計該生產線或該大樓的用電，分表項目是其他區域的用電，各項目範圍互不重疊、同一度電只計一次；實務上若總表已包含分表範圍，必須二擇一，不可把總表與分表重複加總。</div>
             </div>
           </div>
 
@@ -62,8 +73,13 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
           </div>
         </div>
 
-        {/* Full Audit Result Summary */}
-        {audit && (
+        {/* Full Audit Result Summary（舊存檔的通過結論須經重驗，失效就要求重跑） */}
+        {auditStale && (
+          <div style={{ marginTop: 14, padding: 14, borderRadius: 10, border: '1px solid #fcd34d', background: 'var(--amber-light)', fontSize: 13 }}>
+            先前整本清冊總檢查的「通過」結果已失效（答案已變更，或舊存檔狀態與現行判分不符），請重新執行整本清冊總檢查。
+          </div>
+        )}
+        {audit && !auditStale && (
           <div
             style={{
               marginTop: 14,
@@ -126,6 +142,7 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
                 const zone = zones.find((z) => z.id === src.zoneId);
                 const entry = getEntry(sceneId, src.id);
                 const status = getSourceAuditStatus(src, state);
+                const passedNow = revalidatedPassed.get(src.id) === true;
                 const factor = EF_BY_ID[entry.selectedFactorId];
                 const calculation = calculateSourceEmission(src, entry);
                 const conv = getUnitConversion(
@@ -146,11 +163,11 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
                   <tr key={src.id}>
                     <td>
                       <div style={{ fontWeight: 700 }}>{src.code}</div>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{zone?.shortName}</div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{zone?.shortName}</div>
                     </td>
                     <td>
                       <strong>{src.name}</strong>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{entry.status === 'passed' ? `${src.sourceCategory}・` : ''}{src.energyOrFuelType}</div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{passedNow ? `${src.sourceCategory}・` : ''}{src.energyOrFuelType}</div>
                     </td>
                     <td>
                       <span className={`badge ${statusBadge}`}>{status}</span>
@@ -183,24 +200,24 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
                       {entry.selectedFactorId && EF_BY_ID[entry.selectedFactorId] ? (
                         <div>
                           {EF_BY_ID[entry.selectedFactorId].value} {EF_BY_ID[entry.selectedFactorId].unit}
-                          <div style={{ color: 'var(--text-muted)' }}>{EF_BY_ID[entry.selectedFactorId].applicableYear}・{EF_BY_ID[entry.selectedFactorId].version}・{EF_BY_ID[entry.selectedFactorId].status}</div>
+                          <div style={{ color: 'var(--text-muted)' }}>年份：{EF_BY_ID[entry.selectedFactorId].applicableYear}・版本：{EF_BY_ID[entry.selectedFactorId].version}・狀態：{EF_BY_ID[entry.selectedFactorId].status}</div>
                           <button type="button" className="btn btn-sm" onClick={() => openSourceModal(EF_BY_ID[entry.selectedFactorId].id)}><FileText size={12} />資料來源</button>
                         </div>
                       ) : (
                         <span style={{ color: 'var(--text-muted)' }}>未選</span>
                       )}
                     </td>
-                    <td style={{ fontSize: 11, minWidth: 230 }}>
+                    <td className="formula-text" style={{ fontSize: 12, minWidth: 180 }}>
                       {calculation?.supported ? calculation.formula.map((line, i) => <div key={i}>{line}</div>) : '—'}
                       {calculation && !calculation.supported && <span className="calculation-error">{calculation.error}</span>}
                     </td>
                     <td style={{ fontWeight: 700 }}>
-                      {entry.status === 'passed' && calculation?.supported ? calculation.tCO2e.toFixed(3) : '—'}
+                      {passedNow && calculation?.supported ? calculation.tCO2e.toFixed(3) : '—'}
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         <button type="button" className="btn btn-sm" onClick={() => openSurvey(src.id)}>
-                          {entry.status === 'passed' ? '修正' : '調查'}
+                          {passedNow ? '修正' : '調查'}
                         </button>
                         {factor && (
                           <button type="button" className="btn btn-sm" onClick={() => openSourceModal(factor.id)}>

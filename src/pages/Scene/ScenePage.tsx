@@ -24,7 +24,7 @@ const STAGES = [
 ] as const;
 
 export const ScenePage: React.FC<Props> = ({ sceneId }) => {
-  const { route, navigate, getSceneData, sceneStates, runZoneAudit, runFullAudit, guideMode } = useGame();
+  const { route, navigate, getSceneData, sceneStates, runZoneAudit, runFullAudit, guideMode, scope3Submissions } = useGame();
   const { zones, sources } = getSceneData(sceneId);
   const org = sceneId === 'factory' ? FACTORY_ORG_INFO : SCHOOL_ORG_INFO;
   const regionalZones = (sceneId === 'factory' ? FACTORY_ZONES : SCHOOL_ZONES).filter((z) => !z.isCommuteZone);
@@ -53,8 +53,15 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
 
   useEffect(() => {
     if (!selectedZone || route.page !== 'scene' || route.scene !== sceneId) return;
-    if (route.zoneId !== selectedZone.id) navigate({ page: 'scene', scene: sceneId, tab: activeTab, zoneId: selectedZone.id });
+    // 補齊 zoneId 是修正目前頁，用 replace 才不會讓瀏覽器上一頁卡在同頁。
+    if (route.zoneId !== selectedZone.id) navigate({ page: 'scene', scene: sceneId, tab: activeTab, zoneId: selectedZone.id }, { replace: true });
   }, [activeTab, navigate, route, sceneId, selectedZone]);
+
+  // 關閉表單（selectedSourceId=''）後換區／換場景，新區表單要重新出現，
+  // 不能沿用上一區的關閉狀態或選到的項目。
+  useEffect(() => {
+    setSelectedSourceId(null);
+  }, [sceneId, selectedZone.id]);
 
   const setStage = (tab: SceneStage) => {
     navigate({ page: 'scene', scene: sceneId, tab, zoneId: selectedZone.id });
@@ -63,7 +70,11 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
 
   const currentAreaIndex = Math.max(0, regionalZones.findIndex((zone) => zone.id === selectedZone.id));
   const doneAreas = areaStatus.filter((item) => item.done).length;
-  const docsComplete = docSources.every((source) => state.entries[source.id]?.status === 'passed') &&
+  // Scope 3 完成勾勾送出後才顯示：未送出／改了未重新送出時，即使判斷全對
+  // 也不即時亮完成，避免逐格改到勾勾出現為止試答案。
+  const scope3Submission = scope3Submissions[sceneId];
+  const docsComplete = scope3Submission.submitted && !scope3Submission.needsResubmit &&
+    docSources.every((source) => state.entries[source.id]?.status === 'passed') &&
     SCOPE3_CATEGORIES.every((category) => state.selectedScope3Assessments[category.number] === (sceneId === 'school' ? category.schoolStatus : category.factoryStatus));
   const commuteComplete = commuteSources.length > 0 && commuteSources.every((source) => state.entries[source.id]?.status === 'passed');
   const phaseDone: Record<string, boolean> = {
@@ -166,6 +177,32 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
       {activeTab === 'commute' && <div className="workflow-panel"><div className="phase-intro"><h3>第三階段・通勤調查</h3><p>依模擬問卷記錄人數、單程距離和年度通勤天數，系統計算延人公里並即時計算排放。</p><span className="badge badge-muted">已完成 {commuteSources.filter((source) => state.entries[source.id]?.status === 'passed').length}/{commuteSources.length} 項</span></div><CommuteView sceneId={sceneId} /></div>}
       {activeTab === 'inventory' && <div className="workflow-panel"><div className="phase-intro"><h3>第四階段・完整性檢查</h3><p>檢查區域調查、15 類 Scope 3 評估和通勤紀錄，找出未辨識或未通過的項目。</p><button type="button" className="btn btn-primary" onClick={() => runFullAudit(sceneId)}><ClipboardCheck size={15} />執行整本清冊檢查</button></div><InventoryView sceneId={sceneId} onGoToResults={() => setStage('results')} /></div>}
       {activeTab === 'results' && <div className="workflow-panel"><div className="phase-intro"><h3>第五階段・成果與圖表</h3><p>成果僅以系統計算並通過檢查的紀錄彙總。</p></div><ResultsView sceneId={sceneId} /></div>}
+
+      {/* 階段／區域完成後給明確的下一步，不必自己找上方流程列 */}
+      {activeTab === 'area' && (areaStatus[currentAreaIndex].done || areaStatus[currentAreaIndex].empty) && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
+          {currentAreaIndex < regionalZones.length - 1 ? (
+            <button type="button" className="btn btn-primary" onClick={() => selectZone(regionalZones[currentAreaIndex + 1].id)}>
+              下一區：{regionalZones[currentAreaIndex + 1].shortName}<ChevronRight size={16} />
+            </button>
+          ) : phaseDone.area ? (
+            <button type="button" className="btn btn-primary" onClick={() => setStage('scope3')}>
+              下一階段：單據判讀<ChevronRight size={16} />
+            </button>
+          ) : null}
+        </div>
+      )}
+      {activeTab !== 'area' && activeTab !== 'results' && phaseDone[activeTab] && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setStage(STAGES[STAGES.findIndex((stage) => stage.id === activeTab) + 1].id as SceneStage)}
+          >
+            下一階段：{STAGES[STAGES.findIndex((stage) => stage.id === activeTab) + 1].title}<ChevronRight size={16} />
+          </button>
+        </div>
+      )}
       {activeTab !== 'area' && <SurveyDrawer sceneId={sceneId} />}
     </div>
   );

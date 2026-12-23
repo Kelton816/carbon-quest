@@ -121,7 +121,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     scene: 'school',
     zoneId: 's_teaching',
     name: '教學大樓外購電力',
-    equipmentName: '教學大樓（主校區高壓電表）',
+    equipmentName: '教學大樓（主校區高壓契約・教學大樓分表，不含行政／圖書館／中央空調分表）',
     purpose: '教室照明、電腦教室、投影設備與冷氣',
     sourceCategory: '外購電力',
     energyOrFuelType: '台電高壓電力',
@@ -628,9 +628,8 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     expectedScope: 'Scope 3',
     expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
-    isApplicable: false,
-    notApplicableReason: '步行不產生燃料燃燒排放，係數為 0。',
-    rawActivityValue: 0,
+    isApplicable: true, // 零排放也要記錄人數與里程並判分，排放量 0
+    rawActivityValue: 4400, // 10 * 1 * 2 * 220（延人公里，排放係數 0）
     rawActivityUnit: 'p-km',
     calcActivityUnit: 'p-km',
     gasType: '無直接排放',
@@ -666,9 +665,8 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     expectedScope: 'Scope 3',
     expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
-    isApplicable: false,
-    notApplicableReason: '自行車不產生燃料燃燒排放，係數為 0。',
-    rawActivityValue: 0,
+    isApplicable: true, // 零排放也要記錄人數與里程並判分，排放量 0
+    rawActivityValue: 8800, // 8 * 2.5 * 2 * 220（延人公里，排放係數 0）
     rawActivityUnit: 'p-km',
     calcActivityUnit: 'p-km',
     gasType: '無直接排放',
@@ -866,9 +864,8 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     expectedScope: 'Scope 3',
     expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
-    isApplicable: false,
-    notApplicableReason: '步行屬人力移動，不產生燃燒排放，係數為 0。',
-    rawActivityValue: 0,
+    isApplicable: true, // 零排放也要記錄人數與里程並判分，排放量 0
+    rawActivityValue: 34560, // 120 * 0.8 * 2 * 180（延人公里，排放係數 0）
     rawActivityUnit: 'p-km',
     calcActivityUnit: 'p-km',
     gasType: '無直接排放',
@@ -904,9 +901,8 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     expectedScope: 'Scope 3',
     expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
-    isApplicable: false,
-    notApplicableReason: '自行車不產生燃燒排放，係數為 0。',
-    rawActivityValue: 0,
+    isApplicable: true, // 零排放也要記錄人數與里程並判分，排放量 0
+    rawActivityValue: 57600, // 80 * 2 * 2 * 180（延人公里，排放係數 0）
     rawActivityUnit: 'p-km',
     calcActivityUnit: 'p-km',
     gasType: '無直接排放',

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { AlertCircle, CheckCircle2, FileText, Info } from 'lucide-react';
 import { useGame } from '../../contexts/GameContext';
 import { SCOPE3_CATEGORIES } from '../../data/theory/theoryData';
@@ -15,14 +15,19 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
     openSurvey,
     sceneStates,
     setScope3Assessment,
+    scope3Submissions,
+    submitScope3Assessments,
     guideMode,
     openSourceModal,
   } = useGame();
 
   const { sources } = getSceneData(sceneId);
   const docSources = sources.filter((s) => !!s.documentRef);
-  // 建議判定與原因在學生送出判斷後才顯示，避免照抄答案。
-  const [assessmentsSubmitted, setAssessmentsSubmitted] = useState(false);
+  // 送出狀態存在 GameContext 並隨進度存 localStorage：離開分頁再回來不消失。
+  // 未送出／改了未重新送出前不顯示對錯，避免逐格試答案；送出後只顯示對錯，
+  // 不直接給正確判定照抄（答對的類別才附判定原因說明）。
+  const submission = scope3Submissions[sceneId];
+  const assessmentsSubmitted = submission.submitted && !submission.needsResubmit;
   const allAssessed = SCOPE3_CATEGORIES.every(
     (cat) => sceneStates[sceneId].selectedScope3Assessments[cat.number]
   );
@@ -114,8 +119,15 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
           Scope 3 完整 15 類別適用性檢核（{sceneId === 'factory' ? '一般工廠' : '國立X大學'}）
         </h3>
         <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)' }}>
-          依據組織實際活動與邊界區分「適用 / 不適用 / 尚待判斷」。活動存在但資料還沒收集，仍是「適用」。全部判斷完按「送出適用性判斷」，才會顯示建議判定與原因。
+          依據組織實際活動與邊界區分「適用 / 不適用 / 尚待判斷」。活動存在但資料還沒收集，仍是「適用」。全部判斷完按「送出適用性判斷」後才會顯示每一類對錯（不直接給正確判定）；首次送出成績會被記錄，送出後若修改答案，必須重新送出才會再顯示對錯。
         </p>
+        {submission.firstScore !== null && (
+          <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)' }}>
+            首次送出成績：{submission.firstScore} / 15
+            {assessmentsSubmitted && submission.lastScore !== null ? `・本次送出：${submission.lastScore} / 15` : ''}
+            {submission.needsResubmit ? '・已修改答案，請重新送出' : ''}
+          </p>
+        )}
 
         <div className="data-table-wrap">
           <table className="data-table">
@@ -124,8 +136,8 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
                 <th>類別</th>
                 <th>名稱</th>
                 <th>您的判斷</th>
-                {assessmentsSubmitted && <th>建議判定</th>}
-                {assessmentsSubmitted && <th>判定原因說明</th>}
+                {assessmentsSubmitted && <th>結果</th>}
+                {assessmentsSubmitted && <th>說明</th>}
               </tr>
             </thead>
             <tbody>
@@ -147,7 +159,6 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
                         style={{ padding: '4px 8px', fontSize: 12.5, minWidth: 110 }}
                         value={chosen}
                         onChange={(e) => {
-                          setAssessmentsSubmitted(false);
                           setScope3Assessment(
                             sceneId,
                             cat.number,
@@ -163,19 +174,20 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
                     </td>
                     {assessmentsSubmitted && (
                       <td>
-                        <span
-                          className={`badge ${
-                            suggested === '適用' ? 'badge-ok' : suggested === '尚待判斷' ? 'badge-warn' : 'badge-muted'
-                          }`}
-                        >
-                          {suggested}
-                        </span>
-                        {chosen !== suggested && (
-                          <div style={{ fontSize: 11.5, color: 'var(--red)', marginTop: 4 }}>與您的判斷不同，請再想想</div>
+                        {chosen === suggested ? (
+                          <span className="badge badge-ok"><CheckCircle2 size={12} /> 正確</span>
+                        ) : (
+                          <span className="badge badge-err"><AlertCircle size={12} /> 需再想</span>
                         )}
                       </td>
                     )}
-                    {assessmentsSubmitted && <td style={{ fontSize: 12.5 }}>{reason}</td>}
+                    {assessmentsSubmitted && (
+                      <td style={{ fontSize: 12.5 }}>
+                        {chosen === suggested
+                          ? reason
+                          : '這一類的判斷還不正確，請依組織實際活動與邊界再想想；修改後需重新送出，才會再顯示對錯。'}
+                      </td>
+                    )}
                   </tr>
                 );
               })}
@@ -187,9 +199,15 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
             type="button"
             className="btn btn-primary"
             disabled={!allAssessed || assessmentsSubmitted}
-            onClick={() => setAssessmentsSubmitted(true)}
+            onClick={() => submitScope3Assessments(sceneId)}
           >
-            {assessmentsSubmitted ? '已送出，可對照建議判定' : allAssessed ? '送出適用性判斷' : '15 類全部判斷後才能送出'}
+            {assessmentsSubmitted
+              ? `已送出（本次 ${submission.lastScore ?? 0} / 15）`
+              : !allAssessed
+                ? '15 類全部判斷後才能送出'
+                : submission.needsResubmit || submission.submissionCount > 0
+                  ? '重新送出適用性判斷'
+                  : '送出適用性判斷'}
           </button>
         </div>
       </div>

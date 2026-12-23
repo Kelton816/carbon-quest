@@ -19,6 +19,8 @@ import { getSessionCode } from './eventLogger';
 import {
   AI_DAILY_LIMIT,
   AI_DAILY_LIMIT_ERROR,
+  AI_SOURCE_DAILY_LIMIT,
+  AI_SOURCE_LIMIT_ERROR,
   getAiDailyUsage,
   isAiQuotaExhausted,
   recordAiUse,
@@ -40,6 +42,9 @@ export interface HintIssue {
 }
 
 export interface HintContext {
+  /** 題目 id（可選）：後端以 session+題目計每日 3 次上限；
+   * 未傳時後端以題名+設備名辨識同一題。 */
+  sourceId?: string;
   sourceName: string;
   equipmentName: string;
   purpose: string;
@@ -115,6 +120,28 @@ function quotaExhaustedResult(context: HintContext): HintResult {
   };
 }
 
+/** 本題今日 AI 次數用完（同題每日 3 次，伺服器計）：轉固定提示，其他題目不受影響。 */
+function sourceQuotaExhaustedResult(context: HintContext): HintResult {
+  return {
+    text: `這一題今日 AI 助教次數已用完（同一題每天 ${AI_SOURCE_DAILY_LIMIT} 次），以下改給固定提示；其他題目仍可問 AI 助教：\n${context.fixedHint}`,
+    source: 'fixed',
+    label: '固定提示（本題今日 AI 次數已用完）',
+  };
+}
+
+/**
+ * 送出前把欄位收斂到後端白名單上限內（後端超長直接拒絕 400）：
+ * 正常教材欄位遠低於上限，這裡只防學生填超長活動數據之類被誤擋。
+ */
+function clampText(value: string | undefined, maxLength: number): string {
+  return (value ?? '').slice(0, maxLength);
+}
+
+function clampInt(value: number, min: number, max: number): number {
+  const n = Number.isFinite(value) ? Math.floor(value) : min;
+  return Math.min(max, Math.max(min, n));
+}
+
 export async function requestHint(context: HintContext): Promise<HintResult> {
   if (getHintMode() === 'fixed') {
     return { text: context.fixedHint, source: 'fixed', label: '固定提示' };
@@ -124,6 +151,11 @@ export async function requestHint(context: HintContext): Promise<HintResult> {
   if (isAiQuotaExhausted(getAiDailyUsage(sessionCode))) {
     return quotaExhaustedResult(context);
   }
+  // 上課集中時段 30 人可能同時按 AI，Google 免費版每分鐘 15 次：
+  // 遇限流（429 rate limited / 上游 429）自動排隊重試，等幾秒再送，
+  // 不要立刻變固定提示。每日/同題上限不重試（重試也沒用）。
+  const RETRY_WAITS_MS = [3000, 6000, 12000];
+  for (let attempt = 0; ; attempt++) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
@@ -132,13 +164,22 @@ export async function requestHint(context: HintContext): Promise<HintResult> {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         sessionCode,
-        sourceName: context.sourceName,
-        equipmentName: context.equipmentName,
-        purpose: context.purpose,
-        teachingObservation: context.teachingObservation,
-        guideStep: context.guideStep,
-        attemptLevel: context.attemptLevel,
-        issues: context.issues,
+        sourceId: context.sourceId,
+        sourceName: clampText(context.sourceName, 80),
+        equipmentName: clampText(context.equipmentName, 80),
+        purpose: clampText(context.purpose, 200),
+        teachingObservation: clampText(context.teachingObservation, 300),
+        guideStep: clampInt(context.guideStep, 1, 6),
+        attemptLevel: clampInt(context.attemptLevel, 0, 20),
+        issues: context.issues.slice(0, 12).map((iss) => ({
+          dimension: clampText(iss.dimension, 40),
+          field: clampText(iss.field, 40),
+          step: clampInt(iss.step ?? 0, 0, 6),
+          question: clampText(iss.question, 60),
+          studentAnswer: clampText(iss.studentAnswer, 80),
+          message: clampText(iss.message, 200),
+          reason: clampText(iss.reason, 300),
+        })),
       }),
       signal: controller.signal,
     });
@@ -155,6 +196,18 @@ export async function requestHint(context: HintContext): Promise<HintResult> {
       setAiDailyUsage({ ...getAiDailyUsage(sessionCode), count: AI_DAILY_LIMIT });
       return quotaExhaustedResult(context);
     }
+    // 同一題每日上限（伺服器計）：轉固定提示，不同步每日總計數（其他題目還能問）。
+    if (data?.error === AI_SOURCE_LIMIT_ERROR) {
+      return sourceQuotaExhaustedResult(context);
+    }
+    const rateLimited =
+      res.status === 429 && typeof data?.error === 'string' && data.error.startsWith('rate limited') && !data.error.includes('daily');
+    const upstreamRateLimited = res.status === 502 && (data as { status?: number } | null)?.status === 429;
+    if ((rateLimited || upstreamRateLimited) && attempt < RETRY_WAITS_MS.length) {
+      clearTimeout(timer);
+      await new Promise((r) => setTimeout(r, RETRY_WAITS_MS[attempt] + Math.random() * 2000));
+      continue;
+    }
     if (!res.ok) throw new Error(`ai-hint ${res.status}`);
     if (!data?.ok || !data.hint || !data.hint.trim()) throw new Error('ai-hint empty');
     recordAiUse(sessionCode, data.aiUsage?.used);
@@ -169,5 +222,6 @@ export async function requestHint(context: HintContext): Promise<HintResult> {
     return { text: context.fixedHint, source: 'fixed', label: '固定提示（AI 助教連不上）' };
   } finally {
     clearTimeout(timer);
+  }
   }
 }

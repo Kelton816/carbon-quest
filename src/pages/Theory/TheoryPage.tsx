@@ -162,7 +162,7 @@ export const TheoryPage: React.FC = () => {
           {/* 單元一：認識氣候變遷 */}
           <div className="card">
             <h2 style={{ margin: '0 0 12px', fontSize: 20 }}>單元一：認識氣候變遷</h2>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 12 }}>
+            <div className="responsive-grid-4" style={{ gap: 12 }}>
               {[
                 { t: '氣候變遷', d: '指全球或區域氣候模式（溫度、降雨、風場等）在數十年以上的長期顯著變化。' },
                 { t: '全球暖化', d: '地表與海洋平均氣溫長期上升的現象，是氣候變遷最核心的趨勢。' },
@@ -180,14 +180,14 @@ export const TheoryPage: React.FC = () => {
           {/* 單元二：認識溫室效應（互動 SVG） */}
           <div className="card">
             <h2 style={{ margin: '0 0 12px', fontSize: 20 }}>單元二：認識溫室效應（點擊元素查看說明）</h2>
-            <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: 18, alignItems: 'center' }}>
+            <div className="responsive-split">
               <svg viewBox="0 0 600 240" style={{ width: '100%', background: 'linear-gradient(180deg, #dff0fb 0%, #eef7f2 100%)', borderRadius: 12, border: '1px solid var(--border)' }}>
                 {/* Sun */}
                 <g onClick={() => setGhHotspot('sun')} style={{ cursor: 'pointer' }}>
                   <circle cx="85" cy="68" r="36" fill="#fbbf24" stroke={ghHotspot === 'sun' ? '#b45309' : '#f59e0b'} strokeWidth={ghHotspot === 'sun' ? 4 : 2} />
                   <text x="85" y="73" textAnchor="middle" fontSize="13" fontWeight="700" fill="#78350f">太陽</text>
                   <line x1="125" y1="88" x2="275" y2="168" stroke="#f59e0b" strokeWidth="3.5" strokeDasharray="7 4" />
-                  <text x="175" y="108" fontSize="11" fill="#b45309" fontWeight="600">短波太陽輻射</text>
+                  <text x="175" y="108" fontSize="12" fill="#b45309" fontWeight="600">短波太陽輻射</text>
                 </g>
 
                 {/* Atmosphere band */}
@@ -199,12 +199,12 @@ export const TheoryPage: React.FC = () => {
                 {/* Human GHG particles */}
                 <g onClick={() => setGhHotspot('human')} style={{ cursor: 'pointer' }}>
                   <circle cx="290" cy="126" r="14" fill="#ef4444" opacity="0.85" stroke={ghHotspot === 'human' ? '#7f1d1d' : 'none'} strokeWidth="3" />
-                  <text x="290" y="130" textAnchor="middle" fontSize="10" fill="#fff" fontWeight="700">CO₂</text>
+                  <text x="290" y="130" textAnchor="middle" fontSize="12" fill="#fff" fontWeight="700">CO₂</text>
                   <circle cx="365" cy="122" r="14" fill="#f97316" opacity="0.85" stroke={ghHotspot === 'human' ? '#7f1d1d' : 'none'} strokeWidth="3" />
-                  <text x="365" y="126" textAnchor="middle" fontSize="10" fill="#fff" fontWeight="700">CH₄</text>
+                  <text x="365" y="126" textAnchor="middle" fontSize="12" fill="#fff" fontWeight="700">CH₄</text>
                   <circle cx="430" cy="134" r="14" fill="#8b5cf6" opacity="0.85" stroke={ghHotspot === 'human' ? '#7f1d1d' : 'none'} strokeWidth="3" />
-                  <text x="430" y="138" textAnchor="middle" fontSize="10" fill="#fff" fontWeight="700">N₂O</text>
-                  <text x="365" y="156" textAnchor="middle" fontSize="10.5" fill="#991b1b" fontWeight="600">人為排放增加 → 留住更多熱能</text>
+                  <text x="430" y="138" textAnchor="middle" fontSize="12" fill="#fff" fontWeight="700">N₂O</text>
+                  <text x="365" y="156" textAnchor="middle" fontSize="12" fill="#991b1b" fontWeight="600">人為排放增加 → 留住更多熱能</text>
                 </g>
 
                 {/* Earth surface */}
@@ -250,7 +250,7 @@ export const TheoryPage: React.FC = () => {
                 查看 AR5 GWP 依據
               </button>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+            <div className="responsive-grid-2">
               {SEVEN_GHGS.map((gas) => {
                 const isOpen = expandedGas === gas.id;
                 return (
@@ -282,7 +282,7 @@ export const TheoryPage: React.FC = () => {
                         <span style={{ fontWeight: 800, color: gas.color, fontSize: 16, minWidth: 52 }}>{gas.formula}</span>
                         <div>
                           <div style={{ fontWeight: 700, fontSize: 14.5 }}>{gas.nameZh}</div>
-                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{gas.nameEn}</div>
+                          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{gas.nameEn}</div>
                         </div>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -318,7 +318,7 @@ export const TheoryPage: React.FC = () => {
                 return (
                   <div key={q.id} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 14, background: 'var(--surface-alt)' }}>
                     <div style={{ fontWeight: 700, marginBottom: 10 }}>Q{idx + 1}. {q.question}</div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    <div className="responsive-grid-2" style={{ gap: 8 }}>
                       {q.options.map((opt) => (
                         <button
                           key={opt.id}
@@ -391,7 +391,8 @@ export const TheoryPage: React.FC = () => {
       {/* === CHAPTER 2 === */}
       {chapter === 2 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 14 }}>
+          <h2 style={{ margin: 0, fontSize: 20 }}>單元一：認識 Scope 1、2、3</h2>
+          <div className="responsive-grid-3">
             <div className="card" style={{ borderTop: '4px solid #ea580c' }}>
               <span className="badge badge-s1">Scope 1</span>
               <h3 style={{ margin: '8px 0' }}>直接溫室氣體排放</h3>
@@ -436,7 +437,7 @@ export const TheoryPage: React.FC = () => {
           <div className="card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
               <div>
-                <h2 style={{ margin: 0, fontSize: 20 }}>單元四：Scope 拖曳分類互動練習</h2>
+                <h2 style={{ margin: 0, fontSize: 20 }}>單元二：Scope 拖曳分類互動練習</h2>
                 <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
                   將左側活動卡片拖曳至右側 Scope 1 / 2 / 3 區域（亦可使用卡片內快捷按鈕指派）
                 </span>
@@ -483,13 +484,13 @@ export const TheoryPage: React.FC = () => {
                   >
                     <div style={{ fontWeight: 700, fontSize: 13.5 }}>{item.label}</div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 6 }}>{item.detail}</div>
-                    <div style={{ display: 'flex', gap: 4 }}>
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                       {(['Scope 1', 'Scope 2', 'Scope 3'] as ScopeType[]).map((s) => (
                         <button
                           key={s}
                           type="button"
                           className="btn btn-sm"
-                          style={{ padding: '2px 7px', fontSize: 11.5 }}
+                          style={{ flex: '1 1 0', padding: '8px 4px' }}
                           onClick={() => assignScope(item.id, s)}
                         >
                           {s}
@@ -506,7 +507,7 @@ export const TheoryPage: React.FC = () => {
               </div>
 
               {/* Drop zones */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
+              <div className="responsive-grid-3" style={{ gap: 12 }}>
                 {(['Scope 1', 'Scope 2', 'Scope 3'] as ScopeType[]).map((scope) => {
                   const items = SCOPE_DRAG_ITEMS.filter((it) => theoryState.ch2DragAssignments[it.id] === scope);
                   return (
@@ -555,7 +556,7 @@ export const TheoryPage: React.FC = () => {
                                 <strong style={{ fontSize: 13 }}>{item.label}</strong>
                                 <button
                                   type="button"
-                                  style={{ border: 'none', background: 'none', cursor: 'pointer', fontSize: 12, color: 'var(--text-muted)' }}
+                                  style={{ border: 'none', background: 'none', cursor: 'pointer', fontSize: 12, color: 'var(--text-muted)', minWidth: 40, minHeight: 40 }}
                                   onClick={() => assignScope(item.id, '')}
                                   title="移回待分類"
                                 >
@@ -603,7 +604,8 @@ export const TheoryPage: React.FC = () => {
                       <td><strong>類別 {cat.number}</strong></td>
                       <td>{cat.direction}</td>
                       <td>
-                        <strong>{cat.nameZh}</strong>
+                        {/* 類別 8 正名「上游租賃資產」；theoryData.ts 的 nameZh 誤植「上游資訊／」待主 agent 修正後可移除此覆寫 */}
+                        <strong>{cat.number === 8 ? '上游租賃資產' : cat.nameZh}</strong>
                         <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{cat.nameEn}</div>
                       </td>
                       <td>{cat.shortDesc}</td>
@@ -647,7 +649,7 @@ export const TheoryPage: React.FC = () => {
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 12, marginBottom: 14 }}>
+            <div className="responsive-grid-4" style={{ gap: 12, marginBottom: 14 }}>
               {ORG_BOUNDARY_UNITS.map((u) => {
                 const approach = theoryState.ch3SelectedBoundaryApproach;
                 const includedPct =
@@ -703,7 +705,7 @@ export const TheoryPage: React.FC = () => {
               切記：<strong>先辨識排放活動，再判斷 Scope，而不是看到設備名稱就直接認定 Scope！</strong>
             </p>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: 16, alignItems: 'center' }}>
+            <div className="responsive-split" style={{ gap: 16 }}>
               <svg viewBox="0 0 580 250" style={{ width: '100%', background: '#f0f7f4', borderRadius: 12, border: '1px solid var(--border)' }}>
                 <rect x="20" y="20" width="540" height="210" rx="14" fill="#ffffff" stroke="#94b8a8" strokeDasharray="6 4" strokeWidth="2" />
                 <text x="36" y="42" fontSize="12" fill="#4b6155" fontWeight="700">點擊設施節點，辨識排放活動與 Scope</text>

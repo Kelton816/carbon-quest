@@ -10,6 +10,11 @@ import { SettingsPage } from './pages/Settings/SettingsPage';
 const AppShell: React.FC = () => {
   const { route } = useGame();
 
+  // 切頁／切階段／切區後捲回頂部，不要停在上一頁的捲動位置。
+  React.useEffect(() => {
+    window.scrollTo({ top: 0, left: 0 });
+  }, [route]);
+
   return (
     <div className="app-shell">
       <TopBar />

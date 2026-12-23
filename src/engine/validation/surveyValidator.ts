@@ -8,6 +8,20 @@ import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { getUnitConversion } from '../unitConversion/unitConverter';
 import { calculateSourceEmission } from '../calculations/sourceCalculator';
 
+/**
+ * 全教材統一容差標準（柴油、電力、通勤與其他項目皆同，不再依題目使用
+ * 各自的絕對 tolerance）：相對誤差 1% 以內通過；另設絕對下限 0.001
+ * （單位為該欄位本身的單位，排放量則為 tCO2e），避免期望值為 0 或
+ * 很小時因四捨五入被判錯。活動數據、通勤逐欄與系統計算結果共用此標準。
+ */
+export const RELATIVE_TOLERANCE = 0.01;
+export const ABSOLUTE_TOLERANCE_FLOOR = 0.001;
+
+export function withinTolerance(actual: number, expected: number): boolean {
+  if (!Number.isFinite(actual) || !Number.isFinite(expected)) return false;
+  return Math.abs(actual - expected) <= Math.max(ABSOLUTE_TOLERANCE_FLOOR, Math.abs(expected) * RELATIVE_TOLERANCE);
+}
+
 export function validateSurveyEntry(
   source: EmissionSourceDefinition,
   entry: SurveyEntryState
@@ -84,7 +98,7 @@ export function validateSurveyEntry(
     issues.push(...taiwanCategoryIssues(source, entry));
     issues.push(...commuteFieldIssues(source, entry));
     const result = calculateSourceEmission(source, entry);
-    if (result && Math.abs(result.tCO2e) > source.tolerance) issues.push({ dimension: '計算結果正確性', severity: 'error', sourceId: source.id, sourceName: source.name, field: '計算結果', message: '系統計算結果與這種移動方式不相符。', reason: '先想這種移動方式有沒有燃料燃燒或能源使用排放。', suggestion: '確認此項目是否仍被錯誤納入排放計算。' });
+    if (result && !withinTolerance(result.tCO2e, 0)) issues.push({ dimension: '計算結果正確性', severity: 'error', sourceId: source.id, sourceName: source.name, field: '計算結果', message: '系統計算結果與這種移動方式不相符。', reason: '先想這種移動方式有沒有燃料燃燒或能源使用排放。', suggestion: '確認此項目是否仍被錯誤納入排放計算。' });
 
     return buildFeedback(source, issues, nextAttempt);
   }
@@ -193,7 +207,7 @@ export function validateSurveyEntry(
         reason: '單位類別不同（例如用質量單位填電量）無法換算，直接代入會造成嚴重錯誤。',
         suggestion: '先確認原始數據是什麼類別的量，再改選同類別的單位。',
       });
-    } else if (Math.abs(inputConv.convertedValue - conv.convertedValue) > Math.max(0.001, conv.convertedValue * 0.005)) {
+    } else if (!withinTolerance(inputConv.convertedValue, conv.convertedValue)) {
       issues.push({
         dimension: '活動數據完整性',
         severity: 'error',
@@ -261,8 +275,7 @@ export function validateSurveyEntry(
   } else if (!calculation.supported) {
     issues.push({ dimension: '單位一致性', severity: 'error', sourceId: source.id, sourceName: source.name, field: '活動數據單位', message: '目前無法可靠地換算此活動數據。', reason: calculation.error ?? '計算單位不受支援。', suggestion: '請核對活動數據與係數的適用單位。' });
   } else {
-    const diff = Math.abs(calculation.tCO2e - source.expectedAnswerTCO2e);
-    if (diff > source.tolerance) {
+    if (!withinTolerance(calculation.tCO2e, source.expectedAnswerTCO2e)) {
       let specificReason = '計算結果與正確數值差距超過本題容許誤差。';
       if (source.commuteMode) specificReason = '系統依人數、單程距離、來回和通勤天數自動計算延人公里；請再次確認這些活動數據。';
       issues.push({
@@ -272,7 +285,7 @@ export function validateSurveyEntry(
         sourceName: source.name,
         field: '系統計算結果 (tCO₂e)',
         message: `系統計算得到 ${calculation.tCO2e.toFixed(3)} tCO₂e，與模擬資料基準不符。`,
-        reason: specificReason,
+        reason: `${specificReason}（統一容差：相對誤差 1%，絕對下限 0.001 tCO₂e。）`,
         suggestion: '回頭檢查活動數據、單位換算與係數選擇，哪一步可能出錯？',
       });
     }
@@ -340,7 +353,7 @@ function buildFeedback(
   };
 }
 
-/** 通勤逐欄檢查：與題目給定的人數/距離/天數/車輛數逐一核對（容差 0.5%）。 */
+/** 通勤逐欄檢查：與題目給定的人數/距離/天數/車輛數逐一核對（統一容差：相對誤差 1%，絕對下限 0.001）。 */
 function commuteFieldIssues(source: EmissionSourceDefinition, entry: SurveyEntryState): AuditIssue[] {
   const meta = source.commuteMeta;
   if (!meta) return [];
@@ -355,7 +368,7 @@ function commuteFieldIssues(source: EmissionSourceDefinition, entry: SurveyEntry
     if (expected === undefined) continue;
     const value = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
     const bad = !Number.isFinite(value) || value < 0 || (integer && !Number.isInteger(value)) ||
-      Math.abs(value - expected) > Math.max(0.001, Math.abs(expected) * 0.005);
+      !withinTolerance(value, expected);
     if (bad) {
       out.push({
         dimension: '活動數據完整性', severity: 'error', sourceId: source.id, sourceName: source.name,
