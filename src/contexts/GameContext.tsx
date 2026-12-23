@@ -10,6 +10,7 @@ import {
 import { FACTORY_SOURCES, FACTORY_ZONES } from '../data/scenarios/factoryScenario';
 import { SCHOOL_SOURCES, SCHOOL_ZONES } from '../data/scenarios/schoolScenario';
 import { validateSurveyEntry } from '../engine/validation/surveyValidator';
+import { flushEvents, getSessionCode, logEvent } from '../services/eventLogger';
 import { auditFullInventory, auditZone } from '../engine/inventoryAudit/inventoryAuditor';
 import { calculateSourceEmission } from '../engine/calculations/sourceCalculator';
 
@@ -218,6 +219,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const answer = calculated?.supported ? calculated.tCO2e.toFixed(3) : '';
         const candidate = { ...existing, answerInput: answer };
         const feedback = validateSurveyEntry(source, candidate);
+        logEvent('submit_attempt', {
+          scene,
+          sourceId: source.id,
+          passed: feedback.passed,
+          attempt: existing.attempts + 1,
+          issueDimensions: feedback.issues.map((i) => i.dimension),
+        });
         const updated: SurveyEntryState = {
           ...candidate,
           attempts: existing.attempts + 1,
@@ -275,6 +283,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const curScene = prev[scene];
         const { zones, sources } = getSceneData(scene);
         const inv = auditFullInventory(zones, sources, curScene);
+        logEvent('full_audit', { scene, passed: inv.passed, completedCount: inv.completedCount, total: inv.totalExpectedApplicable });
+        void flushEvents(getSessionCode());
         const zoneAuditMap = Object.fromEntries(inv.zoneResults.map((z) => [z.zoneId, z]));
         const submittedMap = Object.fromEntries(inv.zoneResults.map((z) => [z.zoneId, true]));
         return {

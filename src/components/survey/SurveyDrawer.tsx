@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { getHintProvider, requestHint } from '../../services/hintProvider';
+import { logEvent } from '../../services/eventLogger';
 import { useGame } from '../../contexts/GameContext';
 import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { SCOPE3_CATEGORIES } from '../../data/theory/theoryData';
@@ -61,6 +62,7 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
   const guideStep = !entry.selectedSourceCategory ? 1 : !entry.selectedScope ? 2 : (!commuteReady && !entry.activityInput) || (commuteReady && (!entry.commuteHeadcountInput || !entry.commuteOneWayKmInput || !entry.commuteDaysPerYearInput)) ? 3 : !entry.selectedFactorId ? 4 : 5;
 
   const askAiTutor = async () => {
+    logEvent('ai_hint_request', { scene: sceneId, sourceId: source.id, attemptLevel: entry.attempts });
     setAiHintLoading(true);
     try {
       const attemptLevel = entry.feedback?.attemptLevel ?? entry.attempts;

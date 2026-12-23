@@ -17,9 +17,24 @@ export interface LearningEvent {
 
 const buffer: LearningEvent[] = [];
 
+/** 匿名 session 代碼（不用學號）：同一瀏覽器固定一組，存在 localStorage。 */
+export function getSessionCode(): string {
+  try {
+    let code = localStorage.getItem('carbon-quest-session-code');
+    if (!code) {
+      code = 'S-' + Math.random().toString(36).slice(2, 10).toUpperCase();
+      localStorage.setItem('carbon-quest-session-code', code);
+    }
+    return code;
+  } catch {
+    return 'S-UNKNOWN';
+  }
+}
+
 export function logEvent(type: string, detail: Record<string, unknown> = {}): void {
   if (!EVENT_COLLECTION_ENABLED) return;
   buffer.push({ type, at: new Date().toISOString(), ...detail });
+  if (buffer.length >= 20) void flushEvents(getSessionCode());
 }
 
 export async function flushEvents(sessionCode: string): Promise<boolean> {
