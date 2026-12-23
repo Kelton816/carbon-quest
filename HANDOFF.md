@@ -3,7 +3,58 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-23（Muse，第四輪 10 項 bug 全修＋教授清單全量回歸）
+最後更新：2026-12-23（Muse，第五輪 6 項 bug 全修＋教授清單全量回歸；第六輪新 bug 已找到待修）
+
+## 2026-12-23 第五輪六項 bug 全修＋教授清單回歸（Shen 授權）
+
+1 成果頁追溯表公式逐行顯示（formula.map 每行一個 div，與清冊頁一致），
+不再以「；」併成一行違反公式兩行式。
+2 設定頁匿名代碼跨分頁更新：監聽 session 代碼 storage 事件＋focus 重讀
+getSessionCode()，另一分頁換學生後本頁不再顯示舊代碼。
+3 通勤卡提示鍵盤可達：卡片 onFocus/onBlur 顯示/隱藏問卷摘要，
+aria-describedby＋role=tooltip 關聯，鍵盤操作看得到摘要。
+4 /events 超過 500 筆丟棄計入 skipped 回報（超限＋非物件一併計）；
+/events（8MB）與 /ai-hint（64KB）加 request body 大小上限：
+先查 content-length、再串流逐塊累計，超限回 413 JSON，不整包讀進記憶體。
+5 AI 冪等快取鍵含題目：session|sourceId|requestId|請求指紋，
+同鍵不同題目/不同答案不回上一題快取；正常重試 payload 相同仍去重不重扣。
+6 前後端每日計數時區一致：前端 aiQuota todayKey 改 Asia/Taipei 日期
+（Intl formatToParts），與後端台灣日期計日一致，裝置時區非台灣也不錯開。
+驗證：`npm run verify` 1003 項全過（新增第 21 節 11 項防回歸，本地 stub
+未調 Gemini；第 20 節教授清單陳文盛 13／楊悠娟 4／Shen 6 全量回歸通過）、
+tsc、build 通過。收集開關仍 OFF。
+
+### 第五輪後新找到的 bug（第六輪處理，≥10 項）
+1 雙分頁進度乒乓寫入：內容相同的進度被另一分頁採用後以自己 tabId/route
+重寫，兩分頁互觸 storage 事件無限重寫；且採用時清 AI 面板、殺進行中請求。
+2 AI 回覆在換學生/雙分頁輪換後才回來：ai_hint 事件無世代守護，
+會用新學生代碼記錄上一位學生的提示全文（串人）。
+3 AI 用量同步在換學生後才回來：recordAiUse 以舊代碼覆寫新學生的
+前端每日計數槽，新學生前端計數被歸零（後端上限仍把關）。
+4 adoptExternalSessionRotation 刪 PENDING_KEY：輪換分頁已先清舊佇列，
+此時刪的可能是新學生剛持久化的待送事件。
+5 巢狀對話框 Esc 一次全關：調查抽屜內開資料依據 modal，按 Esc
+兩個 useDialogA11y 都觸發，抽屜跟著關；焦點陷阱亦互相干擾。
+6 調查抽屜 aria-modal 但 backdrop pointer-events:none：背景可點擊操作，
+與 modal 語意不一致，點背景也不關抽屜。
+7 設定頁 AI 開關跨分頁 stale：另一分頁切換 AI 模式，本頁顯示舊狀態，
+實驗固定設定可能誤判；focus 重讀代碼時亦不應無條件清掉寫入失敗警告。
+8 TopBar 設定按鈕在設定頁（學校）/理論頁點擊把場景打回工廠，
+重置場景可能誤認場景。
+9 成果頁只有零排放項目通過時總量 0，圖表誤報「尚無已通過項目」。
+10 清冊「已調查但未納入」狀態在提交前就紅字揭露納入判斷（oracle），
+區域檢查亦直接指示勾選，繞過學生自己判斷/嘗試次數。
+11 理論拖曳：已分類卡片無 onDragEnd，取消拖曳後 draggedId 殘留，
+外部拖放進 dropzone 會誤指派殘留卡片。
+12 CI 部署未跑 verify 且 npm install 非 npm ci：判分邏輯壞了只要
+build 過就部署上線。
+13 README 提示分層描述過時（寫第二次第一層/第四次展開步驟，
+實際第二次方向提示、第三次 hint1、第四次 hint2、第五次步驟）。
+14 通勤提示手機版（2 欄）邊緣對齊以 6 欄假設，左右欄提示超出畫面被裁。
+15 重置 A 場景時 B 場景 AI 進行中：序號遞增殺掉 B 回覆但 B 面板
+loading 不清，卡在「思考中」且按鈕停用。
+16 事件 flush keepalive:true 批次 body 超過瀏覽器 64KB 上限會失敗，
+離線累積大批次永遠送不出去（重試同樣失敗）。
 
 ## 2026-12-23 第四輪十項 bug 全修＋教授清單回歸（Shen 授權）
 

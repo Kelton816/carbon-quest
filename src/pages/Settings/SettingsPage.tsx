@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Compass, RotateCcw, Sparkles, UserRoundPlus } from 'lucide-react';
 import { getHintMode, getUrlLockedHintMode, setHintMode, HintMode } from '../../services/hintProvider';
-import { getSessionCode, rotateSessionCode } from '../../services/eventLogger';
+import { getSessionCode, rotateSessionCode, SESSION_STORAGE_KEY } from '../../services/eventLogger';
 import { useGame } from '../../contexts/GameContext';
 import { getPassedSources } from '../../engine/inventoryAudit/inventoryAuditor';
 import { SceneId } from '../../types';
@@ -16,6 +16,20 @@ export const SettingsPage: React.FC = () => {
   const aiLocked = getUrlLockedHintMode() !== null;
   const [sessionCode, setSessionCode] = useState(() => getSessionCode());
   const [sessionCodeWarning, setSessionCodeWarning] = useState('');
+  // 跨分頁換學生：另一分頁輪換匿名代碼時，本頁顯示同步更新，
+  // 不可停在 useState 初值的舊代碼讓老師誤認；回到分頁（focus）也重讀一次。
+  useEffect(() => {
+    const refresh = () => { setSessionCode(getSessionCode()); setSessionCodeWarning(''); };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === SESSION_STORAGE_KEY || e.key === null) refresh();
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
   const newStudentCardRef = React.useRef<HTMLDivElement>(null);
   const resetCardRef = React.useRef<HTMLDivElement>(null);
   useDialogA11y(confirmNewStudent, () => setConfirmNewStudent(false), newStudentCardRef);

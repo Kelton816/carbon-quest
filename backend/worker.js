@@ -41,7 +41,7 @@ function taipeiDayKey(now = new Date()) {
 }
 
 function resetAiUsageIfNewDay(now = new Date()) {
-  // 以台灣日期計日，與前端本地日期一致（學生在台灣上課）。
+  // 以台灣日期計日，前端 aiQuota 亦以 Asia/Taipei 計日，兩邊一致。
   const day = taipeiDayKey(now);
   if (aiUsage.day !== day) {
     aiUsage.day = day;
@@ -92,6 +92,50 @@ function json(body, status = 200) {
   });
 }
 
+// request body 大小上限：先看 content-length 快速拒絕，再以串流逐塊讀取
+// 累計 bytes，超限立即中止（不把超大 body 整包讀進記憶體）。
+// /events 一批最多 500 筆（含 AI 提示全文事件，合法批次可達數 MB）上限 8MB；
+// /ai-hint 欄位皆有長度上限，正常請求遠低於 64KB。
+const EVENTS_BODY_LIMIT_BYTES = 8 * 1024 * 1024;
+const AI_HINT_BODY_LIMIT_BYTES = 64 * 1024;
+
+async function readJsonBody(request, limitBytes) {
+  const declared = Number.parseInt(request.headers.get("content-length") || "", 10);
+  if (Number.isFinite(declared) && declared > limitBytes) return { tooLarge: true };
+  let text;
+  try {
+    if (request.body && typeof request.body.getReader === "function") {
+      const reader = request.body.getReader();
+      const chunks = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > limitBytes) {
+          try { await reader.cancel(); } catch { /* 已超限，取消失敗不影響回應 */ }
+          return { tooLarge: true };
+        }
+        chunks.push(value);
+      }
+      const merged = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) { merged.set(chunk, offset); offset += chunk.byteLength; }
+      text = new TextDecoder().decode(merged);
+    } else {
+      text = await request.text();
+      if (new TextEncoder().encode(text).length > limitBytes) return { tooLarge: true };
+    }
+  } catch {
+    return { badJson: true };
+  }
+  try { return { data: JSON.parse(text) }; } catch { return { badJson: true }; }
+}
+
+function payloadTooLarge(limitBytes) {
+  return json({ ok: false, error: "payload too large", limitBytes }, 413);
+}
+
 // 事件 payload 上限 4000 字元：超長不可直接 slice 截斷——截斷後的字串
 // 不是合法 JSON，研究資料下載後無法解析。改存合法 JSON 包裝：保留
 // type/at 與截斷標記及原文預覽，解析端一眼看出這筆被截斷。
@@ -111,8 +155,10 @@ async function handleEvents(request, env) {
   if (env.COLLECT_ENABLED !== "true") {
     return json({ ok: false, error: "collection disabled" }, 403);
   }
-  let data;
-  try { data = await request.json(); } catch { return json({ ok: false, error: "bad json" }, 400); }
+  const parsed = await readJsonBody(request, EVENTS_BODY_LIMIT_BYTES);
+  if (parsed.tooLarge) return payloadTooLarge(EVENTS_BODY_LIMIT_BYTES);
+  if (parsed.badJson) return json({ ok: false, error: "bad json" }, 400);
+  const data = parsed.data;
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     return json({ ok: false, error: "bad body" }, 400);
   }
@@ -125,9 +171,11 @@ async function handleEvents(request, env) {
   if (!Array.isArray(data.events)) return json({ ok: false, error: "missing events" }, 400);
   const events = data.events.slice(0, 500);
   if (events.length === 0) return json({ ok: false, error: "missing events" }, 400);
-  // 非物件事件（null/字串/數字/陣列）逐筆跳過，不讓整批 500 遺失其餘研究資料。
+  // 超過 500 筆的丟棄要計入 skipped 回報，不可無聲遺失研究事件；
+  // 非物件事件（null/字串/數字/陣列）逐筆跳過，同樣計入 skipped。
+  const overflowSkipped = data.events.length - events.length;
   const validEvents = events.filter((e) => e && typeof e === "object" && !Array.isArray(e));
-  const skipped = events.length - validEvents.length;
+  const skipped = overflowSkipped + (events.length - validEvents.length);
   if (validEvents.length === 0) return json({ ok: false, error: "no valid events", skipped }, 400);
   try {
     const stmt = env.DB.prepare(
@@ -442,15 +490,38 @@ async function processAiHint(request, env, clean) {
   }
 }
 
+/** 請求內容指紋（雙 32-bit hash）：只用於冪等鍵區分不同題目/答案。 */
+function aiRequestFingerprint(clean) {
+  const raw = JSON.stringify([
+    clean.sourceName, clean.equipmentName, clean.purpose, clean.teachingObservation,
+    clean.guideStep, clean.attemptLevel, clean.issues,
+  ]);
+  let h1 = 0x811c9dc5;
+  let h2 = 5381;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = ((Math.imul(h2, 33) ^ c) >>> 0);
+  }
+  return `${h1.toString(36)}.${h2.toString(36)}.${raw.length}`;
+}
+
 async function handleAiHint(request, env) {
-  let ctx;
-  try { ctx = await request.json(); } catch { return json({ ok: false, error: "bad json" }, 400); }
+  const parsed = await readJsonBody(request, AI_HINT_BODY_LIMIT_BYTES);
+  if (parsed.tooLarge) return payloadTooLarge(AI_HINT_BODY_LIMIT_BYTES);
+  if (parsed.badJson) return json({ ok: false, error: "bad json" }, 400);
+  const ctx = parsed.data;
   // 先驗證白名單欄位，不合格不消耗任何用量額度。
   const { clean, error: invalidField } = sanitizeAiHintRequest(ctx);
   if (invalidField) {
     return json({ ok: false, error: "invalid_request", field: invalidField }, 400);
   }
-  const idempotencyKey = clean.requestId ? `${clean.sessionCode}|${clean.requestId}` : null;
+  // 冪等鍵含題目（sourceId）與請求指紋：同鍵被拿去問不同題目/不同答案
+  // （前端 bug 或竄改）時不回上一題的快取回覆，改當新請求處理；
+  // 正常重試 payload 完全相同，指紋一致，仍命中去重不重扣。
+  const idempotencyKey = clean.requestId
+    ? `${clean.sessionCode}|${clean.sourceId}|${clean.requestId}|${aiRequestFingerprint(clean)}`
+    : null;
   if (idempotencyKey) {
     pruneSuccessCache();
     const cached = aiSuccessCache.get(idempotencyKey);

@@ -67,6 +67,9 @@ export const CommuteView: React.FC<Props> = ({ sceneId }) => {
               onClick={() => openSurvey(item.id)}
               onMouseEnter={() => setHoverId(item.id)}
               onMouseLeave={() => setHoverId(null)}
+              onFocus={() => setHoverId(item.id)}
+              onBlur={() => setHoverId(null)}
+              aria-describedby={isHover ? `commute-tip-${item.id}` : undefined}
             >
               <div
                 style={{
@@ -100,6 +103,8 @@ export const CommuteView: React.FC<Props> = ({ sceneId }) => {
 
               {isHover && (
                 <div
+                  id={`commute-tip-${item.id}`}
+                  role="tooltip"
                   style={{
                     position: 'absolute',
                     bottom: 'calc(100% + 6px)',
@@ -143,7 +148,7 @@ export const CommuteView: React.FC<Props> = ({ sceneId }) => {
           <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />
           <div>
             <strong>通勤調查重點：</strong>
-            懸停查看模擬問卷摘要，點擊交通方式填寫人數、距離與年度通勤天數；系統會計算延人公里和排放量。步行與自行車雖是零排放，也要記錄人數與里程並完成判分（排放量 0），清冊才完整。
+            懸停或鍵盤聚焦查看模擬問卷摘要，點擊交通方式填寫人數、距離與年度通勤天數；系統會計算延人公里和排放量。步行與自行車雖是零排放，也要記錄人數與里程並完成判分（排放量 0），清冊才完整。
             {sceneId === 'school' && ' 學校場景已將「教職員工通勤」與「學生通勤」明確分開，不可混併統計！'}
           </div>
         </div>

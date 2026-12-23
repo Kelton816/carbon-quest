@@ -20,7 +20,7 @@ export const AI_SOURCE_LIMIT_ERROR = 'ai_source_daily_limit_exceeded';
 export const AI_QUOTA_STORAGE_KEY = 'carbon-quest-ai-daily-usage';
 
 export interface AiDailyUsage {
-  /** 本地日期 YYYY-MM-DD */
+  /** 台灣日期 YYYY-MM-DD（與後端 Worker 計日一致） */
   date: string;
   sessionCode: string;
   count: number;
@@ -32,10 +32,13 @@ export interface QuotaStorage {
 }
 
 export function todayKey(now = new Date()): string {
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  // 與後端 Worker 一致以台灣日期計日：學生裝置時區非台灣時，
+  // 前端放行/歸零時點才不會與後端每日上限錯開。
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(now);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
 function defaultStorage(): QuotaStorage | null {

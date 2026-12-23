@@ -226,7 +226,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
                       <td>{entry.selectedScope}</td>
                       <td>{entry.activityInput} {entry.activityUnitInput || fixedUnitForSource(s)}</td>
                       <td>{f ? <>{f.value} {f.unit}<div style={{ fontSize: 12, color: 'var(--text-muted)' }}>年份：{f.applicableYear}・版本：{f.version}・狀態：{f.status}</div></> : '—'}</td>
-                      <td><strong>{calculation?.supported ? calculation.tCO2e.toFixed(3) : '—'}</strong><div className="formula-text" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{calculation?.formula.join('； ')}</div></td>
+                      <td><strong>{calculation?.supported ? calculation.tCO2e.toFixed(3) : '—'}</strong><div className="formula-text" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{calculation?.formula.map((line, i) => <div key={i}>{line}</div>)}</div></td>
                       <td>
                         {f && (
                           <button type="button" className="btn btn-sm" onClick={() => openSourceModal(f.id)}>

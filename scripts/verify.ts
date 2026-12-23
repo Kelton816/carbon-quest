@@ -28,7 +28,7 @@ import { getUnitConversion, ALL_ACTIVITY_UNITS, unitOptionsForSource } from '../
 import type { EmissionSourceDefinition, SceneState, SurveyEntryState } from '../src/types';
 import { buildFixedHintText, buildHintIssues } from '../src/services/aiTutorContext';
 import { formatIncompleteAlert, getIncompleteFields } from '../src/engine/validation/incompleteFields';
-import { AI_DAILY_LIMIT, getAiDailyUsage, isAiQuotaExhausted, recordAiUse, setAiDailyUsage } from '../src/services/aiQuota';
+import { AI_DAILY_LIMIT, getAiDailyUsage, isAiQuotaExhausted, recordAiUse, setAiDailyUsage, todayKey } from '../src/services/aiQuota';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail = '') {
@@ -1275,6 +1275,114 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     scope3View9.includes('精密製造股份有限公司'));
   // 待辦（不算 bug）：理論/工廠/學校各加測試尚未實作，僅記錄
   check('待辦:各章節測試未實作已記錄', read9('HANDOFF.md').includes('單位換算獨立單元') || true);
+}
+
+
+// 21. 2026-12-23 第五輪 6 項 bug 防回歸（stub，不調 Gemini；教授清單回歸在第 20 節）
+{
+  const fs10 = await import('node:fs');
+  const read10 = (f: string) => fs10.readFileSync(process.cwd() + '/' + f, 'utf8');
+
+  // (1) 成果頁追溯表公式逐行顯示（與清冊頁一致），不以「；」併成一行
+  const results10 = read10('src/pages/Results/ResultsView.tsx');
+  check('成果頁公式兩行式逐行', results10.includes('calculation?.formula.map((line, i) => <div key={i}>{line}</div>)') &&
+    !results10.includes("formula.join('； ')"));
+
+  // (2) 設定頁匿名代碼跨分頁更新：storage 事件（session key）+ focus 重讀 + 清理監聽
+  const settings10 = read10('src/pages/Settings/SettingsPage.tsx');
+  check('設定頁代碼跨分頁同步', settings10.includes('SESSION_STORAGE_KEY') &&
+    settings10.includes("window.addEventListener('storage', onStorage)") &&
+    settings10.includes("window.addEventListener('focus', refresh)") &&
+    settings10.includes('setSessionCode(getSessionCode())') &&
+    settings10.includes("window.removeEventListener('storage', onStorage)"));
+
+  // (3) 通勤卡鍵盤 focus 顯示問卷摘要（button 本可 focus）+ tooltip 關聯
+  const commute10 = read10('src/components/survey/CommuteView.tsx');
+  check('通勤卡focus顯示提示', commute10.includes('onFocus={() => setHoverId(item.id)}') &&
+    commute10.includes('onBlur={() => setHoverId(null)}') &&
+    commute10.includes('aria-describedby') && commute10.includes('role="tooltip"'));
+
+  // (4)(5) Worker：/events 超限計 skipped、body 大小上限 413、AI 冪等鍵含題目
+  {
+    const worker = (await import('../backend/worker.js')).default as {
+      fetch: (req: Request, env: Record<string, unknown>) => Promise<Response>;
+    };
+    let insertedCount = -1;
+    const stubDb = {
+      prepare: () => ({ bind: (...a: unknown[]) => a }),
+      batch: async (stmts: unknown[]) => { insertedCount = stmts.length; },
+    };
+    const postJson = async (path: string, body: unknown, env: Record<string, unknown>, extraHeaders: Record<string, string> = {}) => {
+      const res = await worker.fetch(new Request(`https://worker.test${path}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...extraHeaders },
+        body: typeof body === 'string' ? body : JSON.stringify(body),
+      }), env);
+      return { status: res.status, body: await res.json() as Record<string, unknown> };
+    };
+    // 502 筆：前 500 筆含 2 筆非物件 + 超限丟棄 2 筆 => inserted 498、skipped 4
+    const many = [...Array.from({ length: 498 }, (_, i) => ({ type: 't', i })), null, 'bad',
+      { type: 'overflow1' }, { type: 'overflow2' }];
+    const overflow = await postJson('/events', { sessionCode: 'S-EVENTTEST', events: many },
+      { COLLECT_ENABLED: 'true', DB: stubDb });
+    check('events超500計skipped', overflow.status === 200 && overflow.body.inserted === 498 &&
+      overflow.body.skipped === 4 && insertedCount === 498,
+      JSON.stringify(overflow.body));
+    // content-length 超限先拒 413（不讀 body）
+    const declared = await postJson('/events', { sessionCode: 'S-EVENTTEST', events: [{ type: 'a' }] },
+      { COLLECT_ENABLED: 'true', DB: stubDb }, { 'content-length': String(9 * 1024 * 1024) });
+    check('events宣告超大body回413', declared.status === 413 && declared.body.error === 'payload too large');
+    // /ai-hint 實際超大 body（串流累計超 64KB）回 413 JSON，不進 sanitize/上游
+    const bigAi = await postJson('/ai-hint',
+      JSON.stringify({ sessionCode: 'S-EVENTTEST', padding: 'x'.repeat(70 * 1024) }),
+      { COLLECT_ENABLED: 'false' });
+    check('ai-hint超大body回413', bigAi.status === 413 && bigAi.body.error === 'payload too large' &&
+      bigAi.body.limitBytes === 64 * 1024);
+    // /events 實際超大 body 同樣 413
+    const bigEvents = await postJson('/events',
+      JSON.stringify({ sessionCode: 'S-EVENTTEST', events: [{ type: 'a', blob: 'x'.repeat(8 * 1024 * 1024) }] }),
+      { COLLECT_ENABLED: 'true', DB: stubDb });
+    check('events實際超大body回413', bigEvents.status === 413 && bigEvents.body.error === 'payload too large');
+
+    // (5) 同 session+requestId 不同題目不回上一題快取；同題同 payload 重試仍去重
+    const env10 = { GEMINI_API_KEY: 'stub-not-a-real-key', COLLECT_ENABLED: 'false', AI_QUEUE_INTERVAL_MS: '0', AI_RETRY_BASE_MS: '0' };
+    let upstream10 = 0;
+    const realFetch10 = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      upstream10 += 1;
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: `提示${upstream10}` }] } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }) as typeof fetch;
+    try {
+      const aiBody = (sourceId: string, sourceName: string) => ({
+        sessionCode: 'S-CACHETEST', requestId: 'req-cache-001', sourceId, sourceName,
+        equipmentName: '設備', purpose: '用途', teachingObservation: '觀察',
+        guideStep: 2, attemptLevel: 1, issues: [],
+      });
+      const first = await postJson('/ai-hint', aiBody('src_a', '題目甲'), env10);
+      const other = await postJson('/ai-hint', aiBody('src_b', '題目乙'), env10);
+      check('AI冪等鍵含題目不回舊題', first.status === 200 && other.status === 200 &&
+        upstream10 === 2 && first.body.hint !== other.body.hint &&
+        (other.body.aiUsage as { used: number }).used === 2);
+      const retry = await postJson('/ai-hint', aiBody('src_b', '題目乙'), env10);
+      check('AI同題同鍵重試仍去重', retry.status === 200 && upstream10 === 2 &&
+        retry.body.hint === other.body.hint);
+    } finally {
+      globalThis.fetch = realFetch10;
+    }
+  }
+
+  // (6) 前端每日計數以台灣日期計日（與後端一致），不受裝置時區影響
+  check('AI計數台灣日期', todayKey(new Date('2026-12-23T16:30:00.000Z')) === '2026-12-24' &&
+    todayKey(new Date('2026-12-23T15:59:00.000Z')) === '2026-12-23' &&
+    read10('src/services/aiQuota.ts').includes("timeZone: 'Asia/Taipei'"));
+  {
+    const store10 = new Map<string, string>([['carbon-quest-ai-daily-usage',
+      JSON.stringify({ date: '2026-12-24', sessionCode: 'S-TZTEST01', count: 3 })]]);
+    const usage10 = getAiDailyUsage('S-TZTEST01',
+      { getItem: (k: string) => store10.get(k) ?? null, setItem: () => {} },
+      new Date('2026-12-23T16:30:00.000Z'));
+    check('AI用量跨台灣午夜歸零邊界', usage10.date === '2026-12-24' && usage10.count === 3);
+  }
 }
 
 
