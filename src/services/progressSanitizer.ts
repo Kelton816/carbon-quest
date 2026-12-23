@@ -33,6 +33,7 @@ import {
   regionalSourcesForZone,
 } from '../engine/inventoryAudit/inventoryAuditor';
 import { normalizeNumericInput } from './numericInput';
+import { answerFingerprint } from './entryFingerprint';
 
 export { normalizeNumericInput };
 
@@ -146,7 +147,8 @@ function sanitizeIssue(raw: unknown): AuditIssue | null {
 
 function sanitizeFeedback(raw: unknown): FeedbackResult | undefined {
   if (!isRecord(raw) || typeof raw.passed !== 'boolean' || !Array.isArray(raw.issues)) return undefined;
-  const issues = raw.issues.map(sanitizeIssue).filter((i): i is AuditIssue => i !== null);
+  // issues/solutionSteps 陣列 cap 50：竄改塞爆陣列不進狀態（正常判分遠低於此）。
+  const issues = raw.issues.slice(0, 50).map(sanitizeIssue).filter((i): i is AuditIssue => i !== null);
   // 通過的 feedback 不應帶錯誤項目；帶了就視為損壞丟棄（之後以重驗結果補上）。
   if (raw.passed && issues.length > 0) return undefined;
   return {
@@ -155,7 +157,7 @@ function sanitizeFeedback(raw: unknown): FeedbackResult | undefined {
     message: cleanString(raw.message, 1000),
     hint: typeof raw.hint === 'string' ? raw.hint.slice(0, 4000) : undefined,
     solutionSteps: Array.isArray(raw.solutionSteps)
-      ? raw.solutionSteps.filter((s): s is string => typeof s === 'string').map((s) => s.slice(0, 1000))
+      ? raw.solutionSteps.slice(0, 50).filter((s): s is string => typeof s === 'string').map((s) => s.slice(0, 1000))
       : undefined,
     attemptLevel: cleanInt(raw.attemptLevel, 0, 10000) ?? 0,
   };
@@ -186,6 +188,10 @@ function sanitizeEntry(raw: unknown, sourceId: string): SurveyEntryState | null 
     status: ['pending', 'draft', 'error', 'passed'].includes(raw.status as string)
       ? (raw.status as SurveyEntryState['status']) : 'draft',
     feedback: sanitizeFeedback(raw.feedback),
+    lastSubmittedFingerprint: typeof raw.lastSubmittedFingerprint === 'string'
+      ? raw.lastSubmittedFingerprint.slice(0, 1000) : undefined,
+    passedFingerprint: typeof raw.passedFingerprint === 'string'
+      ? raw.passedFingerprint.slice(0, 1000) : undefined,
   };
   for (const field of NUMERIC_ENTRY_FIELDS) {
     entry[field] = normalizeNumericInput(entry[field]);
@@ -213,11 +219,14 @@ function sanitizeScope3Submission(
     // 重置場景後快照為 null，但首次成績必須保留（刷新不可抹除）：
     // 只保留 firstScore/firstSubmittedAt/submissionCount，送出狀態回到未送出，
     // 重做後 submitScope3Assessments 以 firstScore 非 null 認定非首次、不覆寫。
+    const keptCount = cleanInt(raw.submissionCount, 0, 10000) ?? 0;
+    // submissionCount=0 卻有 firstScore 是竄改/損壞（從未送出不可能有首次成績），不保留。
     return {
       ...empty,
-      firstScore: cleanInt(raw.firstScore, 0, 15),
-      firstSubmittedAt: typeof raw.firstSubmittedAt === 'string' ? raw.firstSubmittedAt.slice(0, 64) : undefined,
-      submissionCount: cleanInt(raw.submissionCount, 0, 10000) ?? 0,
+      firstScore: keptCount > 0 ? cleanInt(raw.firstScore, 0, 15) : null,
+      firstSubmittedAt: keptCount > 0 && typeof raw.firstSubmittedAt === 'string'
+        ? raw.firstSubmittedAt.slice(0, 64) : undefined,
+      submissionCount: keptCount,
     };
   }
   const expected = (cat: (typeof SCOPE3_CATEGORIES)[number]) =>
@@ -227,13 +236,32 @@ function sanitizeScope3Submission(
     (cat) => currentAssessments[cat.number] === snapshot![cat.number]
   );
   const firstScore = cleanInt(raw.firstScore, 0, 15);
+  const submissionCount = cleanInt(raw.submissionCount, 0, 10000) ?? 1;
+  const lastScore = cleanInt(raw.lastScore, 0, 15);
+  // 分數與快照核對不一致（lastScore 應等於快照重算分數；只送出 1 次時
+  // firstScore 也應等於快照分數；有快照卻 submissionCount=0 亦然）：
+  // 視為竄改，丟棄送出快照與不一致分數，要求重新送出；
+  // 送出多次的 firstScore 無法由目前快照核對，保留不覆寫。
+  const scoreMismatch = submissionCount === 0 ||
+    (lastScore !== null && lastScore !== snapshotScore) ||
+    (submissionCount === 1 && firstScore !== null && firstScore !== snapshotScore);
+  if (scoreMismatch) {
+    return {
+      ...empty,
+      needsResubmit: submissionCount > 0,
+      firstScore: submissionCount > 1 ? firstScore : null,
+      firstSubmittedAt: submissionCount > 1 && typeof raw.firstSubmittedAt === 'string'
+        ? raw.firstSubmittedAt.slice(0, 64) : undefined,
+      submissionCount,
+    };
+  }
   return {
     // 快照與目前判斷不一致＝送出後改過答案，回到需重新送出，不顯示對錯。
     submitted: matchesCurrent,
     needsResubmit: !matchesCurrent,
     firstScore: firstScore ?? snapshotScore,
     lastScore: snapshotScore,
-    submissionCount: cleanInt(raw.submissionCount, 0, 10000) ?? 1,
+    submissionCount,
     firstSubmittedAt: typeof raw.firstSubmittedAt === 'string' ? raw.firstSubmittedAt.slice(0, 64) : undefined,
     lastSubmittedAt: typeof raw.lastSubmittedAt === 'string' ? raw.lastSubmittedAt.slice(0, 64) : undefined,
     submittedAssessments: snapshot,
@@ -259,9 +287,13 @@ function sanitizeSceneState(
     if (!entry) continue;
     if (entry.status === 'passed') {
       // 舊存檔「已通過」重驗：係數/題目更新後不再通過者降級。
-      const fb = validateSurveyEntry(source, entry);
+      // feedback 一律以 attempts 重算（attemptLevel=attempts），存檔裡的
+      // hint/solutionSteps/attemptLevel 不信任，竄改不能提前解鎖步驟。
+      const fb = validateSurveyEntry(source, { ...entry, attempts: Math.max(0, entry.attempts - 1) });
       if (entry.isIncluded === true && fb.passed) {
         entry.feedback = fb;
+        entry.lastSubmittedFingerprint = answerFingerprint(entry, source);
+        entry.passedFingerprint = entry.lastSubmittedFingerprint;
       } else {
         // 降級不留「幽靈錯誤」：沒有檢查回饋卻標待修正，通勤卡/調查表
         // 只見紅色待修正、點開卻沒有任何錯誤說明。改回草稿，重新提交才判分。
@@ -270,10 +302,22 @@ function sanitizeSceneState(
       }
     } else if (entry.status === 'error') {
       // error 必須有帶問題的檢查回饋支撐；回饋遺失/已通過/無問題一律回草稿，
-      // 不留無說明可看的幽靈錯誤狀態。
-      if (!entry.feedback || entry.feedback.passed || entry.feedback.issues.length === 0) {
+      // 不留無說明可看的幽靈錯誤狀態。feedback 以 attempts 重算：
+      // 存檔竄改 hint/solutionSteps/attemptLevel/issues 一律丟棄，
+      // 提示層級只由真實嘗試次數決定（attempts=0 卻有 error 亦為竄改）。
+      if (!entry.feedback || entry.feedback.passed || entry.feedback.issues.length === 0 ||
+          entry.attempts < 1) {
         entry.status = 'draft';
         entry.feedback = undefined;
+      } else {
+        const fb = validateSurveyEntry(source, { ...entry, attempts: entry.attempts - 1 });
+        if (fb.passed || fb.issues.length === 0) {
+          entry.status = 'draft';
+          entry.feedback = undefined;
+        } else {
+          entry.feedback = fb;
+          entry.lastSubmittedFingerprint = answerFingerprint(entry, source);
+        }
       }
     } else {
       // draft/pending 是改過未再提交，舊檢查結果不得殘留。

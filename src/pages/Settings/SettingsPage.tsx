@@ -8,7 +8,7 @@ import { SceneId } from '../../types';
 import { useDialogA11y } from '../../components/common/useDialogA11y';
 
 export const SettingsPage: React.FC = () => {
-  const { route, guideMode, toggleGuideMode, resetScene, resetForNewStudent, sceneStates, getSceneData } = useGame();
+  const { route, navigate, guideMode, toggleGuideMode, resetScene, resetForNewStudent, sceneStates, getSceneData } = useGame();
   const scene: SceneId = route.page === 'settings' ? route.scene ?? 'factory' : 'factory';
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmNewStudent, setConfirmNewStudent] = useState(false);
@@ -17,6 +17,7 @@ export const SettingsPage: React.FC = () => {
   const [sessionCode, setSessionCode] = useState(() => getSessionCode());
   const sessionCodeRef = React.useRef(sessionCode);
   const [sessionCodeWarning, setSessionCodeWarning] = useState('');
+  const [resetDoneNotice, setResetDoneNotice] = useState('');
   // 跨分頁同步：另一分頁換學生（代碼）或切換 AI 模式時，本頁顯示同步更新，
   // 不可停在 useState 初值讓老師誤認代碼/實驗 AI 設定；focus 時也重讀。
   // 代碼沒變就不清寫入失敗警告（alt-tab 回來警告不可無聲消失）。
@@ -59,6 +60,7 @@ export const SettingsPage: React.FC = () => {
     setSessionCodeWarning(rotated.persisted ? '' :
       `新匿名代碼寫入失敗（瀏覽器儲存不可用），目前仍是舊代碼 ${rotated.code}。請勿在此瀏覽器換人共用，或先清除瀏覽器儲存空間後再試。`);
     setConfirmNewStudent(false);
+    setResetDoneNotice('已換一位學生：進度已清除、新匿名代碼已產生。可以開始盤查，或回首頁選擇場景。');
   };
   // 已通過數與成果頁同一定義（getPassedSources：status=passed 且重驗答案），
   // 不只看存檔 status，改答案未重送/舊存檔降級時數字一致。
@@ -91,6 +93,15 @@ export const SettingsPage: React.FC = () => {
           <button type="button" className="btn btn-danger" onClick={() => setConfirmReset(true)}><RotateCcw size={15} />重置場景</button>
         </div>
       </div>
+      {resetDoneNotice && (
+        <div role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '12px 14px', borderRadius: 10, border: '1px solid #86efac', background: 'var(--green-light)', fontSize: 13.5 }}>
+          <span>{resetDoneNotice}</span>
+          <span style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="btn" onClick={() => navigate({ page: 'home' })}>回首頁</button>
+            <button type="button" className="btn btn-primary" onClick={() => navigate({ page: 'scene', scene, tab: 'area' })}>返回{scene === 'factory' ? '工廠' : '學校'}盤查</button>
+          </span>
+        </div>
+      )}
       {confirmNewStudent && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="new-student-title" onClick={() => setConfirmNewStudent(false)}>
         <div className="modal-card reset-confirm-card" ref={newStudentCardRef} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
           <div className="reset-confirm-title"><AlertTriangle size={22} /><h3 id="new-student-title">換一位學生？</h3></div>
@@ -102,7 +113,7 @@ export const SettingsPage: React.FC = () => {
         <div className="modal-card reset-confirm-card" ref={resetCardRef} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
           <div className="reset-confirm-title"><AlertTriangle size={22} /><h3 id="reset-title">確認重置場景？</h3></div>
           <p>將清除「{scene === 'factory' ? '工廠盤查' : '學校盤查'}」的調查與清冊進度。另一場景和三章理論學習不會受到影響。</p>
-          <div className="reset-confirm-actions"><button type="button" className="btn" onClick={() => setConfirmReset(false)}>取消</button><button type="button" className="btn btn-danger" onClick={() => { resetScene(scene); setConfirmReset(false); }}>確認重置</button></div>
+          <div className="reset-confirm-actions"><button type="button" className="btn" onClick={() => setConfirmReset(false)}>取消</button><button type="button" className="btn btn-danger" onClick={() => { resetScene(scene); setConfirmReset(false); setResetDoneNotice(`已重置${scene === 'factory' ? '工廠' : '學校'}場景進度。可以返回盤查重新開始，或回首頁。`); }}>確認重置</button></div>
         </div>
       </div>}
     </section>

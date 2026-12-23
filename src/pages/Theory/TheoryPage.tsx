@@ -12,6 +12,7 @@ import {
   CHAPTER1_QUIZ,
   ORG_BOUNDARY_UNITS,
   SCOPE3_CATEGORIES,
+  TAIWAN_CATEGORIES,
   SCOPE_DRAG_ITEMS,
   SEVEN_GHGS,
 } from '../../data/theory/theoryData';
@@ -395,10 +396,10 @@ export const TheoryPage: React.FC = () => {
       {/* === CHAPTER 2 === */}
       {chapter === 2 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <h2 style={{ margin: 0, fontSize: 20 }}>單元一：認識 Scope 1、2、3</h2>
+          <h2 style={{ margin: 0, fontSize: 20 }}>單元一：認識 Scope 1、2、3（範疇一、二、三）</h2>
           <div className="responsive-grid-3">
             <div className="card" style={{ borderTop: '4px solid #ea580c' }}>
-              <span className="badge badge-s1">Scope 1</span>
+              <span className="badge badge-s1">Scope 1（範疇一）</span>
               <h3 style={{ margin: '8px 0' }}>直接溫室氣體排放</h3>
               <p style={{ fontSize: 13.5, color: 'var(--text-muted)', margin: '0 0 8px' }}>
                 來自組織擁有或控制之排放源所產生的直接排放（Direct GHG Emissions）。
@@ -412,7 +413,7 @@ export const TheoryPage: React.FC = () => {
             </div>
 
             <div className="card" style={{ borderTop: '4px solid #0284c7' }}>
-              <span className="badge badge-s2">Scope 2</span>
+              <span className="badge badge-s2">Scope 2（範疇二）</span>
               <h3 style={{ margin: '8px 0' }}>能源間接排放</h3>
               <p style={{ fontSize: 13.5, color: 'var(--text-muted)', margin: '0 0 8px' }}>
                 能源在外部電廠／熱電廠產生，但由本組織外購使用的間接排放。
@@ -426,7 +427,7 @@ export const TheoryPage: React.FC = () => {
             </div>
 
             <div className="card" style={{ borderTop: '4px solid #7c3aed' }}>
-              <span className="badge badge-s3">Scope 3</span>
+              <span className="badge badge-s3">Scope 3（範疇三）</span>
               <h3 style={{ margin: '8px 0' }}>其他間接／價值鏈排放</h3>
               <p style={{ fontSize: 13.5, color: 'var(--text-muted)', margin: '0 0 8px' }}>
                 涵蓋組織上下游價值鏈中，非屬 Scope 1、2 的其他間接排放（GHG Protocol 共 15 類）。
@@ -434,6 +435,46 @@ export const TheoryPage: React.FC = () => {
               <div style={{ fontSize: 13, color: 'var(--amber)', background: 'var(--amber-light)', padding: '8px 10px', borderRadius: 8 }}>
                 <strong>法規提醒：</strong>台灣法定強制盤查並非對所有組織統一要求所有 Scope 3 類別，應依組織實際活動與邊界判定適用性。
               </div>
+            </div>
+          </div>
+
+          {/* ISO 14064-1 類別 1–6 與 Scope（範疇）對照 */}
+          <div className="card">
+            <h2 style={{ margin: '0 0 8px', fontSize: 20 }}>單元一之二：ISO 14064-1 類別（台灣盤查類別 1–6）與 Scope（範疇）對照</h2>
+            <p style={{ margin: '0 0 12px', fontSize: 13.5, color: 'var(--text-muted)' }}>
+              台灣盤查同時用兩套分類：GHG Protocol 的 Scope（範疇一、二、三）與 ISO 14064-1 的類別 1–6（台灣盤查類別）。
+              類別 1 對應範疇一、類別 2 對應範疇二；範疇三的價值鏈活動再依性質分入類別 3（運輸）、類別 4（組織使用產品）、
+              類別 5（使用組織產品）或類別 6（其他）。調查表第 2 步判斷 Scope、第 3 步判斷 ISO 類別，兩者都要填。
+            </p>
+            <div className="data-table-wrap">
+              <table className="data-table">
+                <caption className="sr-only">ISO 14064-1 類別 1–6 與 GHG Protocol Scope 對照表</caption>
+                <thead>
+                  <tr><th>ISO 14064-1 類別（台灣盤查類別）</th><th>對照 Scope（範疇）</th><th>定義</th></tr>
+                </thead>
+                <tbody>
+                  {TAIWAN_CATEGORIES.map((c) => (
+                    <tr key={c.number}>
+                      <td><strong>類別 {c.number}：{c.nameZh}</strong></td>
+                      <td>{c.number === 1 ? 'Scope 1（範疇一）' : c.number === 2 ? 'Scope 2（範疇二）' : 'Scope 3（範疇三）'}</td>
+                      <td>{c.desc}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="responsive-grid-2" style={{ gap: 12, marginTop: 14 }}>
+              {[
+                { t: '基準年（Base Year）', d: '選定一個具代表性的歷史年度作為比較基準，之後年度的排放增減都與基準年比較；組織邊界或計算方法重大改變時，須依準則重算基準年，不可直接拿不同口徑的數字相比。' },
+                { t: '重大性（Materiality）', d: '判斷哪些排放源/類別重要到必須量化、哪些可簡化或排除：依排放量占比、成長趨勢與利害關係人關注程度評估，排除者須說明理由與門檻，不可把未檢視當成不重大。' },
+                { t: '數據品質（Data Quality）', d: '活動數據與係數分等級：實測/供應商一級資料品質最高，支出金額推估等次級資料較低；盤查應記錄每筆數據來源、年份與不確定性，品質差的項目優先改善收集方式。' },
+                { t: 'Scope 2（範疇二）雙軌申報', d: '外購電力同時以「地點基準」（電網平均係數，如台電電力排碳係數）與「市場基準」（綠電憑證、購電協議等契約工具反映的係數）兩種方法計算並分別申報；本教材使用地點基準，買綠電不直接把地點基準歸零。' },
+              ].map((item) => (
+                <div key={item.t} style={{ background: 'var(--surface-alt)', border: '1px solid var(--border)', borderRadius: 10, padding: 14 }}>
+                  <div style={{ fontWeight: 700, color: 'var(--primary)', marginBottom: 6 }}>{item.t}</div>
+                  <div style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>{item.d}</div>
+                </div>
+              ))}
             </div>
           </div>
 
@@ -770,6 +811,23 @@ export const TheoryPage: React.FC = () => {
           </div>
         </div>
       )}
+      {/* 章底下一步：讀完一章直接接下一章/前往盤查，不必回頂部找按鈕 */}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+        {chapter < 3 ? (
+          <button type="button" className="btn btn-primary" onClick={() => navigate({ page: 'theory', chapter: (chapter + 1) as 2 | 3 })}>
+            下一章：{chapter === 1 ? '第二章 Scope 1、2、3（範疇一、二、三）' : '第三章 組織邊界與排放源辨識'}<ArrowRight size={15} />
+          </button>
+        ) : (
+          <>
+            <button type="button" className="btn" onClick={() => navigate({ page: 'scene', scene: 'school', tab: 'area' })}>
+              前往學校盤查<ArrowRight size={15} />
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => navigate({ page: 'scene', scene: 'factory', tab: 'area' })}>
+              前往工廠盤查<ArrowRight size={15} />
+            </button>
+          </>
+        )}
+      </div>
     </div>
   );
 };

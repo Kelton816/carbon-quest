@@ -13,9 +13,10 @@ import { AiTutorPanel } from './AiTutorPanel';
 import { entryFingerprint, useGame } from '../../contexts/GameContext';
 import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { SCOPE3_CATEGORIES, TAIWAN_CATEGORIES } from '../../data/theory/theoryData';
-import { formatUnitLabel, getUnitConversion, unitOptionsForSource } from '../../engine/unitConversion/unitConverter';
+import { formatFactorUnit, formatUnitLabel, getUnitConversion, unitOptionsForSource } from '../../engine/unitConversion/unitConverter';
 import { calculateSourceEmission, fixedUnitForSource } from '../../engine/calculations/sourceCalculator';
 import { factorOptionsForSource } from '../../engine/validation/factorOptions';
+import { guideStepForEntry } from '../../engine/validation/incompleteFields';
 import { EmissionSourceDefinition, SceneId, ScopeType, TaiwanCategory } from '../../types';
 import { useDialogA11y } from '../common/useDialogA11y';
 import { isEntryPassed } from '../../engine/inventoryAudit/inventoryAuditor';
@@ -89,14 +90,27 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
     setSubmitCooling(true);
     submitTimerRef.current = setTimeout(() => setSubmitCooling(false), 800);
   };
+  // 超長貼上截斷提示：欄位上限 32 字元，貼上更長內容會被截斷，
+  // 明說已截斷，不讓學生以為整串都進去了、判分卻莫名不符。
+  const handleNumericPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData('text');
+    if (text.length > 32) {
+      window.alert(`貼上的內容有 ${text.length} 個字元，超過欄位上限 32 個字元，只會保留前 32 個字元（已截斷）。請確認數值是否完整。`);
+    }
+  };
+  // Enter 提交：在輸入欄/下拉按 Enter 等同按「提交並檢查此項目」。
+  const handleFormKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Enter') return;
+    const tag = (e.target as HTMLElement).tagName;
+    if (tag === 'INPUT' || tag === 'SELECT') {
+      e.preventDefault();
+      handleSubmit();
+    }
+  };
   const panelRef = React.useRef<HTMLDivElement>(null);
   // 抽屜模式：Esc 關閉、焦點陷阱與還原；inline 模式是頁面內容，不攔截。
   useDialogA11y(!inline, closeSurvey, panelRef);
-  const guideStep = !entry.selectedSourceCategory ? 1
-    : !entry.selectedScope || (entry.selectedScope === 'Scope 3' && !entry.selectedScope3Category) ? 2
-    : !entry.selectedTaiwanCategory ? 3
-    : (!commuteReady && !entry.activityInput) || (commuteReady && (!entry.commuteHeadcountInput || !entry.commuteOneWayKmInput || !entry.commuteDaysPerYearInput || (source.commuteMeta?.vehicleCount !== undefined && !entry.commuteVehicleCountInput))) ? 4
-    : !entry.selectedFactorId ? 5 : 6;
+  const guideStep = guideStepForEntry(source, entry);
 
 
   return (
@@ -121,7 +135,7 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
           </button>
         </div>
 
-        <div className="drawer-body">
+        <div className="drawer-body" onKeyDown={handleFormKeyDown}>
           {/* 題目提供之明確已知資料 */}
           {showKnownData && <div style={{ background: '#f0f7f4', border: '1px solid #b8d8cc', borderRadius: 10, padding: 12, fontSize: 13 }}>
             <div style={{ fontWeight: 700, color: 'var(--primary)', marginBottom: 4 }}>已知調查資料（請依此填寫）</div>
@@ -139,7 +153,7 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
             <div><strong>第 {guideStep} 步 / 6：</strong>{[
               '先依設備用途、能源和資料來源辨識排放源類型。',
               '接著判斷排放發生在組織邊界內、來自外購能源，或屬於價值鏈活動。',
-              '再依台灣 ISO 14064-1 判斷類別 1–6：直接、輸入能源、運輸、使用產品、產品使用或其他。',
+              '再依 ISO 14064-1 判斷台灣盤查類別 1–6：直接排放與移除、輸入能源、運輸、組織使用產品、使用組織產品或其他。',
               '依據模擬單據輸入活動數據；通勤數據會由人數、距離和天數自動換算。',
               '查看係數的單位、年度、版本和適用條件，再選擇符合此活動的係數。',
               '檢查系統即時計算的公式與結果，確認單位換算和數值合理後提交。',
@@ -161,7 +175,7 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
 
           {/* 2. Scope 分類 */}
           <div className="form-group">
-            <label htmlFor={fid('scope')}>2. 排放活動 Scope 分類</label>
+            <label htmlFor={fid('scope')}>2. 排放活動 Scope 分類（範疇）</label>
             <select
               id={fid('scope')}
               className="form-control"
@@ -174,15 +188,18 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
               }
             >
               <option value="">-- 請自行判斷選擇 --</option>
-              <option value="Scope 1">Scope 1（直接溫室氣體排放）</option>
-              <option value="Scope 2">Scope 2（能源間接排放）</option>
-              <option value="Scope 3">Scope 3（其他間接／價值鏈排放）</option>
+              <option value="Scope 1">Scope 1（範疇一：直接溫室氣體排放與移除）</option>
+              <option value="Scope 2">Scope 2（範疇二：輸入能源間接排放）</option>
+              <option value="Scope 3">Scope 3（範疇三：其他間接／價值鏈排放）</option>
             </select>
           </div>
 
           {/* 3. 台灣類別 1-6（ISO 14064-1，與 Scope 並行判斷） */}
           <div className="form-group">
-            <label htmlFor={fid('taiwan-category')}>3. 排放類別（台灣類別 1–6）</label>
+            <label htmlFor={fid('taiwan-category')}>3. ISO 14064-1 類別（台灣盤查類別 1–6）</label>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 4 }}>
+              台灣盤查依 ISO 14064-1 分為類別 1–6（台灣盤查類別），與 GHG Protocol Scope（範疇）是兩套並行分類，兩者都要判斷；類別 1 對應範疇一、類別 2 對應範疇二，範疇三再依性質分入類別 3–6。
+            </div>
             <select
               id={fid('taiwan-category')}
               className="form-control"
@@ -200,11 +217,16 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
                 </option>
               ))}
             </select>
+            {entry.selectedTaiwanCategory !== '' && (
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                定義：{TAIWAN_CATEGORIES.find((c) => c.number === entry.selectedTaiwanCategory)?.desc}
+              </div>
+            )}
           </div>
 
           {entry.selectedScope === 'Scope 3' && (
             <div className="form-group">
-              <label htmlFor={fid('scope3-category')}>Scope 3 價值鏈類別（GHG Protocol 15 類）</label>
+              <label htmlFor={fid('scope3-category')}>GHG Protocol Scope 3 類別（範疇三價值鏈 15 類）</label>
               <select
                 id={fid('scope3-category')}
                 className="form-control"
@@ -218,10 +240,15 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
                 <option value="">-- 請選擇對應類別 --</option>
                 {SCOPE3_CATEGORIES.map((c) => (
                   <option key={c.number} value={c.number}>
-                    類別 {c.number}：{c.nameZh}（{c.nameEn}）
+                    GHG Protocol 類別 {c.number}：{c.nameZh}（{c.nameEn}）
                   </option>
                 ))}
               </select>
+              {entry.selectedScope3Category !== '' && (
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                  定義：{SCOPE3_CATEGORIES.find((c) => c.number === entry.selectedScope3Category)?.shortDesc}
+                </div>
+              )}
             </div>
           )}
 
@@ -229,14 +256,14 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
           {commuteReady ? <div className="form-group">
             <span className="form-group-label">4. 通勤活動數據</span>
             <div className="commute-input-grid">
-              <label htmlFor={fid('commute-headcount')}>通勤人數<input id={fid('commute-headcount')} type="text" inputMode="numeric" maxLength={32} className="form-control" value={entry.commuteHeadcountInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteHeadcountInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.headcount ?? 0} 人</small></label>
-              <label htmlFor={fid('commute-oneway-km')}>單程距離（km）<input id={fid('commute-oneway-km')} type="text" inputMode="decimal" maxLength={32} className="form-control" value={entry.commuteOneWayKmInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteOneWayKmInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.oneWayKm ?? 0} km</small></label>
-              <label htmlFor={fid('commute-days')}>年度通勤天數<input id={fid('commute-days')} type="text" inputMode="numeric" maxLength={32} className="form-control" value={entry.commuteDaysPerYearInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteDaysPerYearInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.daysPerYear ?? 0} 天</small></label>
-              {source.commuteMeta?.vehicleCount !== undefined && <label htmlFor={fid('commute-vehicles')}>車輛數<input id={fid('commute-vehicles')} type="text" inputMode="numeric" maxLength={32} className="form-control" value={entry.commuteVehicleCountInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteVehicleCountInput: e.target.value })} /><small>模擬資料：{source.commuteMeta.vehicleCount} 輛</small></label>}
+              <label htmlFor={fid('commute-headcount')}>通勤人數<input id={fid('commute-headcount')} type="text" inputMode="numeric" maxLength={32} onPaste={handleNumericPaste} className="form-control" value={entry.commuteHeadcountInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteHeadcountInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.headcount ?? 0} 人</small></label>
+              <label htmlFor={fid('commute-oneway-km')}>單程距離（km）<input id={fid('commute-oneway-km')} type="text" inputMode="decimal" maxLength={32} onPaste={handleNumericPaste} className="form-control" value={entry.commuteOneWayKmInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteOneWayKmInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.oneWayKm ?? 0} km</small></label>
+              <label htmlFor={fid('commute-days')}>年度通勤天數<input id={fid('commute-days')} type="text" inputMode="numeric" maxLength={32} onPaste={handleNumericPaste} className="form-control" value={entry.commuteDaysPerYearInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteDaysPerYearInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.daysPerYear ?? 0} 天</small></label>
+              {source.commuteMeta?.vehicleCount !== undefined && <label htmlFor={fid('commute-vehicles')}>車輛數<input id={fid('commute-vehicles')} type="text" inputMode="numeric" maxLength={32} onPaste={handleNumericPaste} className="form-control" value={entry.commuteVehicleCountInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteVehicleCountInput: e.target.value })} /><small>模擬資料：{source.commuteMeta.vehicleCount} 輛</small></label>}
             </div>
             <div className="calculation-data-note">年度延人公里 (p-km) 由系統計算：人數 (人) × 單程距離 (km/單程) × 2（來回） × 通勤天數 (天)。</div>
           </div> : <div className="form-row">
-            <div className="form-group"><label htmlFor={fid('activity')}>4. 活動數據</label><input id={fid('activity')} type="text" inputMode="decimal" maxLength={32} className="form-control" placeholder="輸入數值（可貼上 180,000）" value={entry.activityInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityInput: e.target.value })} /></div>
+            <div className="form-group"><label htmlFor={fid('activity')}>4. 活動數據</label><input id={fid('activity')} type="text" inputMode="decimal" maxLength={32} onPaste={handleNumericPaste} className="form-control" placeholder="輸入數值（可貼上 180,000）" value={entry.activityInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityInput: e.target.value })} /></div>
             <div className="form-group"><label htmlFor={fid('activity-unit')}>活動數據單位</label>{fixedUnit ? <div className="form-control" aria-label="活動數據單位（固定）" style={{ display: 'flex', alignItems: 'center', background: 'var(--surface-alt)' }}>{formatUnitLabel(fixedUnit)}</div> : <select id={fid('activity-unit')} className="form-control" value={entry.activityUnitInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityUnitInput: e.target.value })}><option value="">-- 選擇單位 --</option>{unitOptions.map((u) => <option key={u} value={u}>{formatUnitLabel(u)}</option>)}</select>}</div>
           </div>}
 
@@ -244,17 +271,28 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
           <div className="form-group">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <label htmlFor={fid('factor')}>5. 選擇適用排放係數</label>
-              {selectedFactor && (
+              <span style={{ display: 'flex', gap: 6 }}>
                 <button
                   type="button"
                   className="btn btn-sm"
                   style={{ padding: '2px 8px', fontSize: 12 }}
-                  onClick={() => openSourceModal(selectedFactor.id)}
+                  onClick={() => openSourceModal(`compare:${source.id}`)}
                 >
                   <FileText size={13} />
-                  資料依據
+                  比較全部係數依據
                 </button>
-              )}
+                {selectedFactor && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ padding: '2px 8px', fontSize: 12 }}
+                    onClick={() => openSourceModal(selectedFactor.id)}
+                  >
+                    <FileText size={13} />
+                    資料依據
+                  </button>
+                )}
+              </span>
             </div>
             <select
               id={fid('factor')}
@@ -270,14 +308,14 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
                 if (!f) return null;
                 return (
                   <option key={fid} value={fid}>
-                    {f.name} ({f.value} {f.unit}) [{f.status}]
+                    {f.name} ({f.value} {formatFactorUnit(f.unit)}) [{f.status}]
                   </option>
                 );
               })}
             </select>
             {selectedFactor && (
               <div style={{ fontSize: 12, color: 'var(--text-muted)', background: 'var(--surface-alt)', padding: '6px 10px', borderRadius: 6, border: '1px solid var(--border)' }}>
-                <strong>係數說明：</strong>{selectedFactor.value} {selectedFactor.unit} ｜ GWP：{selectedFactor.gwpVersion ?? '—'} ｜ 狀態：<strong>{selectedFactor.status}</strong>
+                <strong>係數說明：</strong>{selectedFactor.value} {formatFactorUnit(selectedFactor.unit)} ｜ GWP：{selectedFactor.gwpVersion ?? '—'} ｜ 狀態：<strong>{selectedFactor.status}</strong>
                 {selectedFactor.ncv && (
                   <div>低位熱值 NCV：{selectedFactor.ncv.toLocaleString()} {selectedFactor.ncvUnit}（CO₂={selectedFactor.co2FactorKgTJ}、CH₄={selectedFactor.ch4FactorKgTJ}、N₂O={selectedFactor.n2oFactorKgTJ} kg/TJ）</div>
                 )}

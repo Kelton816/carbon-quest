@@ -149,9 +149,9 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
       </nav>
 
       {activeTab === 'area' && <section className="workflow-panel">
-        <div className="area-progress-summary" aria-label={`已完成 ${doneAreas} / ${regionalZones.length} 個區域`}>
+        <div className="area-progress-summary" aria-label={`已完成 ${doneAreas} / ${areaStatus.filter((item) => !item.empty).length} 個區域`}>
           <div><strong>已完成 {doneAreas} / {areaStatus.filter((item) => !item.empty).length} 個區域</strong><span>{areaStatus.filter((item) => !item.done && item.touched).length} 個進行中・{areaStatus.filter((item) => !item.done && !item.touched).length} 個未開始</span></div>
-          <div className="area-progress-line" role="progressbar" aria-valuemin={0} aria-valuemax={areaStatus.filter((item) => !item.empty).length} aria-valuenow={doneAreas} aria-valuetext={`已完成 ${doneAreas} / ${regionalZones.length} 個區域`}><i style={{ width: `${areaStatus.filter((item) => !item.empty).length ? Math.round(doneAreas / areaStatus.filter((item) => !item.empty).length * 100) : 0}%` }} /></div>
+          <div className="area-progress-line" role="progressbar" aria-valuemin={0} aria-valuemax={areaStatus.filter((item) => !item.empty).length} aria-valuenow={doneAreas} aria-valuetext={`已完成 ${doneAreas} / ${areaStatus.filter((item) => !item.empty).length} 個區域`}><i style={{ width: `${areaStatus.filter((item) => !item.empty).length ? Math.round(doneAreas / areaStatus.filter((item) => !item.empty).length * 100) : 0}%` }} /></div>
         </div>
         <div className="area-step-strip" aria-label="區域調查步驟" ref={areaStripRef}>
           {areaStatus.map(({ zone, done, touched, progress, empty }, index) => <button type="button" key={zone.id} onClick={() => selectZone(zone.id)} aria-current={zone.id === selectedZone.id ? 'step' : undefined} className={`area-step ${zone.id === selectedZone.id ? 'active' : ''} ${done ? 'done' : touched ? 'in-progress' : ''}`}>
@@ -215,25 +215,37 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
         </div>
       </section>}
 
-      {activeTab === 'scope3' && <div className="workflow-panel"><div className="phase-intro"><h3>第二階段・單據判讀</h3><p>先從組織活動與憑證識別價值鏈排放，再判斷 Scope 3 類別；完整 15 類適用性需逐項記錄。</p><span className="badge badge-muted">單據 {docSources.filter((source) => isEntryPassed(source, state.entries[source.id])).length}/{docSources.length} ・ 類別判斷 {SCOPE3_CATEGORIES.filter((c) => state.selectedScope3Assessments[c.number]).length}/15{scope3Submission.submitted && scope3Submission.lastScore !== null ? ` ・ 已送出分數 ${scope3Submission.lastScore}/15` : ''}</span></div><Scope3View sceneId={sceneId} /></div>}
+      {activeTab === 'scope3' && <div className="workflow-panel"><div className="phase-intro"><h3>第二階段・單據判讀</h3><p>先從組織活動與憑證識別價值鏈排放，再判斷 GHG Protocol Scope 3（範疇三）類別；完整 15 類適用性需逐項記錄。</p><span className="badge badge-muted">單據 {docSources.filter((source) => isEntryPassed(source, state.entries[source.id])).length}/{docSources.length} ・ 類別判斷 {SCOPE3_CATEGORIES.filter((c) => state.selectedScope3Assessments[c.number]).length}/15{scope3Submission.submitted && scope3Submission.lastScore !== null ? ` ・ 已送出分數 ${scope3Submission.lastScore}/15` : ''}</span></div><Scope3View sceneId={sceneId} /></div>}
       {activeTab === 'commute' && <div className="workflow-panel"><div className="phase-intro"><h3>第三階段・通勤調查</h3><p>依模擬問卷記錄人數、單程距離和年度通勤天數，系統計算延人公里並即時計算排放。</p><span className="badge badge-muted">已完成 {commuteSources.filter((source) => isEntryPassed(source, state.entries[source.id])).length}/{commuteSources.length} 項</span></div><CommuteView sceneId={sceneId} /></div>}
       {activeTab === 'inventory' && <div className="workflow-panel"><div className="phase-intro"><h3>第四階段・完整性檢查</h3><p>檢查區域調查、15 類 Scope 3 評估和通勤紀錄，找出未辨識或未通過的項目。</p><button type="button" className="btn btn-primary" onClick={() => runFullAudit(sceneId)}><ClipboardCheck size={15} />執行整本清冊檢查</button></div><InventoryView sceneId={sceneId} onGoToResults={() => setStage('results')} /></div>}
       {activeTab === 'results' && <div className="workflow-panel"><div className="phase-intro"><h3>第五階段・成果與圖表</h3><p>成果僅以系統計算並通過檢查的紀錄彙總。</p></div><ResultsView sceneId={sceneId} /></div>}
 
       {/* 階段／區域完成後給明確的下一步，不必自己找上方流程列 */}
-      {activeTab === 'area' && (areaStatus[currentAreaIndex].done || areaStatus[currentAreaIndex].empty) && (
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
-          {currentAreaIndex < regionalZones.length - 1 ? (
-            <button type="button" className="btn btn-primary" onClick={() => selectZone(regionalZones[currentAreaIndex + 1].id)}>
-              下一區：{regionalZones[currentAreaIndex + 1].shortName}<ChevronRight size={16} />
-            </button>
-          ) : phaseDone.area ? (
-            <button type="button" className="btn btn-primary" onClick={() => setStage('scope3')}>
-              下一階段：單據判讀<ChevronRight size={16} />
-            </button>
-          ) : null}
-        </div>
-      )}
+      {activeTab === 'area' && (areaStatus[currentAreaIndex].done || areaStatus[currentAreaIndex].empty) && (() => {
+        // 空區（如廢棄物區，項目在單據階段）或已完成區的下一步：
+        // 全部區域完成才進單據判讀；否則指向下一個未完成區域
+        // （含繞回前面未完成的區），不留死路。
+        const unfinished = areaStatus.filter((item) => !item.empty && !item.done);
+        const nextUnfinished = unfinished.find((item) => regionalZones.indexOf(item.zone) > currentAreaIndex) ?? unfinished[0];
+        return (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap', marginTop: 16 }}>
+            {areaStatus[currentAreaIndex].empty && (
+              <button type="button" className="btn" onClick={() => setStage('scope3')}>
+                本區相關單據：前往單據判讀<ChevronRight size={16} />
+              </button>
+            )}
+            {phaseDone.area ? (
+              <button type="button" className="btn btn-primary" onClick={() => setStage('scope3')}>
+                下一階段：單據判讀<ChevronRight size={16} />
+              </button>
+            ) : nextUnfinished ? (
+              <button type="button" className="btn btn-primary" onClick={() => selectZone(nextUnfinished.zone.id)}>
+                下一步：前往未完成區域「{nextUnfinished.zone.shortName}」<ChevronRight size={16} />
+              </button>
+            ) : null}
+          </div>
+        );
+      })()}
       {activeTab !== 'area' && activeTab !== 'results' && phaseDone[activeTab] && (
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
           <button

@@ -1,5 +1,6 @@
 import { EmissionFactorRecord, FuelCalcBreakdown } from '../../types';
-import { formatUnitLabel, getUnitConversion } from '../unitConversion/unitConverter';
+import { formatFactorUnit, formatUnitLabel, getUnitConversion } from '../unitConversion/unitConverter';
+import { formatNumberForDisplay } from '../../services/numericInput';
 
 // 1 kcal = 4.1868 kJ = 4.1868 × 10^-9 TJ
 export const KCAL_TO_TJ = 4.1868e-9;
@@ -55,7 +56,7 @@ export function calculateFuelNCV(
     totalKgCO2e,
     totalTCO2e: roundStatutoryTCO2e(totalTCO2e),
     formulaSteps: [
-      `能量換算：${fuelAmount.toLocaleString()} ${formatUnitLabel(fuelUnit)} × ${ncv.toLocaleString()} ${(factor.ncvUnit ?? '').replace('m3', 'm³')} × 4.1868×10⁻⁹ TJ/kcal = ${energyTJ.toFixed(6)} TJ`,
+      `能量換算：${formatNumberForDisplay(fuelAmount)} ${formatUnitLabel(fuelUnit)} × ${ncv.toLocaleString()} ${(factor.ncvUnit ?? '').replace('m3', 'm³')} × 4.1868×10⁻⁹ TJ/kcal = ${energyTJ.toFixed(6)} TJ`,
       `CO₂ 排放：${energyTJ.toFixed(6)} TJ × ${co2F.toLocaleString()} kg/TJ × 1 (GWP) = ${(co2Kg * AR5_GWP_CO2).toFixed(2)} kgCO₂e`,
       `CH₄ 排放：${energyTJ.toFixed(6)} TJ × ${ch4F} kg/TJ × ${AR5_GWP_CH4_NON_FOSSIL} (GWP，AR5非石化) = ${(ch4Kg * AR5_GWP_CH4_NON_FOSSIL).toFixed(2)} kgCO₂e`,
       `N₂O 排放：${energyTJ.toFixed(6)} TJ × ${n2oF} kg/TJ × ${AR5_GWP_N2O} (GWP，AR5) = ${(n2oKg * AR5_GWP_N2O).toFixed(2)} kgCO₂e`,
@@ -91,9 +92,9 @@ export function calculateDirectEmission(
     steps.push(`單位換算：${conv.explanation}`);
   }
   steps.push(
-    `計算排放量：${conv.convertedValue.toLocaleString()} ${formatUnitLabel(calcActivityUnit)} × ${factor.value} ${factor.unit.replace('CO2', 'CO₂').replace('TWD1000', '千元')} = ${kgCO2e.toFixed(2)} kgCO₂e`
+    `計算排放量：${formatNumberForDisplay(conv.convertedValue)} ${formatUnitLabel(calcActivityUnit)} × ${factor.value} ${formatFactorUnit(factor.unit)} = ${formatNumberForDisplay(kgCO2e, 2)} kgCO₂e`
   );
-  steps.push(`單位換算：${kgCO2e.toFixed(2)} kgCO₂e ÷ 1,000 kg/t = ${tCO2e.toFixed(3)} tCO₂e`);
+  steps.push(`單位換算：${formatNumberForDisplay(kgCO2e, 2)} kgCO₂e ÷ 1,000 kg/t = ${formatNumberForDisplay(tCO2e, 3)} tCO₂e`);
 
   return { convertedValue: conv.convertedValue, kgCO2e, tCO2e, steps };
 }

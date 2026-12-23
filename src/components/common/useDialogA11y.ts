@@ -32,10 +32,10 @@ export function useDialogA11y(
             ),
           ).filter((el) => el.offsetParent !== null || el === document.activeElement)
         : [];
-    // 開啟先聚焦框內第一個可操作元素（沒有就聚焦框本身）。
-    const first = focusables()[0];
-    if (first) first.focus();
-    else container?.focus();
+    // 開啟先聚焦對話框本身（tabIndex=-1），不落在關閉鈕上——
+    // 誤按 Enter/Space 不會一開就關掉；按 Tab 才進第一個可操作元素。
+    if (container) container.focus();
+    else focusables()[0]?.focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isTop()) return; // 巢狀對話框只有最上層處理 Esc/Tab

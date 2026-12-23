@@ -1,8 +1,8 @@
 import { EmissionFactorRecord, EmissionSourceDefinition, SurveyEntryState } from '../../types';
 import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { calculateDirectEmission, calculateFuelNCV } from './calcEngine';
-import { extractFactorDenominator, formatUnitLabel, getUnitConversion } from '../unitConversion/unitConverter';
-import { parseNumericInput } from '../../services/numericInput';
+import { extractFactorDenominator, formatFactorUnit, formatUnitLabel, getUnitConversion } from '../unitConversion/unitConverter';
+import { formatNumberForDisplay, parseNumericInput } from '../../services/numericInput';
 
 /** 固定單位題（貨運 t-km／高鐵 p-km，非通勤）：單位由題目固定標示，
  * 學生不用選；計算/判分直接以固定單位為準，不必先把單位寫進作答狀態
@@ -42,7 +42,7 @@ export function calculateSourceEmission(source: EmissionSourceDefinition, entry:
     activityValue = headcount * oneWayKm * 2 * days;
     if (!Number.isFinite(activityValue)) return null;
     activityUnit = 'p-km';
-    formula.push(`年度延人公里 = ${headcount.toLocaleString()} 人 × ${oneWayKm} km/單程 × 2（來回） × ${days} 天 = ${activityValue.toLocaleString()} p-km`);
+    formula.push(`年度延人公里 = ${formatNumberForDisplay(headcount)} 人 × ${formatNumberForDisplay(oneWayKm)} km/單程 × 2（來回） × ${formatNumberForDisplay(days)} 天 = ${formatNumberForDisplay(activityValue)} p-km`);
   } else {
     activityValue = numeric(entry.activityInput);
     if (activityValue === null || !Number.isFinite(activityValue) || activityValue < 0) return null;
@@ -80,10 +80,10 @@ export function calculateSourceEmission(source: EmissionSourceDefinition, entry:
   const result = calculateDirectEmission(conversion.convertedValue, denominator, denominator, factor);
   if (!Number.isFinite(result.tCO2e) || !Number.isFinite(result.kgCO2e)) return null;
   if (conversion.needsConversion) formula.push(`單位換算：${conversion.explanation}`);
-  const factorUnitLabel = factor.unit.replace('CO2', 'CO₂').replace('TWD1000', '千元');
-  const kgLabel = result.kgCO2e.toLocaleString(undefined, { maximumFractionDigits: 4 });
-  if (source.commuteMode) formula.push(`計算排放量：${activityValue.toLocaleString()} p-km × ${factor.value} ${factorUnitLabel} = ${kgLabel} kgCO₂e`);
-  else formula.push(`計算排放量：${conversion.convertedValue.toLocaleString()} ${formatUnitLabel(denominator)} × ${factor.value} ${factorUnitLabel} = ${kgLabel} kgCO₂e`);
-  formula.push(`單位換算：${kgLabel} kgCO₂e ÷ 1,000 kg/t = ${result.tCO2e.toFixed(3)} tCO₂e`);
+  const factorUnitLabel = formatFactorUnit(factor.unit);
+  const kgLabel = formatNumberForDisplay(result.kgCO2e);
+  if (source.commuteMode) formula.push(`計算排放量：${formatNumberForDisplay(activityValue)} p-km × ${factor.value} ${factorUnitLabel} = ${kgLabel} kgCO₂e`);
+  else formula.push(`計算排放量：${formatNumberForDisplay(conversion.convertedValue)} ${formatUnitLabel(denominator)} × ${factor.value} ${factorUnitLabel} = ${kgLabel} kgCO₂e`);
+  formula.push(`單位換算：${kgLabel} kgCO₂e ÷ 1,000 kg/t = ${formatNumberForDisplay(result.tCO2e, 3)} tCO₂e`);
   return { activityValue: conversion.convertedValue, activityUnit: denominator, factor, kgCO2e: result.kgCO2e, tCO2e: result.tCO2e, formula, supported: true };
 }

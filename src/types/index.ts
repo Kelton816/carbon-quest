@@ -218,6 +218,12 @@ export interface SurveyEntryState {
   lastCheckedAt?: string;
   status: 'pending' | 'draft' | 'passed' | 'error';
   feedback?: FeedbackResult;
+  /** 上次提交答案的純答案指紋：同答案重送不累計 attempts、不推進提示層級，
+   * 改了答案才推進（防同答案連送刷出解題步驟）。 */
+  lastSubmittedFingerprint?: string;
+  /** 最近一次通過答案的指紋：已通過誤觸欄位後改回原答案，自動恢復 passed
+   * 不累計 attempts（恢復前仍以判分重驗，竄改指紋不能假通過）。 */
+  passedFingerprint?: string;
 }
 
 export interface FeedbackResult {

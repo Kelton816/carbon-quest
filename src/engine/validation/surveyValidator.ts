@@ -7,7 +7,7 @@ import {
 import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { getUnitConversion } from '../unitConversion/unitConverter';
 import { calculateSourceEmission, fixedUnitForSource } from '../calculations/sourceCalculator';
-import { parseNumericInput } from '../../services/numericInput';
+import { formatNumberForDisplay, parseNumericInput } from '../../services/numericInput';
 
 /**
  * 全教材統一容差標準（柴油、電力、通勤與其他項目皆同，不再依題目使用
@@ -189,7 +189,19 @@ export function validateSurveyEntry(
     });
   }
   const inputAct = parseNumericInput(entry.activityInput);
-  if (typeof entry.activityInput !== 'string' || entry.activityInput.trim() === '' || !Number.isFinite(inputAct)) {
+  if (Number.isFinite(inputAct) && inputAct < 0) {
+    // 負數專屬訊息：不可同時說「尚未填寫/資料不足」互相矛盾。
+    issues.push({
+      dimension: '活動數據完整性',
+      severity: 'error',
+      sourceId: source.id,
+      sourceName: source.name,
+      field: '活動數據',
+      message: `活動數據不可為負數（目前填 ${formatNumberForDisplay(inputAct)}）。`,
+      reason: '活動數據是用電量、燃料量等實際用量，物理上不可能為負；負號多半是誤填或把減量誤當用量。',
+      suggestion: '去掉負號，依原始數據填入正數用量再提交。',
+    });
+  } else if (typeof entry.activityInput !== 'string' || entry.activityInput.trim() === '' || !Number.isFinite(inputAct)) {
     issues.push({
       dimension: '活動數據完整性',
       severity: 'error',
@@ -226,13 +238,13 @@ export function validateSurveyEntry(
         sourceId: source.id,
         sourceName: source.name,
         field: '活動數據',
-        message: `活動數據數值 (${inputAct} ${unitChosen}) 與題目數據不符。`,
+        message: `活動數據數值 (${formatNumberForDisplay(inputAct)} ${unitChosen}) 與題目數據不符。`,
         reason: (() => {
           // 顯示差多少（楊教授：填錯單位立刻看見數值差異）；原始數據本來就公開，不洩答案
           const expected = conv.convertedValue;
           const ratio = expected !== 0 ? inputConv.convertedValue / expected : NaN;
           const diffText = Number.isFinite(ratio) && ratio > 0
-            ? `你填的數值換算後約為原始數據的 ${ratio >= 1 ? ratio.toLocaleString(undefined, { maximumFractionDigits: 3 }) : ratio.toLocaleString(undefined, { maximumFractionDigits: 6 })} 倍。`
+            ? `你填的數值換算後約為原始數據的 ${formatNumberForDisplay(ratio, ratio >= 1 ? 3 : 6)} 倍。`
             : '你填的數值換算後與原始數據差距很大。';
           return `${diffText}可能漏做或做錯單位換算，先對照原始數據的單位與你填的單位。`;
         })(),
@@ -274,7 +286,8 @@ export function validateSurveyEntry(
   // 4. 排放量由統一計算引擎依輸入資料和係數自動計算。
   const calculation = calculateSourceEmission(source, entry);
   if (!calculation) {
-    issues.push({
+    // 負數已在上方給專屬訊息，不再疊加「資料不足」的矛盾訊息。
+    if (!(Number.isFinite(inputAct) && inputAct < 0)) issues.push({
       dimension: '活動數據完整性',
       severity: 'error',
       sourceId: source.id,
@@ -296,7 +309,7 @@ export function validateSurveyEntry(
         sourceId: source.id,
         sourceName: source.name,
         field: '系統計算結果 (tCO₂e)',
-        message: `系統計算得到 ${calculation.tCO2e.toFixed(3)} tCO₂e，與模擬資料基準不符。`,
+        message: `系統計算得到 ${formatNumberForDisplay(calculation.tCO2e, 3)} tCO₂e，與模擬資料基準不符。`,
         reason: `${specificReason}（統一容差：相對誤差 1%，絕對下限 0.001 tCO₂e。）`,
         suggestion: '回頭檢查活動數據、單位換算與係數選擇，哪一步可能出錯？',
       });
@@ -383,11 +396,13 @@ function commuteFieldIssues(source: EmissionSourceDefinition, entry: SurveyEntry
     const bad = !Number.isFinite(value) || value < 0 ||
       (integer ? !exactIntegerMatch(value, expected) : !withinTolerance(value, expected));
     if (bad) {
+      const negative = Number.isFinite(value) && value < 0;
       out.push({
         dimension: '活動數據完整性', severity: 'error', sourceId: source.id, sourceName: source.name,
-        field: label, message: `${label}與已知資料不符或尚未正確填寫。`,
-        reason: '通勤活動數據要逐欄依已知資料填寫，不能只讓乘積湊對。',
-        suggestion: `回到已知資料，核對${label}後重新填寫。`,
+        field: label,
+        message: negative ? `${label}不可為負數（目前填 ${formatNumberForDisplay(value)}）。` : `${label}與已知資料不符或尚未正確填寫。`,
+        reason: negative ? '人數、距離、天數與車輛數都是實際數量，不可能為負；負號多半是誤填。' : '通勤活動數據要逐欄依已知資料填寫，不能只讓乘積湊對。',
+        suggestion: negative ? `去掉負號，回到已知資料核對${label}後重新填寫。` : `回到已知資料，核對${label}後重新填寫。`,
       });
     }
   }

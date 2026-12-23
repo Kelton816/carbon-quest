@@ -168,9 +168,35 @@ function serializeEventPayload(e) {
   });
 }
 
+// 研究事件型別白名單：只收教材實際送出的五種事件，任意型別不進資料庫。
+const EVENT_TYPES = new Set([
+  "submit_attempt", "ai_hint", "scope3_assessment_submit", "full_audit", "scene_reset",
+]);
+// /events 每 IP rate limit（收集開啟時防灌爆 D1）：整班 30 人共用 IP、
+// 事件即時送出，正常每分鐘遠低於此；超限回 429，前端佇列保留退避重試。
+const EVENTS_PER_IP_PER_MINUTE = 300;
+const eventsByIp = new Map();
+function checkEventsRateLimit(request) {
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  const minute = Math.floor(Date.now() / 60000);
+  let rec = eventsByIp.get(ip);
+  if (!rec || rec.minute !== minute) { rec = { minute, count: 0 }; eventsByIp.set(ip, rec); }
+  if (eventsByIp.size > 10000) {
+    for (const [key, value] of eventsByIp) {
+      if (key !== ip && value.minute !== minute) eventsByIp.delete(key);
+    }
+  }
+  if (rec.count >= EVENTS_PER_IP_PER_MINUTE) return true;
+  rec.count += 1;
+  return false;
+}
+
 async function handleEvents(request, env) {
   if (env.COLLECT_ENABLED !== "true") {
     return json({ ok: false, error: "collection disabled" }, 403);
+  }
+  if (checkEventsRateLimit(request)) {
+    return json({ ok: false, error: "rate limited (events per minute)", retryAfterMs: 15000 }, 429);
   }
   const parsed = await readJsonBody(request, EVENTS_BODY_LIMIT_BYTES);
   if (parsed.tooLarge) return payloadTooLarge(EVENTS_BODY_LIMIT_BYTES);
@@ -189,9 +215,10 @@ async function handleEvents(request, env) {
   const events = data.events.slice(0, 500);
   if (events.length === 0) return json({ ok: false, error: "missing events" }, 400);
   // 超過 500 筆的丟棄要計入 skipped 回報，不可無聲遺失研究事件；
-  // 非物件事件（null/字串/數字/陣列）逐筆跳過，同樣計入 skipped。
+  // 非物件事件（null/字串/數字/陣列）與型別不在白名單者逐筆跳過，同樣計入 skipped。
   const overflowSkipped = data.events.length - events.length;
-  const validEvents = events.filter((e) => e && typeof e === "object" && !Array.isArray(e));
+  const validEvents = events.filter((e) => e && typeof e === "object" && !Array.isArray(e) &&
+    EVENT_TYPES.has(e.type));
   const skipped = overflowSkipped + (events.length - validEvents.length);
   if (validEvents.length === 0) return json({ ok: false, error: "no valid events", skipped }, 400);
   let inserted = validEvents.length;
@@ -245,6 +272,26 @@ const AI_ISSUE_LIMITS = {
   reason: 300,
 };
 const AI_MAX_ISSUES = 12;
+// 43 題 sourceId 白名單（工廠 20＋學校 23，與前端情境資料同步）：
+// 不在清單的 sourceId 直接拒絕，/ai-hint 不被當通用 Gemini 代理濫用。
+const AI_SOURCE_IDS = new Set([
+  "f_prod_elec", "f_boiler_ng1", "f_gen_diesel", "f_hvac_chiller_elec",
+  "f_hvac_chiller_ref", "f_wh_forklift", "f_s3_steel", "f_s3_capital",
+  "f_s3_freight", "f_office_elec", "f_s3_paper", "f_s3_travel",
+  "f_park_company_car", "f_waste_incin", "f_com_walk", "f_com_bike",
+  "f_com_moto", "f_com_car", "f_com_bus", "f_com_mrt",
+  "s_teach_elec", "s_admin_elec", "s_admin_paper", "s_lib_elec",
+  "s_dorm_elec", "s_cafe_lpg", "s_cafe_food", "s_hvac_elec",
+  "s_hvac_ref", "s_park_vehicle", "s_waste_incin", "s_emp_walk",
+  "s_emp_bike", "s_emp_moto", "s_emp_car", "s_emp_bus", "s_emp_mrt",
+  "s_stu_walk", "s_stu_bike", "s_stu_moto", "s_stu_car",
+  "s_stu_bus", "s_stu_mrt",
+]);
+// 檢查面向列舉（與前端 AuditIssue dimension 同步）：任意 dimension 拒絕。
+const AI_ISSUE_DIMENSIONS = new Set([
+  "排放源辨識", "Scope 分類", "台灣類別分類", "活動數據完整性",
+  "單位一致性", "排放係數適用性", "計算結果正確性",
+]);
 // 前端匿名代碼格式：'S-' + 8 碼大寫英數（localStorage 失效時 'S-UNKNOWN'）。
 const SESSION_CODE_PATTERN = /^S-(UNKNOWN|[A-Z0-9]{4,12})$/;
 const SOURCE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
@@ -296,18 +343,16 @@ function sanitizeAiHintRequest(ctx) {
   clean.attemptLevel = validInt(ctx.attemptLevel, 0, 20);
   if (clean.attemptLevel === null) return { error: "attemptLevel" };
 
-  // sourceId 可選（前端目前未傳，缺省時以題名+設備名辨識同一題）。
-  if (ctx.sourceId !== undefined && ctx.sourceId !== null && ctx.sourceId !== "") {
-    if (typeof ctx.sourceId !== "string" || !SOURCE_ID_PATTERN.test(ctx.sourceId)) {
-      return { error: "sourceId" };
-    }
-    clean.sourceId = ctx.sourceId;
-  } else {
-    clean.sourceId = `${clean.sourceName}|${clean.equipmentName}`;
+  // sourceId 必填且須在 43 題白名單內：擋通用代理（拿教材額度問任意問題）。
+  if (typeof ctx.sourceId !== "string" || !SOURCE_ID_PATTERN.test(ctx.sourceId) ||
+      !AI_SOURCE_IDS.has(ctx.sourceId)) {
+    return { error: "sourceId" };
   }
+  clean.sourceId = ctx.sourceId;
 
-  if (ctx.issues !== undefined && !Array.isArray(ctx.issues)) return { error: "issues" };
-  const rawIssues = ctx.issues || [];
+  // issues 必填非空：AI 只針對提交檢查發現的錯誤引導，無錯誤不呼叫上游。
+  if (!Array.isArray(ctx.issues) || ctx.issues.length === 0) return { error: "issues" };
+  const rawIssues = ctx.issues;
   if (rawIssues.length > AI_MAX_ISSUES) return { error: "issues" };
   clean.issues = [];
   for (const raw of rawIssues) {
@@ -318,6 +363,7 @@ function sanitizeAiHintRequest(ctx) {
       if (value === null) return { error: `issues.${field}` };
       issue[field] = value;
     }
+    if (!AI_ISSUE_DIMENSIONS.has(issue.dimension)) return { error: "issues.dimension" };
     issue.step = validInt(raw.step, 0, 6);
     if (issue.step === null) return { error: "issues.step" };
     clean.issues.push(issue);

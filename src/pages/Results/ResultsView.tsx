@@ -6,8 +6,9 @@ import { SCHOOL_ORG_INFO } from '../../data/scenarios/schoolScenario';
 import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { roundStatutoryTCO2e } from '../../engine/calculations/calcEngine';
 import { calculateSourceEmission, fixedUnitForSource } from '../../engine/calculations/sourceCalculator';
-import { formatUnitLabel } from '../../engine/unitConversion/unitConverter';
+import { formatFactorUnit, formatUnitLabel } from '../../engine/unitConversion/unitConverter';
 import { SceneId } from '../../types';
+import { SCOPE3_CATEGORIES } from '../../data/theory/theoryData';
 import { getPassedSources } from '../../engine/inventoryAudit/inventoryAuditor';
 
 interface Props {
@@ -15,7 +16,7 @@ interface Props {
 }
 
 export const ResultsView: React.FC<Props> = ({ sceneId }) => {
-  const { getSceneData, sceneStates, getEntry, openSourceModal } = useGame();
+  const { getSceneData, sceneStates, getEntry, openSourceModal, navigate } = useGame();
   const { zones, sources } = getSceneData(sceneId);
   const state = sceneStates[sceneId];
   const org = sceneId === 'factory' ? FACTORY_ORG_INFO : SCHOOL_ORG_INFO;
@@ -28,8 +29,8 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
   // 填對但未按提交（draft）不算已通過：須 status='passed' 且重驗通過。
   const passedItems = getPassedSources(sources, state.entries);
   const isComplete = passedItems.length === sources.length;
-  // 總量標籤綁整本稽核通過：項目全通過但 Scope 3 判斷未全對/未稽核時，
-  // 仍只是小計，不能標成組織盤查總排放量。
+  // 合計一律稱「本教材已量化項目合計」：適用未量化/尚待判斷類別未計入，
+  // 即使整本稽核通過也不等同完整組織總量。
   const auditPassed = isComplete && state.inventoryAudit?.passed === true;
 
   passedItems.forEach((s) => {
@@ -45,6 +46,19 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
   s2 = roundStatutoryTCO2e(s2);
   s3 = roundStatutoryTCO2e(s3);
   const total = roundStatutoryTCO2e(s1 + s2 + s3);
+
+  const scope12 = roundStatutoryTCO2e(s1 + s2);
+  // 適用但本教材尚未量化（或尚未通過）的 GHG Protocol Scope 3 類別，
+  // 與尚待判斷類別分開列：合計不含這些，不可稱完整組織總量。
+  const quantifiedScope3Cats = new Set(
+    passedItems.map((item) => item.expectedScope3Category).filter((n): n is number => !!n)
+  );
+  const statusOf = (cat: (typeof SCOPE3_CATEGORIES)[number]) =>
+    sceneId === 'school' ? cat.schoolStatus : cat.factoryStatus;
+  const applicableNotQuantified = SCOPE3_CATEGORIES.filter(
+    (cat) => statusOf(cat) === '適用' && !quantifiedScope3Cats.has(cat.number)
+  );
+  const pendingCategories = SCOPE3_CATEGORIES.filter((cat) => statusOf(cat) === '尚待判斷');
 
   const p1 = total > 0 ? (s1 / total) * 100 : 0;
   const p2 = total > 0 ? (s2 / total) * 100 : 0;
@@ -81,8 +95,9 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
               年度：{org.inventoryYear} ｜ 組織邊界：{org.orgBoundary}
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
-              註：以下數據僅統計目前已通過檢查之項目（{passedItems.length} / {sources.length} 項）。
-              {auditPassed ? '' : '整本清冊檢查尚未通過前，下方總額為目前已完成項目小計，不是組織盤查總排放量。'}
+              註：以下為「本教材已量化項目合計」，僅統計目前已通過檢查之項目（{passedItems.length} / {sources.length} 項），
+              適用但未量化與尚待判斷的類別（見下方清單）未計入；即使全部通過，也不等同完整組織盤查總量，
+              正式報告須依實際邊界補齊未量化類別。活動數據量級經教學縮小調整，與真實組織量級不同。
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
               電力防重複計算：本教材各電力項目以互不重疊的用電範圍列計——總表／主電表項目只計該生產線或該大樓的用電，
@@ -91,7 +106,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
           </div>
           {auditPassed && (
             <span className="badge badge-ok" style={{ fontSize: 13, padding: '6px 12px' }}>
-              <CheckCircle2 size={15} /> 全場域盤查已完成
+              <CheckCircle2 size={15} /> 本教材項目已全部完成
             </span>
           )}
         </div>
@@ -100,45 +115,45 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
       {/* KPI Cards */}
       <div className="responsive-grid-4">
         <div className="card" style={{ borderTop: '4px solid #ea580c' }}>
-          <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Scope 1 直接排放</div>
+          <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Scope 1（範疇一）直接排放與移除</div>
           <div className="kpi-value" style={{ color: '#c2410c' }}>
             {s1.toFixed(3)}
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>tCO₂e（占比 {p1.toFixed(1)}%）</div>
         </div>
         <div className="card" style={{ borderTop: '4px solid #0284c7' }}>
-          <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Scope 2 能源間接排放</div>
+          <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Scope 2（範疇二）輸入能源間接排放</div>
           <div className="kpi-value" style={{ color: '#0369a1' }}>
             {s2.toFixed(3)}
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>tCO₂e（占比 {p2.toFixed(1)}%）</div>
         </div>
         <div className="card" style={{ borderTop: '4px solid #7c3aed' }}>
-          <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Scope 3 其他間接排放</div>
+          <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Scope 3（範疇三）其他間接排放</div>
           <div className="kpi-value" style={{ color: '#6d28d9' }}>
             {s3.toFixed(3)}
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>tCO₂e（占比 {p3.toFixed(1)}%）</div>
         </div>
         <div className="card" style={{ borderTop: '4px solid #0f766e', background: '#f0fdf9' }}>
-          <div style={{ fontSize: 13, color: 'var(--primary)', fontWeight: 700 }}>{auditPassed ? '組織盤查總排放量' : '目前已完成項目小計'}</div>
+          <div style={{ fontSize: 13, color: 'var(--primary)', fontWeight: 700 }}>{'本教材已量化項目合計'}</div>
           <div className="kpi-value" style={{ color: 'var(--primary)' }}>
             {total.toFixed(3)}
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>公噸 CO₂e / 年</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>tCO₂e / 年（Scope 1+2：{scope12.toFixed(3)} tCO₂e；Scope 3：{s3.toFixed(3)} tCO₂e，分開列示）</div>
         </div>
       </div>
 
       {/* Charts */}
       <div className="results-chart-grid">
         <div className="card">
-          <h4 style={{ margin: '0 0 12px', fontSize: 16 }}>各 Scope 排放占比</h4>
+          <h4 style={{ margin: '0 0 12px', fontSize: 16 }}>各 Scope（範疇）已量化排放占比</h4>
           {total === 0 ? (
             <div style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted)', fontSize: 13.5 }}>
               <Info size={20} style={{ marginBottom: 6 }} /><br />
 {passedItems.length === 0
                 ? '尚無已通過檢查的排放項目，請先完成調查並提交檢查。'
-                : `已通過 ${passedItems.length} 項皆為零排放項目（步行／自行車），目前小計 0 tCO₂e。`}
+                : `已通過 ${passedItems.length} 項皆為零排放項目（步行／自行車），目前已量化合計 0 tCO₂e。`}
             </div>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 28, flexWrap: 'wrap' }}>
@@ -156,15 +171,15 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
                   cx="90" cy="90" r="70" fill="none" stroke="#7c3aed" strokeWidth="24"
                   strokeDasharray={`${len3} ${C}`} strokeDashoffset={-(len1 + len2)} transform="rotate(-90 90 90)"
                 />
-                <text x="90" y="86" textAnchor="middle" fontSize="12" fill="#4b6155">{auditPassed ? '總排放' : '已完成小計'}</text>
+                <text x="90" y="86" textAnchor="middle" fontSize="12" fill="#4b6155">{'已量化合計'}</text>
                 <text x="90" y="106" textAnchor="middle" fontSize="16" fontWeight="800" fill="#16241d">
-                  {total.toFixed(1)} t
+                  {total.toFixed(1)} tCO₂e
                 </text>
               </svg>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13.5 }}>
-                <div><span style={{ color: '#ea580c' }}>■</span> Scope 1：{s1.toFixed(3)} t（{p1.toFixed(1)}%）</div>
-                <div><span style={{ color: '#0284c7' }}>■</span> Scope 2：{s2.toFixed(3)} t（{p2.toFixed(1)}%）</div>
-                <div><span style={{ color: '#7c3aed' }}>■</span> Scope 3：{s3.toFixed(3)} t（{p3.toFixed(1)}%）</div>
+                <div><span style={{ color: '#ea580c' }}>■</span> Scope 1：{s1.toFixed(3)} tCO₂e（{p1.toFixed(1)}%）</div>
+                <div><span style={{ color: '#0284c7' }}>■</span> Scope 2：{s2.toFixed(3)} tCO₂e（{p2.toFixed(1)}%）</div>
+                <div><span style={{ color: '#7c3aed' }}>■</span> Scope 3：{s3.toFixed(3)} tCO₂e（{p3.toFixed(1)}%）</div>
               </div>
             </div>
           )}
@@ -192,6 +207,32 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
                 <div className="zone-bar-value num">{value.toFixed(3)}</div>
               </div>
             ))}
+          </div>
+        </div>
+      </div>
+
+      {/* 適用未量化與尚待判斷：合計未含這些類別 */}
+      <div className="card">
+        <h4 style={{ margin: '0 0 10px', fontSize: 16 }}>尚未計入合計的 GHG Protocol Scope 3（範疇三）類別</h4>
+        <div style={{ fontSize: 13.5, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div>
+            <strong>適用、但本教材尚未量化（或尚未通過）：</strong>
+            {applicableNotQuantified.length === 0
+              ? '無，適用類別皆已有量化項目通過。'
+              : applicableNotQuantified.map((cat) => `GHG Protocol 類別 ${cat.number}「${cat.nameZh}」`).join('、')}
+          </div>
+          <div>
+            <strong>尚待判斷（教材暫定）：</strong>
+            {pendingCategories.length === 0
+              ? '無。'
+              : pendingCategories.map((cat) => `GHG Protocol 類別 ${cat.number}「${cat.nameZh}」`).join('、')}
+            <div style={{ color: 'var(--text-muted)', marginTop: 2 }}>
+              「尚待判斷」是本教材依目前模擬資料的暫定判斷；正式盤查報告須補齊活動是否存在之證據、完成判斷並揭露依據與未量化原因，不可直接沿用暫定結論。
+            </div>
+          </div>
+          <div style={{ color: 'var(--text-muted)' }}>
+            Scope 1+2（範疇一＋二）小計 {scope12.toFixed(3)} tCO₂e 與 Scope 3（範疇三）{s3.toFixed(3)} tCO₂e 分開列示；
+            範疇三涵蓋範圍依教材量化項目而定，與其他組織或年度比較時須先確認涵蓋類別一致。
           </div>
         </div>
       </div>
@@ -228,8 +269,10 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
                     <tr key={s.id}>
                       <td><strong>{s.code}</strong> {s.name}</td>
                       <td>{entry.selectedScope}</td>
-                      <td>{entry.activityInput} {formatUnitLabel(entry.activityUnitInput || fixedUnitForSource(s))}</td>
-                      <td>{f ? <>{f.value} {f.unit}<div style={{ fontSize: 12, color: 'var(--text-muted)' }}>年份：{f.applicableYear}・版本：{f.version}・狀態：{f.status}</div></> : '—'}</td>
+                      <td>{s.commuteMode
+                        ? `${entry.commuteHeadcountInput} 人 × 單程 ${entry.commuteOneWayKmInput} km × 2（來回） × ${entry.commuteDaysPerYearInput} 天 = ${entry.activityInput} p-km`
+                        : `${entry.activityInput} ${formatUnitLabel(entry.activityUnitInput || fixedUnitForSource(s))}`}</td>
+                      <td>{f ? <>{f.value} {formatFactorUnit(f.unit)}<div style={{ fontSize: 12, color: 'var(--text-muted)' }}>年份：{f.applicableYear}・版本：{f.version}・狀態：{f.status}</div></> : '—'}</td>
                       <td><strong>{calculation?.supported ? calculation.tCO2e.toFixed(3) : '—'}</strong><div className="formula-text" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{calculation?.formula.map((line, i) => <div key={i}>{line}</div>)}</div></td>
                       <td>
                         {f && (
@@ -245,6 +288,17 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
             </tbody>
           </table>
         </div>
+      </div>
+      {/* 下一步：換場景或回首頁，不留死路 */}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+        <button type="button" className="btn" onClick={() => navigate({ page: 'home' })}>回首頁</button>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => navigate({ page: 'scene', scene: sceneId === 'factory' ? 'school' : 'factory', tab: 'area' })}
+        >
+          下一場景：{sceneId === 'factory' ? '學校盤查（國立X大學）' : '工廠盤查（精密製造股份有限公司）'}
+        </button>
       </div>
     </div>
   );

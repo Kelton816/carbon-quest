@@ -12,9 +12,9 @@ import type { HintIssue } from './hintProvider';
 /** 欄位 → 調查表題號與題目名稱（與 SurveyDrawer 的 1–6 步一致）。 */
 const FIELD_META: Record<string, { step: number; question: string }> = {
   '排放源類型': { step: 1, question: '辨識排放源／活動類型' },
-  'Scope': { step: 2, question: '排放活動 Scope 分類' },
-  'Scope 3 類別': { step: 2, question: 'Scope 3 價值鏈類別' },
-  '台灣類別': { step: 3, question: '排放類別（台灣類別 1–6）' },
+  'Scope': { step: 2, question: '排放活動 Scope 分類（範疇）' },
+  'Scope 3 類別': { step: 2, question: 'GHG Protocol Scope 3 類別' },
+  '台灣類別': { step: 3, question: 'ISO 14064-1 類別（台灣盤查類別 1–6）' },
   '活動數據': { step: 4, question: '活動數據' },
   '活動數據單位': { step: 4, question: '活動數據單位' },
   '通勤人數': { step: 4, question: '通勤人數' },

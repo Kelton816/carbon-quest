@@ -19,15 +19,15 @@ import { auditFullInventory, auditZone, getPassedSources, getSourceAuditStatus, 
 import { EMISSION_FACTORS } from '../src/data/emission_factors/factors';
 import { factorOptionsForSource } from '../src/engine/validation/factorOptions';
 import { sanitizeSavedProgress } from '../src/services/progressSanitizer';
-import { requestHint } from '../src/services/hintProvider';
-import { answerFingerprint, entryFingerprint, isNewerSavedVersion, loadLastAiReplies, persistLastAiReplies, progressContentKey, shouldConfirmAiReask } from '../src/contexts/GameContext';
+import { getHintModeInfo, requestHint } from '../src/services/hintProvider';
+import { answerFingerprint, entryFingerprint, isNewerSavedVersion, loadLastAiReplies, mergeScope3SubmissionsMonotonic, persistLastAiReplies, progressContentKey, shouldConfirmAiReask } from '../src/contexts/GameContext';
 import { calculateSourceEmission, fixedUnitForSource } from '../src/engine/calculations/sourceCalculator';
-import { classifyNumericInput, normalizeNumericInput, parseNumericInput } from '../src/services/numericInput';
+import { classifyNumericInput, formatNumberForDisplay, normalizeNumericInput, parseNumericInput } from '../src/services/numericInput';
 import { EVENT_BATCH_SIZE, EVENT_FLUSH_TIMEOUT_MS, MAX_PENDING_EVENTS, SESSION_STORAGE_KEY, adoptExternalSessionRotation, getSessionCode, isValidSessionCode, rotateSessionCode, selectEventBatch } from '../src/services/eventLogger';
-import { getUnitConversion, ALL_ACTIVITY_UNITS, unitOptionsForSource } from '../src/engine/unitConversion/unitConverter';
+import { formatFactorUnit, getUnitConversion, ALL_ACTIVITY_UNITS, unitOptionsForSource } from '../src/engine/unitConversion/unitConverter';
 import type { EmissionSourceDefinition, SceneState, SurveyEntryState } from '../src/types';
 import { buildFixedHintText, buildHintIssues } from '../src/services/aiTutorContext';
-import { formatIncompleteAlert, getIncompleteFields } from '../src/engine/validation/incompleteFields';
+import { formatIncompleteAlert, getIncompleteFields, guideStepForEntry } from '../src/engine/validation/incompleteFields';
 import { AI_DAILY_LIMIT, getAiDailyUsage, isAiQuotaExhausted, recordAiUse, setAiDailyUsage, todayKey } from '../src/services/aiQuota';
 
 let failures = 0;
@@ -315,7 +315,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   check('採購/資本財/廢棄物為類別4', catOf('f_s3_steel')===4 && catOf('f_s3_capital')===4 && catOf('f_waste_incin')===4 && catOf('s_cafe_food')===4 && catOf('s_waste_incin')===4);
   // 步驟編號：讀 SurveyDrawer 原始碼確認 1-6 順序與總步數
   const drawer = await import('node:fs').then(fs=>fs.readFileSync(process.cwd() + '/src/components/survey/SurveyDrawer.tsx','utf8'));
-  const labels = ['1. 辨識排放源','2. 排放活動 Scope 分類','3. 排放類別（台灣類別 1–6）','4. 活動數據','5. 選擇適用排放係數','6. 系統計算結果'];
+  const labels = ['1. 辨識排放源','2. 排放活動 Scope 分類（範疇）','3. ISO 14064-1 類別（台灣盤查類別 1–6）','4. 活動數據','5. 選擇適用排放係數','6. 系統計算結果'];
   check('步驟編號 1-6 順序正確', labels.every((l,i)=> drawer.indexOf(l) > (i===0?-1:drawer.indexOf(labels[i-1]))) && drawer.includes('步 / 6'));
 }
 
@@ -453,7 +453,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   check('手機響應式格線', css4.includes('responsive-grid-4') && css4.includes('minmax(0'));
   check('字級無小於12px', !/font-size:\s*(9|10|11)(\.\d+)?px/.test(css4));
   const results4 = read('src/pages/Results/ResultsView.tsx');
-  check('成果未完成稱小計', results4.includes('目前已完成項目小計'));
+  check('成果合計稱已量化項目合計', results4.includes('本教材已量化項目合計') && !results4.includes('組織盤查總排放量'));
   check('成果重驗不信任存檔', results4.includes('getPassedSources'));
   const inv4 = read('src/components/inventory/InventoryView.tsx');
   check('總表分表防重複說明', inv4.includes('只計一次') || inv4.includes('不可重複'));
@@ -648,8 +648,8 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       typeof corrupt.theoryState.ch1QuizAnswers === 'object' && !Array.isArray(corrupt.theoryState.ch1QuizSubmitted) &&
       corrupt.theoryState.ch2DragAssignments.b === 'Scope 2' && !('a' in corrupt.theoryState.ch2DragAssignments) &&
       corrupt.theoryState.ch2DragChecked === false && corrupt.theoryState.ch3SelectedBoundaryApproach === 'operational' &&
-      corrupt.sceneStates.factory.entries[gen.id].feedback?.issues.length === 1 &&
-      corrupt.sceneStates.factory.entries[gen.id].feedback?.solutionSteps?.length === 1 &&
+      corrupt.sceneStates.factory.entries[gen.id].status === 'draft' &&
+      corrupt.sceneStates.factory.entries[gen.id].feedback === undefined &&
       !('unknown_source' in corrupt.sceneStates.factory.entries) &&
       corrupt.sceneStates.factory.inventoryAudit === null &&
       Object.keys(corrupt.sceneStates.factory.zoneAudits).length === 0 &&
@@ -683,7 +683,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       const req = new Request('https://worker.test/ai-hint', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: 'https://kelton816.github.io', 'cf-connecting-ip': '203.0.113.1' },
-        body: JSON.stringify({ sessionCode, requestId, sourceId, sourceName: '題目', equipmentName: '設備', purpose: '用途', teachingObservation: '觀察', guideStep: 2, attemptLevel: 1, issues: [] }),
+        body: JSON.stringify({ sessionCode, requestId, sourceId, sourceName: '題目', equipmentName: '設備', purpose: '用途', teachingObservation: '觀察', guideStep: 2, attemptLevel: 1, issues: [{ dimension: 'Scope 分類', field: 'Scope', step: 2, question: '排放活動 Scope 分類（範疇）', studentAnswer: 'Scope 2', message: 'Scope 分類錯誤', reason: '想想排放發生在哪裡' }] }),
       });
       const res = await worker.fetch(req, env);
       return { status: res.status, body: await res.json() as Record<string, unknown> };
@@ -709,13 +709,13 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       check('整班30人同時按全成功', classResults.every((r) => r.status === 200), classResults.map((r) => r.status).join(','));
       // 每人每日 10 次：第 11 次擋下（換題目避開同題 3 次上限）
       let lastOk: { status: number; body: Record<string, unknown> } | null = null;
-      for (let i = 0; i < 10; i++) lastOk = await callAi('S-LIMITTEST', `req-limit-${String(i).padStart(3, '0')}`, `src_${i}`);
-      const eleventh = await callAi('S-LIMITTEST', 'req-limit-011', 'src_11');
+      for (let i = 0; i < 10; i++) lastOk = await callAi('S-LIMITTEST', `req-limit-${String(i).padStart(3, '0')}`, ALL[i].id);
+      const eleventh = await callAi('S-LIMITTEST', 'req-limit-011', ALL[11].id);
       check('AI每人每日10次上限', lastOk?.status === 200 && eleventh.status === 429 && eleventh.body.error === 'ai_daily_limit_exceeded');
       // 同題每日 3 次：第 4 次擋下、換題可問
-      for (let i = 0; i < 3; i++) await callAi('S-SOURCETST', `req-src-${String(i).padStart(4, '0')}`, 'same_source');
-      const fourth = await callAi('S-SOURCETST', 'req-src-0004', 'same_source');
-      const otherSource = await callAi('S-SOURCETST', 'req-src-0005', 'other_source');
+      for (let i = 0; i < 3; i++) await callAi('S-SOURCETST', `req-src-${String(i).padStart(4, '0')}`, 'f_gen_diesel');
+      const fourth = await callAi('S-SOURCETST', 'req-src-0004', 'f_gen_diesel');
+      const otherSource = await callAi('S-SOURCETST', 'req-src-0005', 'f_boiler_ng1');
       check('AI同題每日3次上限', fourth.status === 429 && fourth.body.error === 'ai_source_daily_limit_exceeded' && otherSource.status === 200);
       // 前端：限流重試沿用同一冪等鍵、成功才記次
       const seenRequestIds: string[] = [];
@@ -909,7 +909,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     const callAi = async (sessionCode: string, requestId: string) => {
       const res = await worker.fetch(new Request('https://worker.test/ai-hint', {
         method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://kelton816.github.io', 'cf-connecting-ip': '203.0.113.9' },
-        body: JSON.stringify({ sessionCode, requestId, sourceId: 'timeout_src', sourceName: '題目', equipmentName: '設備', purpose: '用途', teachingObservation: '觀察', guideStep: 2, attemptLevel: 1, issues: [] }),
+        body: JSON.stringify({ sessionCode, requestId, sourceId: 'f_gen_diesel', sourceName: '題目', equipmentName: '設備', purpose: '用途', teachingObservation: '觀察', guideStep: 2, attemptLevel: 1, issues: [{ dimension: 'Scope 分類', field: 'Scope', step: 2, question: '排放活動 Scope 分類（範疇）', studentAnswer: 'Scope 2', message: 'Scope 分類錯誤', reason: '想想排放發生在哪裡' }] }),
       }), env);
       return { status: res.status, body: await res.json() as Record<string, unknown> };
     };
@@ -944,7 +944,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       }), env);
       return { status: res.status, body: await res.json() as Record<string, unknown> };
     };
-    const mixed = await post([null, 'x', 42, [], { type: 'a' }, { type: 'b' }]);
+    const mixed = await post([null, 'x', 42, [], { type: 'submit_attempt' }, { type: 'ai_hint' }]);
     check('events非物件逐筆跳過', mixed.status === 200 && mixed.body.inserted === 2 && mixed.body.skipped === 4 && insertedRows.length === 2);
     const allBad = await post([null, 'x']);
     check('events全非物件回400不500', allBad.status === 400 && allBad.body.skipped === 2);
@@ -987,7 +987,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   // (8) 階段完成定義一致
   check('單據完成=已送出分數另標', scene7.includes('單據全通過＋15 類判斷已送出') && scene7.includes('已送出分數'));
   const results7 = read7('src/pages/Results/ResultsView.tsx');
-  check('成果總量標籤綁整本稽核', results7.includes('auditPassed') && results7.includes("{auditPassed ? '組織盤查總排放量'"));
+  check('成果合計不稱組織總量', results7.includes('本教材已量化項目合計') && !results7.includes('組織盤查總排放量'));
   // (9) 空區域隱藏檢查按鈕改文案
   check('空區域不顯示檢查本區', scene7.includes('本區沒有實體調查項目，不需要檢查本區') && scene7.includes('!areaStatus[currentAreaIndex].empty &&'));
   // (10) 理論第二章未分類檢查回饋
@@ -1029,10 +1029,10 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     };
     const badDb = { prepare: () => ({ bind: (...a: unknown[]) => a }),
       batch: async () => { throw new Error('d1 down'); } };
-    const dbFail = await post8({ sessionCode: 'S-EVENTTEST', events: [{ type: 'a' }] },
+    const dbFail = await post8({ sessionCode: 'S-EVENTTEST', events: [{ type: 'submit_attempt' }] },
       { COLLECT_ENABLED: 'true', DB: badDb });
     check('events後端失敗回JSON502', dbFail.status === 502 && dbFail.body.ok === false);
-    const badCode = await post8({ sessionCode: 'garbage!!', events: [{ type: 'a' }] },
+    const badCode = await post8({ sessionCode: 'garbage!!', events: [{ type: 'submit_attempt' }] },
       { COLLECT_ENABLED: 'true', DB: badDb });
     check('events假sessionCode回400', badCode.status === 400 && badCode.body.error === 'invalid sessionCode');
     const nullBody = await post8(null, { COLLECT_ENABLED: 'true', DB: badDb });
@@ -1184,7 +1184,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   // (9) 清冊未通過稱小計不稱總計
   {
     const inv9 = read9('src/components/inventory/InventoryView.tsx');
-    check('清冊總計標示綁通過', inv9.includes("audit.passed ? '總計' : '目前已通過項目小計'"));
+    check('清冊合計稱已量化項目合計', inv9.includes('本教材已量化項目合計') && !inv9.includes("'總計'"));
   }
   // (10) 通勤卡 hover 不裁切
   {
@@ -1319,15 +1319,15 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       return { status: res.status, body: await res.json() as Record<string, unknown> };
     };
     // 502 筆：前 500 筆含 2 筆非物件 + 超限丟棄 2 筆 => inserted 498、skipped 4
-    const many = [...Array.from({ length: 498 }, (_, i) => ({ type: 't', i })), null, 'bad',
-      { type: 'overflow1' }, { type: 'overflow2' }];
+    const many = [...Array.from({ length: 498 }, (_, i) => ({ type: 'submit_attempt', i })), null, 'bad',
+      { type: 'submit_attempt' }, { type: 'ai_hint' }];
     const overflow = await postJson('/events', { sessionCode: 'S-EVENTTEST', events: many },
       { COLLECT_ENABLED: 'true', DB: stubDb });
     check('events超500計skipped', overflow.status === 200 && overflow.body.inserted === 498 &&
       overflow.body.skipped === 4 && insertedCount === 498,
       JSON.stringify(overflow.body));
     // content-length 超限先拒 413（不讀 body）
-    const declared = await postJson('/events', { sessionCode: 'S-EVENTTEST', events: [{ type: 'a' }] },
+    const declared = await postJson('/events', { sessionCode: 'S-EVENTTEST', events: [{ type: 'submit_attempt' }] },
       { COLLECT_ENABLED: 'true', DB: stubDb }, { 'content-length': String(9 * 1024 * 1024) });
     check('events宣告超大body回413', declared.status === 413 && declared.body.error === 'payload too large');
     // /ai-hint 實際超大 body（串流累計超 64KB）回 413 JSON，不進 sanitize/上游
@@ -1338,7 +1338,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       bigAi.body.limitBytes === 64 * 1024);
     // /events 實際超大 body 同樣 413
     const bigEvents = await postJson('/events',
-      JSON.stringify({ sessionCode: 'S-EVENTTEST', events: [{ type: 'a', blob: 'x'.repeat(8 * 1024 * 1024) }] }),
+      JSON.stringify({ sessionCode: 'S-EVENTTEST', events: [{ type: 'submit_attempt', blob: 'x'.repeat(8 * 1024 * 1024) }] }),
       { COLLECT_ENABLED: 'true', DB: stubDb });
     check('events實際超大body回413', bigEvents.status === 413 && bigEvents.body.error === 'payload too large');
 
@@ -1355,14 +1355,14 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       const aiBody = (sourceId: string, sourceName: string) => ({
         sessionCode: 'S-CACHETEST', requestId: 'req-cache-001', sourceId, sourceName,
         equipmentName: '設備', purpose: '用途', teachingObservation: '觀察',
-        guideStep: 2, attemptLevel: 1, issues: [],
+        guideStep: 2, attemptLevel: 1, issues: [{ dimension: 'Scope 分類', field: 'Scope', step: 2, question: '排放活動 Scope 分類（範疇）', studentAnswer: 'Scope 2', message: 'Scope 分類錯誤', reason: '想想排放發生在哪裡' }],
       });
-      const first = await postJson('/ai-hint', aiBody('src_a', '題目甲'), env10);
-      const other = await postJson('/ai-hint', aiBody('src_b', '題目乙'), env10);
+      const first = await postJson('/ai-hint', aiBody('f_gen_diesel', '題目甲'), env10);
+      const other = await postJson('/ai-hint', aiBody('f_boiler_ng1', '題目乙'), env10);
       check('AI冪等鍵含題目不回舊題', first.status === 200 && other.status === 200 &&
         upstream10 === 2 && first.body.hint !== other.body.hint &&
         (other.body.aiUsage as { used: number }).used === 2);
-      const retry = await postJson('/ai-hint', aiBody('src_b', '題目乙'), env10);
+      const retry = await postJson('/ai-hint', aiBody('f_boiler_ng1', '題目乙'), env10);
       check('AI同題同鍵重試仍去重', retry.status === 200 && upstream10 === 2 &&
         retry.body.hint === other.body.hint);
     } finally {
@@ -1514,7 +1514,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       }), env);
       return { status: res.status, body: await res.json() as Record<string, unknown> };
     };
-    const evBody = { sessionCode: 'S-TEST1234', events: [{ type: 'a' }] };
+    const evBody = { sessionCode: 'S-TEST1234', events: [{ type: 'submit_attempt' }] };
     const noOrigin = await post12('/events', {}, evBody, { COLLECT_ENABLED: 'false' });
     const badOrigin = await post12('/events', { Origin: 'https://evil.example' }, evBody, { COLLECT_ENABLED: 'false' });
     const goodOrigin = await post12('/events', { Origin: 'https://kelton816.github.io' }, evBody, { COLLECT_ENABLED: 'false' });
@@ -1530,9 +1530,9 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     try {
       const env12 = { GEMINI_API_KEY: 'stub-not-a-real-key', COLLECT_ENABLED: 'false', AI_QUEUE_INTERVAL_MS: '0', AI_RETRY_BASE_MS: '0' };
       const aiBody12 = (requestId: string, sourceId: string) => ({ sessionCode: 'S-UNKNOWN', requestId, sourceId,
-        sourceName: '題目', equipmentName: '設備', purpose: '用途', teachingObservation: '觀察', guideStep: 2, attemptLevel: 1, issues: [] });
-      const u1 = await post12('/ai-hint', { Origin: 'https://kelton816.github.io', 'cf-connecting-ip': '203.0.113.21' }, aiBody12('req-unknown-1', 'src_u1'), env12);
-      const u2 = await post12('/ai-hint', { Origin: 'https://kelton816.github.io', 'cf-connecting-ip': '203.0.113.22' }, aiBody12('req-unknown-2', 'src_u2'), env12);
+        sourceName: '題目', equipmentName: '設備', purpose: '用途', teachingObservation: '觀察', guideStep: 2, attemptLevel: 1, issues: [{ dimension: 'Scope 分類', field: 'Scope', step: 2, question: '排放活動 Scope 分類（範疇）', studentAnswer: 'Scope 2', message: 'Scope 分類錯誤', reason: '想想排放發生在哪裡' }] });
+      const u1 = await post12('/ai-hint', { Origin: 'https://kelton816.github.io', 'cf-connecting-ip': '203.0.113.21' }, aiBody12('req-unknown-1', 'f_gen_diesel'), env12);
+      const u2 = await post12('/ai-hint', { Origin: 'https://kelton816.github.io', 'cf-connecting-ip': '203.0.113.22' }, aiBody12('req-unknown-2', 'f_boiler_ng1'), env12);
       check('S-UNKNOWN以IP分開計數', (u1.body.aiUsage as { used: number }).used === 1 &&
         (u2.body.aiUsage as { used: number }).used === 1 &&
         read12('backend/worker.js').includes('aiUsage.byIp.size > 10000'));
@@ -1547,8 +1547,9 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   check('列印樣式', css12.includes('@media print') && css12.includes('.data-table-wrap { overflow: visible; }'));
   // (5) 提交冷卻標籤 + guideStep 完整
   check('提交冷卻與guideStep', read12('src/components/survey/SurveyDrawer.tsx').includes('if (!submitEntry(sceneId, source)) return;') &&
-    ctx12.includes("entry.selectedScope === 'Scope 3' && !entry.selectedScope3Category") &&
-    read12('src/components/survey/SurveyDrawer.tsx').includes('commuteMeta?.vehicleCount !== undefined'));
+    read12('src/engine/validation/incompleteFields.ts').includes("entry.selectedScope === 'Scope 3' && !entry.selectedScope3Category") &&
+    read12('src/engine/validation/incompleteFields.ts').includes('commuteMeta?.vehicleCount !== undefined') &&
+    ctx12.includes('guideStepForEntry(source, entry)'));
   // (6) 切頁/上一頁關資料依據 modal
   check('切頁關資料modal', (ctx12.match(/setActiveFactorSourceId\(null\)/g) ?? []).length >= 4);
   // (7) active 步驟捲入畫面
@@ -1637,6 +1638,203 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     check('事件eventId去重', sqls13.some((s) => s.includes('NOT EXISTS')) &&
       body13.inserted === 0 && body13.skipped === 1 && logger13.includes('eventId'));
   }
+}
+
+
+// 25. 2026-12-23 三身份審計 18 項修復防回歸（破解/學生/教授；教授清單回歸在第 20 節）
+{
+  const fs14 = await import('node:fs');
+  const read14 = (f: string) => fs14.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const ctx14 = read14('src/contexts/GameContext.tsx');
+  const drawer14 = read14('src/components/survey/SurveyDrawer.tsx');
+
+  // (1) 同答案連送不推進提示層級
+  {
+    const wrong = { ...correctEntry(gen), selectedScope: 'Scope 2' as const };
+    check('同答案指紋不變改答案才變',
+      answerFingerprint(wrong, gen) === answerFingerprint({ ...wrong, activityInput: '1,000' }, gen) &&
+      answerFingerprint(wrong, gen) !== answerFingerprint({ ...wrong, selectedScope: 'Scope 1' }, gen) &&
+      ctx14.includes('current.lastSubmittedFingerprint === fingerprint') &&
+      ctx14.includes('沒有修改答案就重送，不會累計嘗試次數，也不會解鎖下一層提示。請先修改答案再試'));
+  }
+  // (2) sanitizer 丟棄 feedback 竄改、cap、firstScore 核對
+  {
+    const mkSaved = (attempts: number, submission: unknown) => ({
+      version: 1, route: { page: 'home' }, guideMode: true,
+      theoryState: { ch1QuizAnswers: {}, ch1QuizSubmitted: {}, ch2DragAssignments: {}, ch2DragChecked: false, ch3SelectedOrgUnit: 'warehouse_jv', ch3SelectedBoundaryApproach: 'operational' },
+      sceneStates: {
+        factory: { entries: { [gen.id]: { ...correctEntry(gen), selectedScope: 'Scope 2', status: 'error', attempts,
+          feedback: { passed: false, message: '竄改', attemptLevel: 99, hint: '竄改提示', solutionSteps: Array(60).fill('竄改步驟'),
+            issues: Array(60).fill({ dimension: 'Scope 分類', severity: 'error', message: 'm', reason: 'r', suggestion: 's' }) } } },
+          submittedZones: {}, zoneAudits: {}, inventoryAudit: null, selectedScope3Assessments: {} },
+        school: { entries: {}, submittedZones: {}, zoneAudits: {}, inventoryAudit: null, selectedScope3Assessments: {} },
+      },
+      scope3Submissions: { factory: submission, school: null },
+    });
+    const cleaned1 = sanitizeSavedProgress(mkSaved(1, { submitted: false, firstScore: 12, submissionCount: 0, submittedAssessments: null }));
+    const fb1 = cleaned1?.sceneStates.factory.entries[gen.id].feedback;
+    check('sanitizer以attempts重算feedback丟竄改',
+      fb1?.attemptLevel === 1 && fb1?.hint === undefined && fb1?.solutionSteps === undefined &&
+      (fb1?.issues.length ?? 99) < 50 &&
+      read14('src/services/progressSanitizer.ts').includes('raw.issues.slice(0, 50)') &&
+      read14('src/services/progressSanitizer.ts').includes('raw.solutionSteps.slice(0, 50)'));
+    const cleaned5 = sanitizeSavedProgress(mkSaved(5, null));
+    check('sanitizer五次才展開步驟', cleaned5?.sceneStates.factory.entries[gen.id].feedback?.attemptLevel === 5 &&
+      (cleaned5?.sceneStates.factory.entries[gen.id].feedback?.solutionSteps?.length ?? 0) > 0);
+    check('firstScore無快照count0不保留', cleaned1?.scope3Submissions.factory.firstScore === null);
+    const assessments14: Record<number, string> = {};
+    for (const c of SCOPE3_CATEGORIES) assessments14[c.number] = c.factoryStatus;
+    const mismatch14 = sanitizeSavedProgress(mkSaved(1, {
+      submitted: true, firstScore: 15, lastScore: 3, submissionCount: 1, submittedAssessments: assessments14 }));
+    check('firstScore快照分數不一致丟棄', mismatch14?.scope3Submissions.factory.submitted === false &&
+      mismatch14?.scope3Submissions.factory.firstScore === null &&
+      mismatch14?.scope3Submissions.factory.submittedAssessments === null);
+  }
+  // (3) AI 事件 aiMode + submit_attempt 學生選擇
+  check('事件記aiMode與學生選擇', ctx14.includes('aiMode: aiModeInfo.mode') &&
+    ctx14.includes('aiModeSource: aiModeInfo.source') &&
+    ctx14.includes('selectedTaiwanCategory: existing.selectedTaiwanCategory') &&
+    ctx14.includes('selectedScope3Category: existing.selectedScope3Category') &&
+    ctx14.includes('activityUnit: existing.activityUnitInput') &&
+    ctx14.includes('selectedFactorId: existing.selectedFactorId') &&
+    getHintModeInfo().mode === 'on' && getHintModeInfo().source === 'default');
+  // (4) Worker 白名單/列舉/非空/事件型別/rate limit（stub，不調 Gemini）
+  {
+    const worker14 = (await import('../backend/worker.js')).default as {
+      fetch: (req: Request, env: Record<string, unknown>) => Promise<Response>;
+    };
+    const post14 = async (path: string, body: unknown, env: Record<string, unknown>, ip = '203.0.113.50') => {
+      const res = await worker14.fetch(new Request(`https://worker.test${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://kelton816.github.io', 'cf-connecting-ip': ip },
+        body: JSON.stringify(body),
+      }), env);
+      return { status: res.status, body: await res.json() as Record<string, unknown> };
+    };
+    const issue14 = [{ dimension: 'Scope 分類', field: 'Scope', step: 2, question: 'q', studentAnswer: 'Scope 2', message: 'm', reason: 'r' }];
+    const base14 = { sessionCode: 'S-WHITELIST', requestId: 'req-white-001', sourceName: '題目', equipmentName: '設備', purpose: '用途', teachingObservation: '觀察', guideStep: 2, attemptLevel: 1 };
+    const badSource = await post14('/ai-hint', { ...base14, sourceId: 'not_a_question', issues: issue14 }, {});
+    const emptyIssues = await post14('/ai-hint', { ...base14, sourceId: 'f_gen_diesel', issues: [] }, {});
+    const badDim = await post14('/ai-hint', { ...base14, sourceId: 'f_gen_diesel', issues: [{ ...issue14[0], dimension: '任意面向' }] }, {});
+    check('Worker擋通用代理', badSource.status === 400 && badSource.body.field === 'sourceId' &&
+      emptyIssues.status === 400 && emptyIssues.body.field === 'issues' &&
+      badDim.status === 400 && badDim.body.field === 'issues.dimension');
+    const db14 = { prepare: () => ({ bind: (...a: unknown[]) => a }),
+      batch: async (stmts: unknown[]) => stmts.map(() => ({ meta: { changes: 1 } })) };
+    const typed = await post14('/events', { sessionCode: 'S-EVENTTEST',
+      events: [{ type: 'submit_attempt' }, { type: 'evil_type' }] }, { COLLECT_ENABLED: 'true', DB: db14 });
+    check('events型別白名單', typed.body.inserted === 1 && typed.body.skipped === 1);
+    let lastStatus = 0;
+    for (let i = 0; i < 301; i++) {
+      lastStatus = (await post14('/events', { sessionCode: 'S-EVENTTEST', events: [{ type: 'submit_attempt' }] },
+        { COLLECT_ENABLED: 'true', DB: db14 }, '203.0.113.99')).status;
+    }
+    check('events每IP rate limit', lastStatus === 429);
+  }
+  // (5) 雙分頁 firstScore/count 單調合併
+  {
+    const empty14 = { submitted: false, needsResubmit: false, firstScore: null, lastScore: null, submissionCount: 0, submittedAssessments: null };
+    const merged14 = mergeScope3SubmissionsMonotonic(
+      { factory: { ...empty14, firstScore: 9, submissionCount: 2 }, school: { ...empty14 } },
+      { factory: { ...empty14, submissionCount: 1 }, school: { ...empty14, firstScore: 7, submissionCount: 3 } });
+    check('雙分頁firstScore單調合併', merged14.factory.firstScore === 9 &&
+      merged14.factory.submissionCount === 2 && merged14.school.firstScore === 7 &&
+      ctx14.includes('getSessionCode() === sessionCodeRef.current'));
+  }
+  // (6) AI 丟棄回覆仍記 lastAiReply；resetScene 清 aiInFlight
+  check('AI丟棄回覆記再問警告', ctx14.indexOf('lastAiReplyRef.current.set') < ctx14.indexOf('if (!isCurrent())') &&
+    ctx14.includes("aiInFlightRef.current?.startsWith(`${scene}:`)"));
+  // (7) 已通過改回原答案自動恢復
+  check('已通過改回原答案恢復', ctx14.includes('restoredPassed') &&
+    ctx14.includes('existing.passedFingerprint') && ctx14.includes('恢復前以判分重驗'));
+  // (8) 手機 order + 桌面 sticky 避 topbar
+  {
+    const css14 = read14('src/styles/index.css');
+    check('手機已知資料AI在表單上方sticky避topbar',
+      css14.includes('.area-reference-column > .ai-tutor-panel { order: 2; }') &&
+      css14.includes('.area-task-column { order: 3; }') &&
+      css14.includes('position: sticky; top: 76px'));
+  }
+  // (9) 死路下一步
+  check('死路下一步齊全',
+    read14('src/pages/Theory/TheoryPage.tsx').includes('下一章：') &&
+    read14('src/pages/Theory/TheoryPage.tsx').includes('前往工廠盤查') &&
+    read14('src/pages/Results/ResultsView.tsx').includes('下一場景：') &&
+    read14('src/pages/Results/ResultsView.tsx').includes('回首頁') &&
+    read14('src/pages/Settings/SettingsPage.tsx').includes('resetDoneNotice') &&
+    read14('src/pages/Scene/ScenePage.tsx').includes('下一步：前往未完成區域'));
+  // (10) 數字嚴格化/負數/大數/Enter/截斷提示
+  {
+    const negFb = validateSurveyEntry(gen, { ...correctEntry(gen), activityInput: '-5' });
+    check('數字逗號空白嚴格化', classifyNumericInput('180,000') === 'valid' &&
+      classifyNumericInput('180,00,0') === 'invalid' && classifyNumericInput('12,34') === 'invalid' &&
+      classifyNumericInput('1 8 0 0 0 0') === 'invalid' && classifyNumericInput(' 180000 ') === 'valid');
+    check('負數訊息不矛盾', negFb.issues.some((i) => i.message.includes('不可為負數')) &&
+      !negFb.issues.some((i) => i.message.includes('資料不足') || i.message.includes('尚未填寫')));
+    check('大數公式不展開', formatNumberForDisplay(1e308).length < 20 &&
+      formatNumberForDisplay(180000) === '180,000');
+    check('Enter提交與截斷提示', drawer14.includes('handleFormKeyDown') &&
+      drawer14.includes('已截斷') && drawer14.includes('onPaste={handleNumericPaste}'));
+  }
+  // (11) guideStep/係數全比較/焦點/分母/aria
+  {
+    const noUnit = { ...correctEntry(gen), activityUnitInput: '' };
+    check('guideStep看單位與勾選', guideStepForEntry(gen, noUnit) === 4 &&
+      guideStepForEntry(gen, correctEntry(gen)) === 6 &&
+      drawer14.includes('比較全部係數依據') &&
+      read14('src/components/common/useDialogA11y.ts').includes('if (container) container.focus()') &&
+      !read14('src/pages/Scene/ScenePage.tsx').includes('doneAreas} / ${regionalZones.length}') &&
+      read14('src/components/inventory/InventoryView.tsx').includes('aria-label={`查看「${src.name}」排放係數資料來源`}'));
+  }
+  // (12) 成果頁口徑
+  {
+    const results14 = read14('src/pages/Results/ResultsView.tsx');
+    check('成果頁已量化合計分開列示', results14.includes('本教材已量化項目合計') &&
+      results14.includes('Scope 1+2') && results14.includes('適用、但本教材尚未量化') &&
+      results14.includes('尚待判斷（教材暫定）') && !results14.includes('組織盤查總排放量'));
+  }
+  // (13) 術語
+  check('術語ISO範疇GHG前綴', TAIWAN_CATEGORIES[0].nameZh.includes('移除') &&
+    TAIWAN_CATEGORIES[4].nameZh === '使用組織產品間接排放' &&
+    TAIWAN_CATEGORIES[3].desc.includes('燃料與能源相關活動') &&
+    drawer14.includes('ISO 14064-1 類別（台灣盤查類別 1–6）') &&
+    drawer14.includes('Scope 1（範疇一') && drawer14.includes('GHG Protocol 類別 {c.number}') &&
+    drawer14.includes('定義：{TAIWAN_CATEGORIES.find'));
+  // (14) 理論對照表與概念
+  {
+    const theory14 = read14('src/pages/Theory/TheoryPage.tsx');
+    check('理論ISO對照表與四概念', theory14.includes('ISO 14064-1 類別（台灣盤查類別 1–6）與 Scope（範疇）對照') &&
+      theory14.includes('基準年（Base Year）') && theory14.includes('重大性（Materiality）') &&
+      theory14.includes('數據品質（Data Quality）') && theory14.includes('雙軌申報'));
+  }
+  // (15) 燃料係數對照組
+  {
+    const forklift = ALL.find((x) => x.id === 'f_wh_forklift')!;
+    check('柴油固定移動對照零排放干擾', gen.allowedFactorIds.includes('ef_fuel_diesel_stat') &&
+      gen.allowedFactorIds.includes('ef_fuel_diesel_mobile') &&
+      forklift.allowedFactorIds.includes('ef_fuel_diesel_stat') &&
+      forklift.allowedFactorIds.includes('ef_fuel_diesel_mobile') &&
+      ALL.filter((x) => x.calculationType === 'non_emitting').every((x) => x.allowedFactorIds.length >= 3));
+  }
+  // (16) 公式兩行例外/單位統一/通勤清冊
+  check('公式兩行例外與單位統一',
+    ALL.find((x) => x.id === 'f_wh_forklift')!.hintLevel2.includes('單位換算：5,441 kgCO₂e') &&
+    ALL.filter((x) => x.commuteMode).every((x) => x.hintLevel2.includes('單位換算：') && x.hintLevel2.includes('\n')) &&
+    formatFactorUnit('kgCO2e/kWh') === 'kgCO₂e/kWh' &&
+    read14('src/pages/Results/ResultsView.tsx').includes('人 × 單程'));
+  // (17) README 宣稱對齊/教學示例不稱官方
+  {
+    const readme14 = read14('README.md');
+    check('README宣稱對齊', readme14.includes('七大面向') && !readme14.includes('六大類') &&
+      readme14.includes('aiMode') && readme14.includes('教學示例，非官方係數') &&
+      read14('src/components/common/SourceModal.tsx').includes('非本係數官方來源') &&
+      EMISSION_FACTORS.find((f) => f.id === 'ef_commute_zero')?.status === '教學示例');
+  }
+  // (18) Scope3 原則/資本財/量級註明
+  check('Scope3暫定資本財量級註明',
+    read14('src/data/theory/theoryData.ts').includes('暫定判斷，正式盤查報告不可直接沿用') &&
+    SCOPE3_CATEGORIES[1].shortDesc.includes('購置年度全額認列') &&
+    read14('src/pages/Results/ResultsView.tsx').includes('量級經教學縮小'));
 }
 
 

@@ -3,7 +3,71 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-23（Muse，第七輪 12 組＋第八輪 12 項 bug 全修＋教授清單全量回歸；額外循環已達 3 輪上限）
+最後更新：2026-12-23（Muse，三身份審計 18 項全修＋教授清單全量回歸）
+
+## 2026-12-23 三身份審計 18 項全修（Shen 授權；架構/UI/玩法不動、收集仍 OFF）
+
+破解組：
+1 同答案連送不推進提示層級：entry 存 lastSubmittedFingerprint，指紋未變
+重送擋下並明說改答案再試，不累計 attempts；改答案才推進。
+2 sanitizer feedback 以 attempts 重算（hint/solutionSteps/attemptLevel/
+issues 竄改丟棄、陣列 cap 50）；firstScore 無快照且 submissionCount=0
+不保留，有快照分數核對不一致丟棄快照要求重送。
+3 ai_hint 事件記 aiMode（on/off）+ aiModeSource（url/setting/default）；
+submit_attempt 加記學生選的 Scope/ISO 類別/Scope3 類別/單位/係數 id。
+4 Worker /ai-hint sourceId 43 題白名單、dimension 七面向列舉、issues
+非空，擋通用代理；/events 型別白名單（五種）+ 每 IP 每分鐘 300 次
+rate limit（收集仍 OFF）。已重新部署，secret 保留。
+5 雙分頁採用外部進度 firstScore 非空優先、submissionCount 取 max
+單調合併（session 代碼已變不合併，不串新學生）。
+
+學生組：
+6 AI 進行中切題/改答案：舊回覆丟棄仍記 lastAiReply（同答案再問先
+確認）；resetScene 清本場景 aiInFlightRef 死按鈕。
+7 已通過誤觸欄位改回原答案（passedFingerprint 比對+判分重驗）
+自動恢復 passed 與區域完成，不累計 attempts。
+8 手機區域盤查已知資料/AI 面板 order 排表單上方（插圖/背景墊後）；
+桌面 AI sticky top 76px 避 64px topbar。
+9 死路下一步：理論章底下一章/前往盤查、成果頁下一場景/回首頁、
+設定重置/換人後返回盤查+回首頁、廢棄物空區指未完成區+單據判讀。
+10 數字嚴格化：千分位分組錯誤（180,00,0、12,34）與中間空白
+（1 8 0 0 0 0）判格式錯誤；負數專屬訊息不矛盾；1e308 公式科學
+記號不展開；超長貼上截斷提示；Enter 提交。
+11 guideStep 統一函式看單位/勾選；係數未選可「比較全部係數依據」；
+抽屜開啟焦點落框本身不落關閉鈕；區域分母口徑一致（非空區）；
+清冊圖示按鈕 aria-label。
+
+教授組：
+12 成果頁改「本教材已量化項目合計」、Scope 1+2 與 Scope 3 分開、
+列適用未量化與尚待判斷類別，不稱完整組織總量。
+13 術語：ISO 14064-1 類別（台灣盤查類別 1–6）首次定義、Scope 並列
+範疇一/二/三、Scope 3 類別加 GHG Protocol 前綴、類別 1 直接排放
+與移除、類別 5 使用組織產品間接排放、類別 4 含燃料能源相關活動
+對照；下拉選後顯示定義。
+14 理論第二章加 ISO 類別 1–6 與 Scope 對照表、基準年/重大性/
+數據品質/Scope 2 雙軌概念短段。
+15 柴油題（發電機/堆高機/學校車輛）同時有固定+移動係數對照；
+零排放題補第三干擾項（不改答案）。
+16 公式兩行例外補（堆高機 hint、零排放、學校通勤 hint2）；
+單位顯示統一 kgCO₂e/tCO₂e（formatFactorUnit）；通勤清冊/成果
+顯示人數×單程距離×2×天數。
+17 README 宣稱對齊（七大面向、AI 送什麼、事件記什麼）；來源登記
+教學示例不稱官方（modal 標題/連結如實標示）、待核實標示一致
+（零排放係數改教學示例、modal 顯示來源與係數狀態）。
+18 Scope 3 原則註明尚待判斷是教材暫定、正式報告須補證據/揭露；
+資本財購置年全額認列註明；量級教學縮小註明（成果頁/README/
+DATA_GOVERNANCE）。
+
+驗證：verify 1069 項全過（新增第 25 節 18 項防回歸；第 20 節教授
+清單陳文盛 13／楊悠娟 4／Shen 6 全量回歸通過，本地 stub 未調
+Gemini）、tsc、build 通過。收集開關仍 OFF。
+
+### 本輪未做（列剩餘，需 Shen/教授決定）
+- 後端判分、簽章 token、排除題新題、教學順序大改（本輪明確不做）。
+- CI workflow 修改仍推不上去（connector 無 workflows 權限），
+  本輪依指示不推 .github/workflows。
+- 雙分頁同時編輯不同欄位 whole-progress last-writer-wins、
+  session 代碼首次建立 race、AI 請求中關分頁回覆不找回（同前）。
 
 ## 2026-12-23 第八輪十二項 bug 全修＋教授清單回歸（Shen 授權，額外循環第 3 輪）
 

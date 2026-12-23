@@ -9,12 +9,14 @@ import {
 import { FACTORY_SOURCES, FACTORY_ZONES } from '../data/scenarios/factoryScenario';
 import { SCHOOL_SOURCES, SCHOOL_ZONES } from '../data/scenarios/schoolScenario';
 import { validateSurveyEntry } from '../engine/validation/surveyValidator';
-import { formatIncompleteAlert, getIncompleteFields } from '../engine/validation/incompleteFields';
+import { formatIncompleteAlert, getIncompleteFields, guideStepForEntry } from '../engine/validation/incompleteFields';
 import { SESSION_STORAGE_KEY, adoptExternalSessionRotation, flushEvents, getSessionCode, logEvent } from '../services/eventLogger';
 import { todayKey } from '../services/aiQuota';
 import { auditFullInventory, auditZone, isEntryPassed, regionalSourcesForZone } from '../engine/inventoryAudit/inventoryAuditor';
 import { calculateSourceEmission, fixedUnitForSource } from '../engine/calculations/sourceCalculator';
-import { requestHint } from '../services/hintProvider';
+import { getHintModeInfo, requestHint } from '../services/hintProvider';
+import { answerFingerprint } from '../services/entryFingerprint';
+export { answerFingerprint };
 import { buildFixedHintText, buildHintIssues } from '../services/aiTutorContext';
 import { EF_BY_ID } from '../data/emission_factors/factors';
 import { SCOPE3_CATEGORIES } from '../data/theory/theoryData';
@@ -62,21 +64,6 @@ export function entryFingerprint(entry: SurveyEntryState, source?: EmissionSourc
   ]);
 }
 
-/** 純答案指紋（不含 attempts/status/feedback）：判斷同答案重送/連點。
- * 數字先正規化（全形/逗號視為同值），固定單位以題目固定值計。 */
-export function answerFingerprint(entry: SurveyEntryState, source?: EmissionSourceDefinition): string {
-  const num = (v: string) => normalizeNumericInput(v ?? '');
-  return JSON.stringify([
-    entry.selectedSourceCategory, entry.selectedScope, entry.selectedTaiwanCategory,
-    entry.selectedScope3Category,
-    source?.commuteMode ? '' : num(entry.activityInput),
-    source?.commuteMode ? '' : ((source && fixedUnitForSource(source)) || entry.activityUnitInput),
-    num(entry.commuteHeadcountInput), num(entry.commuteOneWayKmInput),
-    num(entry.commuteDaysPerYearInput), num(entry.commuteVehicleCountInput),
-    entry.selectedFactorId, entry.isIncluded,
-  ]);
-}
-
 /** 雙分頁版本比較：savedAt 相同（同毫秒寫入）時以 tabId 字典序分勝負，
  * 兩邊算出同一個贏家，不會互不採用或互相覆寫。 */
 export function isNewerSavedVersion(
@@ -110,6 +97,27 @@ export function progressContentKey(p: {
     guideMode: p.guideMode, theoryState: p.theoryState,
     sceneStates: p.sceneStates, scope3Submissions: p.scope3Submissions,
   });
+}
+
+/** 雙分頁採用外部進度時 Scope 3 首次成績單調合併：firstScore 非空優先
+ * （任一分頁記下的首次成績不被另一分頁的空值抹除）、submissionCount 取 max，
+ * 避免雙分頁互覆寫把首次成績倒退。換學生（session 輪換）不走此合併。 */
+export function mergeScope3SubmissionsMonotonic(
+  current: Record<SceneId, Scope3SubmissionState>,
+  incoming: Record<SceneId, Scope3SubmissionState>,
+): Record<SceneId, Scope3SubmissionState> {
+  const merged = { ...incoming };
+  for (const scene of ['factory', 'school'] as SceneId[]) {
+    const cur = current[scene];
+    const inc = incoming[scene];
+    merged[scene] = {
+      ...inc,
+      firstScore: inc.firstScore ?? cur.firstScore,
+      firstSubmittedAt: inc.firstSubmittedAt ?? cur.firstSubmittedAt,
+      submissionCount: Math.max(inc.submissionCount, cur.submissionCount),
+    };
+  }
+  return merged;
 }
 
 /** AI 再問確認紀錄持久化：只存答案指紋（不存回覆全文），重新整理後
@@ -321,6 +329,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const sceneStatesRef = useRef(sceneStates);
   sceneStatesRef.current = sceneStates;
+  const scope3SubmissionsRef = useRef(scope3Submissions);
+  scope3SubmissionsRef.current = scope3Submissions;
+  // 目前認得的 session 代碼：雙分頁換學生時進度事件可能先於代碼事件到，
+  // 代碼已變就不可把舊學生 firstScore 單調合併進新學生進度。
+  const sessionCodeRef = useRef(getSessionCode());
 
   const getSceneData = useCallback((scene: SceneId) => {
     // 通勤六種全部給：步行／自行車零排放也要記錄人數與里程並判分（排放 0）。
@@ -363,6 +376,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 雙分頁換學生：另一分頁輪換了 session 代碼，本分頁立刻清舊學生
       // 待送事件/AI 回覆/暫態，避免舊事件用新代碼送出串人、舊回覆留給新學生。
       if (event.key === SESSION_STORAGE_KEY) {
+        sessionCodeRef.current = getSessionCode();
         identityGenerationRef.current += 1;
         adoptExternalSessionRotation();
         aiRequestSeqRef.current += 1;
@@ -396,14 +410,24 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       lastSavedAtRef.current = incoming.savedAt ?? 0;
       lastSavedTabIdRef.current = incoming.tabId ?? '';
-      lastProgressSerializedRef.current = progressContentKey(incoming);
+      // firstScore/submissionCount 單調合併（換學生代碼已變時不合併，
+      // 不把上一位學生的首次成績帶進新學生進度）。
+      const mergedSubmissions = getSessionCode() === sessionCodeRef.current
+        ? mergeScope3SubmissionsMonotonic(scope3SubmissionsRef.current, incoming.scope3Submissions)
+        : incoming.scope3Submissions;
+      const mergedProgress = { ...incoming, scope3Submissions: mergedSubmissions };
+      // 合併結果與 incoming 不同時，讓存檔 effect 以較新 savedAt 寫回，
+      // 另一分頁也會採用合併後的首次成績，不乒乓。
+      lastProgressSerializedRef.current =
+        progressContentKey(mergedProgress) === progressContentKey(incoming)
+          ? progressContentKey(incoming) : '';
       // 進度已換成另一分頁的版本，進行中/已顯示的 AI 回覆與舊答案無關，一併失效。
       aiRequestSeqRef.current += 1;
       setAiTutor(null);
       setGuideMode(incoming.guideMode);
       setTheoryState(incoming.theoryState);
       setSceneStates(incoming.sceneStates);
-      setScope3Submissions(incoming.scope3Submissions);
+      setScope3Submissions(mergedSubmissions);
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
@@ -504,12 +528,38 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           updated.activityUnitInput = calculated.activityUnit;
         }
         updated.answerInput = calculated?.supported ? calculated.tCO2e.toFixed(3) : '';
+        // 已通過誤觸欄位後改回原答案（指紋與通過當下相同）：自動恢復 passed，
+        // 不必再按提交、不累計 attempts。恢復前以判分重驗，竄改指紋不能假通過。
+        const restoredPassed = !!source && !!existing.passedFingerprint &&
+          answerFingerprint(updated, source) === existing.passedFingerprint &&
+          updated.isIncluded === true &&
+          validateSurveyEntry(source, updated).passed;
+        if (restoredPassed && source) {
+          updated.status = 'passed';
+          updated.feedback = validateSurveyEntry(source, { ...updated, attempts: Math.max(0, updated.attempts - 1) });
+          updated.lastSubmittedFingerprint = existing.passedFingerprint;
+        }
         // 只有區域實體項目改答案才失效該區檢查；單據/通勤項目雖掛在某區，
         // 改它們不該把已通過的區域進度打回去（整本稽核仍失效重檢）。
         const isRegional = !!source && !source.documentRef && !source.commuteMode;
         const nextZoneAudits = { ...curScene.zoneAudits };
         const nextSubmitted = { ...curScene.submittedZones };
-        if (isRegional && source) { delete nextZoneAudits[source.zoneId]; delete nextSubmitted[source.zoneId]; }
+        if (isRegional && source && !restoredPassed) { delete nextZoneAudits[source.zoneId]; delete nextSubmitted[source.zoneId]; }
+        if (isRegional && source && restoredPassed) {
+          // 恢復通過後該區若全數通過，區域完成狀態一併恢復（與提交重送同路徑）。
+          const { zones, sources } = getSceneData(scene);
+          const zone = zones.find((z) => z.id === source.zoneId);
+          const regional = regionalSourcesForZone(source.zoneId, sources);
+          const tempEntries = { ...curScene.entries, [sourceId]: updated };
+          if (zone && regional.length > 0 &&
+              regional.every((item) => isEntryPassed(item, tempEntries[item.id]))) {
+            nextZoneAudits[source.zoneId] = auditZone(zone, regional, { ...curScene, entries: tempEntries });
+            nextSubmitted[source.zoneId] = true;
+          } else {
+            delete nextZoneAudits[source.zoneId];
+            delete nextSubmitted[source.zoneId];
+          }
+        }
         return {
           ...prev,
           [scene]: {
@@ -563,7 +613,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         return true;
       }
-      // 提交連點：同題同答案 1 秒內重複提交不累計 attempts（故意重送看下一層提示不受影響）。
+      // 同答案重送不推進提示層級：答案指紋與上次提交相同就直接擋下，
+      // 不累計 attempts、不解鎖下一層提示（改了答案才推進）。
+      // 提示文字明說要改答案再試，避免學生以為連按就能看步驟。
+      if (current.lastSubmittedFingerprint === fingerprint &&
+          current.feedback && !current.feedback.passed) {
+        window.alert('答案和上次提交的完全相同：沒有修改答案就重送，不會累計嘗試次數，也不會解鎖下一層提示。請先修改答案再試；卡住可以按「AI 助教」提問。');
+        return false;
+      }
+      // 提交連點：同題同答案 1 秒內重複提交不累計 attempts。
       const submitKey = `${scene}:${source.id}`;
       const nowMs = Date.now();
       const lastSubmit = lastSubmitRef.current;
@@ -583,6 +641,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             answerFingerprint(existing, source) === fingerprint) {
           return prev;
         }
+        // 競態下第二次 updater 看到同答案已提交：不重複累計/記事件。
+        if (existing.lastSubmittedFingerprint === fingerprint &&
+            existing.feedback && !existing.feedback.passed) {
+          return prev;
+        }
         const calculated = calculateSourceEmission(source, existing);
         const answer = calculated?.supported ? calculated.tCO2e.toFixed(3) : '';
         const candidate = { ...existing, answerInput: answer };
@@ -596,6 +659,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           attempt: existing.attempts + (countAttempt ? 1 : 0),
           issueDimensions: feedback.issues.map((i) => i.dimension),
           errorDimensions: feedback.issues.map((i) => ({ '排放源辨識': 'source', 'Scope 分類': 'scope', '台灣類別分類': 'category', '活動數據完整性': 'activity', '單位一致性': 'unit', '排放係數適用性': 'factor', '計算結果正確性': 'calculation' } as Record<string, string>)[i.dimension] ?? i.dimension),
+          // 學生實際選的分類/單位/係數（研究分析錯誤型態用；不記姓名學號等個資）。
+          selectedScope: existing.selectedScope || null,
+          selectedTaiwanCategory: existing.selectedTaiwanCategory || null,
+          selectedScope3Category: existing.selectedScope3Category || null,
+          activityUnit: existing.activityUnitInput || null,
+          selectedFactorId: existing.selectedFactorId || null,
         });
         const updated: SurveyEntryState = {
           ...candidate,
@@ -603,6 +672,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           lastCheckedAt: new Date().toLocaleString('zh-TW', { hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
           status: feedback.passed ? 'passed' : 'error',
           feedback,
+          lastSubmittedFingerprint: fingerprint,
+          passedFingerprint: feedback.passed ? fingerprint : existing.passedFingerprint,
         };
         const nextEntries = { ...curScene.entries, [source.id]: updated };
         const tempState: SceneState = { ...curScene, entries: nextEntries };
@@ -791,6 +862,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       aiRequestSeqRef.current += 1;
       setAiTutor((prev) => (prev?.sceneId === scene ? null : prev));
     }
+    // 本場景 AI 進行中標記一併清：不清的話重置後同題同答案按 AI 被
+    // aiInFlight 擋下、按鈕看似死了（舊請求回來也不會顯示）。
+    if (aiInFlightRef.current?.startsWith(`${scene}:`)) aiInFlightRef.current = null;
     for (const key of [...lastAiReplyRef.current.keys()]) {
       if (key.startsWith(`${scene}:`)) lastAiReplyRef.current.delete(key);
     }
@@ -868,13 +942,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           : attemptLevel === 3
             ? source.hintLevel1
             : '先想三件事：排放發生在哪裡、由誰控制、是買進來的能源還是價值鏈活動？把你的想法說出來，再對照題目資料。';
-      const guideStep = !entry.selectedSourceCategory ? 1
-        : !entry.selectedScope || (entry.selectedScope === 'Scope 3' && !entry.selectedScope3Category) ? 2
-        : !entry.selectedTaiwanCategory ? 3
-        : source.commuteMode
-          ? (!entry.commuteHeadcountInput || !entry.commuteOneWayKmInput || !entry.commuteDaysPerYearInput ||
-             (source.commuteMeta?.vehicleCount !== undefined && !entry.commuteVehicleCountInput) ? 4 : !entry.selectedFactorId ? 5 : 6)
-          : !entry.activityInput ? 4 : !entry.selectedFactorId ? 5 : 6;
+      const guideStep = guideStepForEntry(source, entry);
       // 競態防護：序號確保只有最新請求寫入；指紋確保回覆對應提問當下的答案，
       // 切題後再問、改答案後舊回覆回來，都不會覆寫或顯示在新答案上。
       const fingerprint = entryFingerprint(entry, source);
@@ -913,26 +981,36 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           fixedHint: buildFixedHintText(hintIssues, layeredHint, attemptLevel),
         });
         // 換學生/重置場景後才回來的舊回覆不記事件，避免串到新學生名下。
-        if (identityGenerationRef.current === identityGeneration &&
-            sceneGenerationRef.current[scene] === sceneGeneration) logEvent('ai_hint', {
-          scene,
-          sourceId: source.id,
-          attemptLevel,
-          hintSource: result.source,
-          hintText: result.text,
-          model: result.model ?? null,
-          promptVersion: result.promptVersion ?? null,
-        });
+        const sameGeneration = identityGenerationRef.current === identityGeneration &&
+          sceneGenerationRef.current[scene] === sceneGeneration;
+        if (sameGeneration) {
+          // AI 進行中切題/改答案：舊回覆不顯示，但已成功扣次——仍記
+          // lastAiReply，同答案再問先確認，不默默再扣 1 次。
+          if (result.source === 'ai') {
+            lastAiReplyRef.current.set(`${scene}:${source.id}`, pureAnswerFingerprint);
+            persistLastAiReplies(lastAiReplyRef.current);
+          }
+          const aiModeInfo = getHintModeInfo();
+          logEvent('ai_hint', {
+            scene,
+            sourceId: source.id,
+            attemptLevel,
+            hintSource: result.source,
+            hintText: result.text,
+            model: result.model ?? null,
+            promptVersion: result.promptVersion ?? null,
+            // AI 開/關與來源（url 連結固定/setting 設定/default 預設）：
+            // 事後分析可依此剔除或分組，不把固定提示組混進 AI 組。
+            aiMode: aiModeInfo.mode,
+            aiModeSource: aiModeInfo.source,
+          });
+        }
         if (!isCurrent()) {
           // 已有更新的請求接手面板就不要動；只是答案被改掉則清掉 loading 狀態。
           if (aiRequestSeqRef.current === requestId) {
             setAiTutor((prev) => (prev?.requestId === requestId ? null : prev));
           }
           return;
-        }
-        if (result.source === 'ai') {
-          lastAiReplyRef.current.set(`${scene}:${source.id}`, pureAnswerFingerprint);
-          persistLastAiReplies(lastAiReplyRef.current);
         }
         setAiTutor({ sceneId: scene, sourceId: source.id, text: result.text, label: result.label, loading: false, fingerprint, answerFingerprint: pureAnswerFingerprint, requestId });
       } catch {

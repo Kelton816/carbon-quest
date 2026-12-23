@@ -1,7 +1,7 @@
 import React from 'react';
 import { AlertCircle, CheckCircle2, FileText, Info } from 'lucide-react';
 import { useGame } from '../../contexts/GameContext';
-import { SCOPE3_CATEGORIES } from '../../data/theory/theoryData';
+import { SCOPE3_APPLICABILITY_PRINCIPLE, SCOPE3_CATEGORIES } from '../../data/theory/theoryData';
 import { SceneId } from '../../types';
 import { isEntryPassed } from '../../engine/inventoryAudit/inventoryAuditor';
 
@@ -39,7 +39,7 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
         <div className="guide-banner">
           <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />
           <div>
-            <strong>Scope 3 單據與價值鏈調查：</strong>
+            <strong>GHG Protocol Scope 3（範疇三）單據與價值鏈調查：</strong>
             Scope 3 排放源不一定有對應的實體設備。請閱讀以下模擬採購單、運輸單據、差旅及廢棄物聯單，點擊開啟調查表填寫計算，並於下方檢視完整 15 類適用性判定（不強迫計算不適用之類別）。
           </div>
         </div>
@@ -112,10 +112,12 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
       {/* 完整 15 類 Scope 3 適用性判定表 */}
       <div className="card">
         <h3 style={{ margin: '0 0 6px', fontSize: 18 }}>
-          Scope 3 完整 15 類別適用性檢核（{sceneId === 'factory' ? '精密製造股份有限公司' : '國立X大學'}）
+          GHG Protocol Scope 3（範疇三）完整 15 類別適用性檢核（{sceneId === 'factory' ? '精密製造股份有限公司' : '國立X大學'}）
         </h3>
         <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)' }}>
-          依據組織實際活動與邊界區分「適用 / 不適用 / 尚待判斷」。活動存在但資料還沒收集，仍是「適用」。全部判斷完按「送出適用性判斷」後才會顯示每一類對錯（不直接給正確判定）；首次送出成績會被記錄，送出後若修改答案，必須重新送出才會再顯示對錯。
+          依據組織實際活動與邊界區分「適用 / 不適用 / 尚待判斷」：{SCOPE3_APPLICABILITY_PRINCIPLE}
+          全部判斷完按「送出適用性判斷」後才會顯示每一類對錯（不直接給正確判定）；首次送出成績會被記錄，送出後若修改答案，必須重新送出才會再顯示對錯。
+          資本財（GHG Protocol 類別 2）於購置年度全額認列，不依使用年限折舊攤提。
         </p>
         {submission.firstScore !== null && (
           <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)' }}>
@@ -127,7 +129,7 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
 
         <div className="data-table-wrap">
           <table className="data-table">
-            <caption className="sr-only">Scope 3 完整 15 類別適用性檢核</caption>
+            <caption className="sr-only">GHG Protocol Scope 3 完整 15 類別適用性檢核</caption>
             <thead>
               <tr>
                 <th>類別</th>
@@ -145,14 +147,14 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
 
                 return (
                   <tr key={cat.number}>
-                    <td><strong>類別 {cat.number}</strong></td>
+                    <td><strong>GHG Protocol 類別 {cat.number}</strong></td>
                     <td>
                       <strong>{cat.nameZh}</strong>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{cat.nameEn}</div>
                     </td>
                     <td>
                       <select
-                        aria-label={`類別 ${cat.number} ${cat.nameZh} 適用性判斷`}
+                        aria-label={`GHG Protocol 類別 ${cat.number} ${cat.nameZh} 適用性判斷`}
                         className="form-control scope3-assessment-select"
                         value={chosen}
                         onChange={(e) => {

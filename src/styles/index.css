@@ -978,9 +978,15 @@ textarea {
 }
 @media (max-width: 760px) {
   .area-progress-summary { grid-template-columns: 1fr; gap: 7px; }
-  .area-workspace { grid-template-columns: minmax(0, 1fr); }
-  .area-reference-column { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-  .area-reference-column .zone-illustration { grid-column: 1 / -1; min-height: 190px; }
+  /* 手機單欄順序：已知調查資料、AI 面板排在表單上方先看，插圖/背景資料墊後，
+     不必滑過整段參考欄才看到要填的表單。 */
+  .area-workspace { display: flex; flex-direction: column; }
+  .area-reference-column { display: contents; }
+  .area-reference-column > .area-reference-card:not(.area-context-card) { order: 1; }
+  .area-reference-column > .ai-tutor-panel { order: 2; }
+  .area-task-column { order: 3; }
+  .area-reference-column .zone-illustration { order: 4; min-height: 190px; }
+  .area-reference-column > .area-context-card { order: 5; }
   .area-step { flex-basis: 118px; }
 }
 @media (max-width: 540px) {
@@ -992,7 +998,7 @@ textarea {
 }
 
 /* AI 助教左欄面板：填左欄空白、右欄專心填表；回覆完整顯示可捲動 */
-.ai-tutor-panel { position: sticky; top: 12px; display: grid; gap: 12px; padding: 18px 18px; border: 1px solid #eadba8; border-radius: 12px; background: var(--amber-light, #fff8e8); }
+.ai-tutor-panel { position: sticky; top: 76px; /* 避開 64px sticky topbar + 12px 間距 */ display: grid; gap: 12px; padding: 18px 18px; border: 1px solid #eadba8; border-radius: 12px; background: var(--amber-light, #fff8e8); }
 .ai-tutor-header { display: flex; align-items: center; gap: 7px; color: #92400e; }
 .ai-tutor-header h4 { margin: 0; font-size: 17px; }
 .ai-tutor-badge { margin-left: auto; padding: 2px 8px; border-radius: 999px; background: #fff; border: 1px solid #eadba8; color: #92400e; font-size: 12.5px; font-weight: 650; }

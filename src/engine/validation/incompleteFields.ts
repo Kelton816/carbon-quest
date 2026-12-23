@@ -32,14 +32,14 @@ export function getIncompleteFields(
     missing.push({ step: 1, label: '辨識排放源／活動類型尚未選擇' });
   }
   if (!entry.selectedScope) {
-    missing.push({ step: 2, label: '排放活動 Scope 分類尚未選擇' });
+    missing.push({ step: 2, label: '排放活動 Scope 分類（範疇）尚未選擇' });
   } else if (entry.selectedScope === 'Scope 3' && !entry.selectedScope3Category) {
     // 表單在選了 Scope 3 時會顯示價值鏈類別欄，顯示了就要填完
-    missing.push({ step: 2, label: 'Scope 3 價值鏈類別尚未選擇' });
+    missing.push({ step: 2, label: 'GHG Protocol Scope 3 類別尚未選擇' });
   }
   const taiwan = Number(entry.selectedTaiwanCategory);
   if (!entry.selectedTaiwanCategory || !Number.isInteger(taiwan) || taiwan < 1 || taiwan > 6) {
-    missing.push({ step: 3, label: '排放類別（台灣類別 1–6）尚未選擇' });
+    missing.push({ step: 3, label: 'ISO 14064-1 類別（台灣盤查類別 1–6）尚未選擇' });
   }
 
   if (source.commuteMode) {
@@ -72,4 +72,28 @@ export function getIncompleteFields(
 export function formatIncompleteAlert(missing: IncompleteField[]): string {
   const lines = missing.map((m) => `・第 ${m.step} 題：${m.label}`);
   return `還有 ${missing.length} 項沒有完成，填完才能提交檢查：\n${lines.join('\n')}`;
+}
+
+/**
+ * 目前引導到第幾步（1–6，單一定義，調查表引導與 AI guideStep 共用）：
+ * 每一步的必填欄位都看——活動數據填了但單位沒選仍停在第 4 步、
+ * 係數選了但納入勾選沒勾停在第 6 步，不跳步誤導。
+ */
+export function guideStepForEntry(
+  source: EmissionSourceDefinition,
+  entry: SurveyEntryState,
+): number {
+  if (!entry.selectedSourceCategory) return 1;
+  if (!entry.selectedScope || (entry.selectedScope === 'Scope 3' && !entry.selectedScope3Category)) return 2;
+  const taiwan = Number(entry.selectedTaiwanCategory);
+  if (!entry.selectedTaiwanCategory || !Number.isInteger(taiwan) || taiwan < 1 || taiwan > 6) return 3;
+  if (source.commuteMode) {
+    if (!entry.commuteHeadcountInput || !entry.commuteOneWayKmInput || !entry.commuteDaysPerYearInput ||
+        (source.commuteMeta?.vehicleCount !== undefined && !entry.commuteVehicleCountInput)) return 4;
+  } else {
+    const fixedUnit = source.rawActivityUnit === 'p-km' || source.rawActivityUnit === 't-km';
+    if (!entry.activityInput || (!fixedUnit && !entry.activityUnitInput)) return 4;
+  }
+  if (!entry.selectedFactorId) return 5;
+  return 6;
 }

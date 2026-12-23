@@ -1,3 +1,4 @@
+import { formatNumberForDisplay } from '../../services/numericInput';
 import { UnitConversionSpec } from '../../types';
 
 // 單位換算：同類單位（質量/體積/電量/金額/距離）可互換，跨類不可。
@@ -71,10 +72,10 @@ export function getUnitConversion(rawValue: number, rawUnit: string, calcUnit: s
     const convertedValue = Number((rawValue * factor).toFixed(6));
     const rawSym = unitSymbol(cleanRaw);
     const calcSym = unitSymbol(cleanCalc);
-    const resText = convertedValue.toLocaleString(undefined, { maximumFractionDigits: 6 });
+    const resText = formatNumberForDisplay(convertedValue, 6);
     const explanation = factor < 1
-      ? `${rawValue.toLocaleString()} ${rawSym} ÷ ${(1 / factor).toLocaleString()} ${rawSym}/${calcSym} = ${resText} ${calcSym}`
-      : `${rawValue.toLocaleString()} ${rawSym} × ${factor.toLocaleString()} ${calcSym}/${rawSym} = ${resText} ${calcSym}`;
+      ? `${formatNumberForDisplay(rawValue)} ${rawSym} ÷ ${(1 / factor).toLocaleString()} ${rawSym}/${calcSym} = ${resText} ${calcSym}`
+      : `${formatNumberForDisplay(rawValue)} ${rawSym} × ${factor.toLocaleString()} ${calcSym}/${rawSym} = ${resText} ${calcSym}`;
     return {
       rawValue,
       rawUnit: cleanRaw,
@@ -123,4 +124,11 @@ export function formatUnitLabel(unit: string): string {
     case 'p-km': return '延人公里 (p-km)';
     default: return unit;
   }
+}
+
+/** 係數單位顯示統一：kgCO₂e／tCO₂e 用下標 ₂、千元/m³ 用中文與上標，
+ * 資料層 unit 代碼（kgCO2e/kWh 等）不直接露給學生。 */
+export function formatFactorUnit(unit: string): string {
+  return unit.replace(/CO2e/g, 'CO₂e').replace(/CO2/g, 'CO₂')
+    .replace('TWD1000', '千元').replace('m3', 'm³');
 }

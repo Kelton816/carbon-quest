@@ -83,6 +83,18 @@ export function getUrlLockedHintMode(): HintMode | null {
   return null;
 }
 
+/** AI 模式與來源（事件紀錄用）：事後分析可依 aiMode 剔除/分組，
+ * 並分辨是實驗連結（url）固定、設定頁（setting）切換或預設（default）。 */
+export function getHintModeInfo(): { mode: 'on' | 'off'; source: 'url' | 'setting' | 'default' } {
+  const locked = getUrlLockedHintMode();
+  if (locked) return { mode: locked === 'ai' ? 'on' : 'off', source: 'url' };
+  try {
+    const saved = window.localStorage.getItem(AI_MODE_STORAGE_KEY);
+    if (saved === 'fixed' || saved === 'ai') return { mode: saved === 'ai' ? 'on' : 'off', source: 'setting' };
+  } catch { /* 落到預設 */ }
+  return { mode: 'on', source: 'default' };
+}
+
 export function getHintMode(): HintMode {
   const locked = getUrlLockedHintMode();
   if (locked) return locked;

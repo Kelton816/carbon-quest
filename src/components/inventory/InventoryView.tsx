@@ -10,7 +10,7 @@ import { useGame } from '../../contexts/GameContext';
 import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { FACTORY_ORG_INFO } from '../../data/scenarios/factoryScenario';
 import { SCHOOL_ORG_INFO } from '../../data/scenarios/schoolScenario';
-import { formatUnitLabel, getUnitConversion } from '../../engine/unitConversion/unitConverter';
+import { formatFactorUnit, formatUnitLabel, getUnitConversion } from '../../engine/unitConversion/unitConverter';
 import { getSourceAuditStatus, isEntryPassed } from '../../engine/inventoryAudit/inventoryAuditor';
 import { calculateSourceEmission, fixedUnitForSource } from '../../engine/calculations/sourceCalculator';
 import { SceneId } from '../../types';
@@ -63,7 +63,7 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-primary" onClick={() => runFullAudit(sceneId)}>
               <ClipboardCheck size={16} />
-              執行整本清冊總檢查（六大類）
+              執行整本清冊總檢查（七大面向）
             </button>
             <button type="button" className="btn" onClick={onGoToResults}>
               <FileSearch size={16} />
@@ -96,10 +96,10 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
                   : `整本清冊尚有遺漏或待修正項目（完成 ${audit.completedCount} / ${audit.totalExpectedApplicable} 項，檢查時間：${audit.checkedAt}）`}
               </div>
               <div style={{ display: 'flex', gap: 8, fontSize: 13 }}>
-                <span className="badge badge-s1">Scope 1{audit.passed ? '' : ' 小計'}: {audit.scope1TCO2e.toFixed(3)} t</span>
-                <span className="badge badge-s2">Scope 2{audit.passed ? '' : ' 小計'}: {audit.scope2TCO2e.toFixed(3)} t</span>
-                <span className="badge badge-s3">Scope 3{audit.passed ? '' : ' 小計'}: {audit.scope3TCO2e.toFixed(3)} t</span>
-                <span className="badge badge-ok">{audit.passed ? '總計' : '目前已通過項目小計'}: {audit.totalTCO2e.toFixed(3)} tCO₂e</span>
+                <span className="badge badge-s1">Scope 1（範疇一）小計: {audit.scope1TCO2e.toFixed(3)} tCO₂e</span>
+                <span className="badge badge-s2">Scope 2（範疇二）小計: {audit.scope2TCO2e.toFixed(3)} tCO₂e</span>
+                <span className="badge badge-s3">Scope 3（範疇三）小計: {audit.scope3TCO2e.toFixed(3)} tCO₂e</span>
+                <span className="badge badge-ok">本教材已量化項目合計: {audit.totalTCO2e.toFixed(3)} tCO₂e</span>
               </div>
             </div>
 
@@ -177,7 +177,7 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
                         <span className={`badge ${entry.selectedScope === 'Scope 1' ? 'badge-s1' : entry.selectedScope === 'Scope 2' ? 'badge-s2' : 'badge-s3'}`}>
                           {entry.selectedScope}
                           {entry.selectedScope === 'Scope 3' && entry.selectedScope3Category
-                            ? ` (類${entry.selectedScope3Category})`
+                            ? ` (GHG Protocol 類別 ${entry.selectedScope3Category})`
                             : ''}
                         </span>
                       ) : (
@@ -199,7 +199,7 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
                     <td style={{ fontSize: 12 }}>
                       {entry.selectedFactorId && EF_BY_ID[entry.selectedFactorId] ? (
                         <div>
-                          {EF_BY_ID[entry.selectedFactorId].value} {EF_BY_ID[entry.selectedFactorId].unit}
+                          {EF_BY_ID[entry.selectedFactorId].value} {formatFactorUnit(EF_BY_ID[entry.selectedFactorId].unit)}
                           <div style={{ color: 'var(--text-muted)' }}>年份：{EF_BY_ID[entry.selectedFactorId].applicableYear}・版本：{EF_BY_ID[entry.selectedFactorId].version}・狀態：{EF_BY_ID[entry.selectedFactorId].status}</div>
                           <button type="button" className="btn btn-sm" onClick={() => openSourceModal(EF_BY_ID[entry.selectedFactorId].id)}><FileText size={12} />資料來源</button>
                         </div>
@@ -220,8 +220,8 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
                           {passedNow ? '修正' : '調查'}
                         </button>
                         {factor && (
-                          <button type="button" className="btn btn-sm" onClick={() => openSourceModal(factor.id)}>
-                            <FileText size={13} />
+                          <button type="button" className="btn btn-sm" aria-label={`查看「${src.name}」排放係數資料來源`} title="排放係數資料來源" onClick={() => openSourceModal(factor.id)}>
+                            <FileText size={13} aria-hidden="true" />
                           </button>
                         )}
                       </div>
