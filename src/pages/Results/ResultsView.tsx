@@ -26,7 +26,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
 
   passedItems.forEach((s) => {
     const calculation = calculateSourceEmission(s, getEntry(sceneId, s.id));
-    const val = calculation?.supported ? calculation.tCO2e : 0;
+    const val = calculation?.supported && Number.isFinite(calculation.tCO2e) ? calculation.tCO2e : 0;
     const scope = getEntry(sceneId, s.id).selectedScope;
     if (scope === 'Scope 1') s1 += val;
     else if (scope === 'Scope 2') s2 += val;
@@ -76,7 +76,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
               註：以下數據僅統計目前已通過檢查之項目（{passedItems.length} / {sources.length} 項）。
             </div>
           </div>
-          {passedItems.length === sources.length && (
+          {passedItems.length === sources.length && state.inventoryAudit?.passed === true && (
             <span className="badge badge-ok" style={{ fontSize: 13, padding: '6px 12px' }}>
               <CheckCircle2 size={15} /> 全場域盤查已完成
             </span>

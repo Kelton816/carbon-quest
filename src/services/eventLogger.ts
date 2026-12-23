@@ -44,6 +44,9 @@ export function getSessionCode(): string {
  * 設定頁「換一位學生」按鈕會同時清除學習進度。
  */
 export function rotateSessionCode(): string {
+  if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
+  flushing = false;
+  retryDelayMs = 5000;
   const code = newSessionCode();
   try {
     localStorage.setItem(SESSION_KEY, code);
@@ -61,7 +64,10 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryDelayMs = 5000;
 
 function loadPending(): LearningEvent[] {
-  if (!EVENT_COLLECTION_ENABLED) return [];
+  if (!EVENT_COLLECTION_ENABLED) {
+    try { localStorage.removeItem(PENDING_KEY); } catch { /* ignore */ }
+    return [];
+  }
   try {
     const raw = localStorage.getItem(PENDING_KEY);
     const parsed = raw ? (JSON.parse(raw) as LearningEvent[]) : [];

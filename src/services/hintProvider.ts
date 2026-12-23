@@ -49,11 +49,20 @@ export interface HintResult {
 const AI_MODE_STORAGE_KEY = 'carbon-quest-ai-mode';
 
 /** 目前 AI 模式：網址參數 > 設定頁開關 > 預設開。 */
-export function getHintMode(): HintMode {
+/** 網址參數是否鎖定 AI 模式（實驗分組連結）：鎖定時設定頁開關不可改。 */
+export function getUrlLockedHintMode(): HintMode | null {
   try {
-    const param = new URLSearchParams(window.location.search).get('ai');
-    if (param === 'off' || param === 'fixed') return 'fixed';
-    if (param === 'on' || param === 'ai') return 'ai';
+    const param = new URLSearchParams(window.location.search).get('ai')?.trim().toLowerCase();
+    if (param === 'off' || param === 'fixed' || param === '0' || param === 'false') return 'fixed';
+    if (param === 'on' || param === 'ai' || param === '1' || param === 'true') return 'ai';
+  } catch { /* ignore */ }
+  return null;
+}
+
+export function getHintMode(): HintMode {
+  const locked = getUrlLockedHintMode();
+  if (locked) return locked;
+  try {
     const saved = window.localStorage.getItem(AI_MODE_STORAGE_KEY);
     if (saved === 'fixed' || saved === 'ai') return saved;
   } catch {
@@ -64,6 +73,7 @@ export function getHintMode(): HintMode {
 
 /** 設定頁開關寫入（網址參數存在時仍以網址為準）。 */
 export function setHintMode(mode: HintMode): void {
+  if (getUrlLockedHintMode()) return; // 網址鎖定時不寫入，避免污染下一位使用者
   try {
     window.localStorage.setItem(AI_MODE_STORAGE_KEY, mode);
   } catch {

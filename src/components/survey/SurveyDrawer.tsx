@@ -68,9 +68,9 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
       // 固定提示也要分層：未提交或第一次答錯只給方向性提示，
       // 第二次才給第一層、第三次以上給第二層，避免按一下就拿到答案型提示。
       const fixedHint =
-        attemptLevel >= 3
+        attemptLevel >= 4
           ? source.hintLevel2
-          : attemptLevel === 2
+          : attemptLevel === 3
             ? source.hintLevel1
             : '先想三件事：排放發生在哪裡、由誰控制、是買進來的能源還是價值鏈活動？把你的想法說出來，再對照題目資料。';
       const result = await requestHint({
@@ -116,7 +116,7 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
             </div>
             <h3 style={{ margin: 0, fontSize: 18 }}>{source.name}</h3>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-              設備／單據：{source.equipmentName}{entry.attempts > 0 ? `・類別：${source.sourceCategory}` : ''}
+              設備／單據：{source.equipmentName}{entry.status === 'passed' ? `・類別：${source.sourceCategory}` : ''}
             </div>
           </div>
           <button type="button" className="btn btn-sm" onClick={() => inline ? onInlineClose?.() : closeSurvey()} title="關閉調查表（內容會自動暫存）">
@@ -147,7 +147,6 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
               '檢查系統即時計算的公式與結果，確認單位換算和數值合理後提交。',
             ][guideStep - 1]}<div style={{ marginTop: 4 }}><strong>觀察重點：</strong>{source.teachingObservation}</div>
               <div style={{ marginTop: 4, color: 'var(--text-muted)' }}><strong>判斷原理：</strong>{source.purpose}；Scope 判斷依排放活動與組織邊界，排放源類型則描述活動本身，兩者分開判斷。</div>
-              {conv.needsConversion && <div style={{ marginTop: 4, color: 'var(--amber)' }}><strong>單位提醒：</strong>原始數據的單位與係數計算單位不同，先想清楚要怎麼換算再填。</div>}
             </div>
           </div>}
 
@@ -215,7 +214,7 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
             </div>
             <div className="calculation-data-note">年度延人公里由系統計算：人數 × 單程距離 × 2（來回）× 通勤天數。</div>
           </div> : <div className="form-row">
-            <div className="form-group"><label>3. 活動數據</label><input type="number" step="any" className="form-control" placeholder={`輸入 ${formatUnitLabel(source.calcActivityUnit)} 數值`} value={entry.activityInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityInput: e.target.value })} /></div>
+            <div className="form-group"><label>3. 活動數據</label><input type="number" step="any" className="form-control" placeholder="輸入數值" value={entry.activityInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityInput: e.target.value })} /></div>
             <div className="form-group"><label>活動數據單位</label><select className="form-control" value={entry.activityUnitInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityUnitInput: e.target.value })}><option value="">-- 選擇單位 --</option>{unitOptions.map((u) => <option key={u} value={u}>{formatUnitLabel(u)}</option>)}</select></div>
           </div>}
 
@@ -243,7 +242,10 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
               }
             >
               <option value="">-- 請比較適用條件後選擇 --</option>
-              {source.allowedFactorIds.map((fid) => {
+              {[...source.allowedFactorIds].sort((a, b) => {
+                const h = (x: string) => [...(source.id + x)].reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 997, 7);
+                return h(a) - h(b);
+              }).map((fid) => {
                 const f = EF_BY_ID[fid];
                 if (!f) return null;
                 return (

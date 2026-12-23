@@ -16,7 +16,7 @@ interface Props { sceneId: SceneId; }
 type SceneStage = 'area' | 'scope3' | 'commute' | 'inventory' | 'results';
 const STAGES = [
   { id: 'area', title: '區域盤查', icon: MapPinned },
-  { id: 'scope3', title: 'Scope 3 單據', icon: FileText },
+  { id: 'scope3', title: '單據判讀', icon: FileText },
   { id: 'commute', title: '通勤調查', icon: Users },
   { id: 'inventory', title: '完整性檢查', icon: ClipboardCheck },
   { id: 'results', title: '成果與圖表', icon: BarChart3 },
@@ -66,7 +66,7 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
     SCOPE3_CATEGORIES.every((category) => state.selectedScope3Assessments[category.number] === (sceneId === 'school' ? category.schoolStatus : category.factoryStatus));
   const commuteComplete = commuteSources.length > 0 && commuteSources.every((source) => state.entries[source.id]?.status === 'passed');
   const phaseDone: Record<string, boolean> = {
-    area: doneAreas === regionalZones.length,
+    area: doneAreas === areaStatus.filter((item) => !item.empty).length && doneAreas > 0,
     scope3: docsComplete,
     commute: commuteComplete,
     inventory: state.inventoryAudit?.passed === true,
@@ -107,12 +107,12 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
 
       {activeTab === 'area' && <section className="workflow-panel">
         <div className="area-progress-summary" aria-label={`已完成 ${doneAreas} / ${regionalZones.length} 個區域`}>
-          <div><strong>已完成 {doneAreas} / {regionalZones.length} 個區域</strong><span>{areaStatus.filter((item) => !item.done && item.touched).length} 個進行中・{areaStatus.filter((item) => !item.done && !item.touched).length} 個未開始</span></div>
-          <div className="area-progress-line" role="progressbar" aria-valuemin={0} aria-valuemax={regionalZones.length} aria-valuenow={doneAreas} aria-valuetext={`已完成 ${doneAreas} / ${regionalZones.length} 個區域`}><i style={{ width: `${regionalZones.length ? Math.round(doneAreas / regionalZones.length * 100) : 0}%` }} /></div>
+          <div><strong>已完成 {doneAreas} / {areaStatus.filter((item) => !item.empty).length} 個區域</strong><span>{areaStatus.filter((item) => !item.done && item.touched).length} 個進行中・{areaStatus.filter((item) => !item.done && !item.touched).length} 個未開始</span></div>
+          <div className="area-progress-line" role="progressbar" aria-valuemin={0} aria-valuemax={areaStatus.filter((item) => !item.empty).length} aria-valuenow={doneAreas} aria-valuetext={`已完成 ${doneAreas} / ${regionalZones.length} 個區域`}><i style={{ width: `${areaStatus.filter((item) => !item.empty).length ? Math.round(doneAreas / areaStatus.filter((item) => !item.empty).length * 100) : 0}%` }} /></div>
         </div>
         <div className="area-step-strip" aria-label="區域調查步驟">
           {areaStatus.map(({ zone, done, touched, progress, empty }, index) => <button type="button" key={zone.id} onClick={() => selectZone(zone.id)} className={`area-step ${zone.id === selectedZone.id ? 'active' : ''} ${done ? 'done' : touched ? 'in-progress' : ''}`}>
-            <strong>{zone.shortName}</strong><small>{done ? '已完成' : empty ? '至 Scope 3 階段' : touched ? '進行中' : '未開始'}</small><span className="area-step-track"><i style={{ width: `${progress}%` }} /></span>
+            <strong>{zone.shortName}</strong><small>{done ? '已完成' : empty ? '至單據階段' : touched ? '進行中' : '未開始'}</small><span className="area-step-track"><i style={{ width: `${progress}%` }} /></span>
           </button>)}
         </div>
         <div className="area-heading"><div><span className="settings-kicker">區域 {currentAreaIndex + 1} / {regionalZones.length}</span><h3>{selectedZone.name}</h3><p>{selectedZone.description}</p></div><div className="area-heading-actions">
@@ -127,7 +127,7 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
               {referenceSource ? <>
                 <dl><div><dt>調查項目</dt><dd>{referenceSource.equipmentName || referenceSource.name}</dd></div><div><dt>用途</dt><dd>{referenceSource.purpose}</dd></div><div><dt>能源／燃料／物質</dt><dd>{referenceSource.energyOrFuelType}</dd></div><div><dt>數量</dt><dd>{referenceSource.quantity.toLocaleString()} {referenceSource.quantityUnit}</dd></div><div><dt>原始活動數據</dt><dd>{referenceSource.rawActivityValue.toLocaleString()} {referenceSource.rawActivityUnit}</dd></div></dl>
                 <p>{referenceSource.knownDataSummary}</p><small>資料來源：{referenceSource.dataSourceNote}</small>
-              </> : <p>本區沒有需要在此階段調查的設備項目；相關單據請至 Scope 3 調查階段處理。</p>}
+              </> : <p>本區沒有需要在此階段調查的設備項目；相關單據請至單據判讀階段處理。</p>}
             </section>
             <section className="area-reference-card area-context-card">
               <h4>{sceneId === 'factory' ? '工廠背景資料' : '校園背景資料'}</h4>
@@ -137,7 +137,7 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
             </section>
           </aside>
           <section className="area-task-column" aria-label="本區調查操作">
-            {areaSources.length === 0 ? <div className="area-empty-state"><strong>本區沒有實體調查項目</strong><span>請於 Scope 3 單據調查階段處理本區相關憑證。</span></div> : <>
+            {areaSources.length === 0 ? <div className="area-empty-state"><strong>本區沒有實體調查項目</strong><span>請於單據判讀階段處理本區相關憑證。</span></div> : <>
               <div className="area-source-picker-heading"><h4>本區調查項目</h4><span>{areaStatus[currentAreaIndex].completedItems} / {areaSources.length} 項完成</span></div>
               <div className="area-source-picker">
                 {areaSources.map((source) => {
@@ -160,7 +160,7 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
         </div>
       </section>}
 
-      {activeTab === 'scope3' && <div className="workflow-panel"><div className="phase-intro"><h3>第二階段・Scope 3 單據調查</h3><p>先從組織活動與憑證識別價值鏈排放，再判斷 Scope 3 類別；完整 15 類適用性需逐項記錄。</p><span className="badge badge-muted">單據 {docSources.filter((source) => state.entries[source.id]?.status === 'passed').length}/{docSources.length} ・ 類別判斷 {Object.values(state.selectedScope3Assessments).filter(Boolean).length}/15</span></div><Scope3View sceneId={sceneId} /></div>}
+      {activeTab === 'scope3' && <div className="workflow-panel"><div className="phase-intro"><h3>第二階段・單據判讀</h3><p>先從組織活動與憑證識別價值鏈排放，再判斷 Scope 3 類別；完整 15 類適用性需逐項記錄。</p><span className="badge badge-muted">單據 {docSources.filter((source) => state.entries[source.id]?.status === 'passed').length}/{docSources.length} ・ 類別判斷 {SCOPE3_CATEGORIES.filter((c) => state.selectedScope3Assessments[c.number]).length}/15</span></div><Scope3View sceneId={sceneId} /></div>}
       {activeTab === 'commute' && <div className="workflow-panel"><div className="phase-intro"><h3>第三階段・通勤調查</h3><p>依模擬問卷記錄人數、單程距離和年度通勤天數，系統計算延人公里並即時計算排放。</p><span className="badge badge-muted">已完成 {commuteSources.filter((source) => state.entries[source.id]?.status === 'passed').length}/{commuteSources.length} 項</span></div><CommuteView sceneId={sceneId} /></div>}
       {activeTab === 'inventory' && <div className="workflow-panel"><div className="phase-intro"><h3>第四階段・完整性檢查</h3><p>檢查區域調查、15 類 Scope 3 評估和通勤紀錄，找出未辨識或未通過的項目。</p><button type="button" className="btn btn-primary" onClick={() => runFullAudit(sceneId)}><ClipboardCheck size={15} />執行整本清冊檢查</button></div><InventoryView sceneId={sceneId} onGoToResults={() => setStage('results')} /></div>}
       {activeTab === 'results' && <div className="workflow-panel"><div className="phase-intro"><h3>第五階段・成果與圖表</h3><p>成果僅以系統計算並通過檢查的紀錄彙總。</p></div><ResultsView sceneId={sceneId} /></div>}

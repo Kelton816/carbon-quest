@@ -14,7 +14,7 @@ export interface SourceCalculation {
   error?: string;
 }
 
-const numeric = (value: string) => value.trim() === '' ? null : Number(value);
+const numeric = (value: unknown) => typeof value !== 'string' || value.trim() === '' ? null : Number(value);
 
 export function calculateSourceEmission(source: EmissionSourceDefinition, entry: SurveyEntryState): SourceCalculation | null {
   let activityValue: number | null;
@@ -27,6 +27,7 @@ export function calculateSourceEmission(source: EmissionSourceDefinition, entry:
     const days = numeric(entry.commuteDaysPerYearInput);
     if (headcount === null || oneWayKm === null || days === null || [headcount, oneWayKm, days].some((n) => !Number.isFinite(n) || n < 0)) return null;
     activityValue = headcount * oneWayKm * 2 * days;
+    if (!Number.isFinite(activityValue)) return null;
     activityUnit = 'p-km';
     formula.push(`年度延人公里 = ${headcount.toLocaleString()} 人 × ${oneWayKm} km/單程 × 2（來回） × ${days} 天 = ${activityValue.toLocaleString()} p-km`);
   } else {
@@ -38,12 +39,22 @@ export function calculateSourceEmission(source: EmissionSourceDefinition, entry:
     return { activityValue, activityUnit, factor: null, kgCO2e: 0, tCO2e: 0, formula: [...formula, '此活動無直接燃燒或能源使用排放，排放量 = 0 tCO₂e。'], supported: true };
   }
 
-  const factor = EF_BY_ID[entry.selectedFactorId];
-  if (!factor) return null;
+  const factor = Object.prototype.hasOwnProperty.call(EF_BY_ID, entry.selectedFactorId)
+    ? EF_BY_ID[entry.selectedFactorId]
+    : undefined;
+  if (!factor || typeof factor.unit !== 'string') return null;
 
   if (source.calculationType === 'fuel_ncv') {
-    const result = calculateFuelNCV(activityValue, activityUnit, factor);
-    return { activityValue, activityUnit, factor, kgCO2e: result.totalKgCO2e, tCO2e: result.totalTCO2e, formula: [...formula, ...result.formulaSteps], supported: true };
+    // 燃料熱值法也要先把活動數據換算到係數單位，單位亂選不得算出正確值。
+    const denominator = extractFactorDenominator(factor.unit) ?? source.calcActivityUnit;
+    const conversion = getUnitConversion(activityValue, activityUnit, denominator);
+    if (!conversion.supported) {
+      return { activityValue, activityUnit, factor, kgCO2e: 0, tCO2e: 0, formula, supported: false, error: conversion.explanation };
+    }
+    const result = calculateFuelNCV(conversion.convertedValue, denominator, factor);
+    if (!Number.isFinite(result.totalTCO2e)) return null;
+    const steps = conversion.needsConversion ? [`單位換算：${conversion.explanation}`, ...result.formulaSteps] : result.formulaSteps;
+    return { activityValue: conversion.convertedValue, activityUnit: denominator, factor, kgCO2e: result.totalKgCO2e, tCO2e: result.totalTCO2e, formula: [...formula, ...steps], supported: true };
   }
 
   const denominator = extractFactorDenominator(factor.unit);
@@ -51,6 +62,7 @@ export function calculateSourceEmission(source: EmissionSourceDefinition, entry:
   const conversion = getUnitConversion(activityValue, activityUnit, denominator);
   if (!conversion.supported) return { activityValue, activityUnit, factor, kgCO2e: 0, tCO2e: 0, formula, supported: false, error: conversion.explanation };
   const result = calculateDirectEmission(conversion.convertedValue, denominator, denominator, factor);
+  if (!Number.isFinite(result.tCO2e) || !Number.isFinite(result.kgCO2e)) return null;
   if (conversion.needsConversion) formula.push(`單位換算：${conversion.explanation}`);
   if (source.commuteMode) formula.push(`排放量 = ${activityValue.toLocaleString()} p-km × ${factor.value} ${factor.unit} ÷ 1,000`);
   else formula.push(`排放量 = ${conversion.convertedValue.toLocaleString()} ${formatUnitLabel(denominator)} × ${factor.value} ${factor.unit} ÷ 1,000`);

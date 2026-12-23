@@ -13,10 +13,12 @@ export function validateSurveyEntry(
   entry: SurveyEntryState
 ): FeedbackResult {
   const issues: AuditIssue[] = [];
-  const nextAttempt = entry.attempts + 1;
+  // 存檔/外部輸入型別不可信：attempts 必須是非負整數，isIncluded 必須是布林 true。
+  const safeAttempts = Number.isInteger(entry.attempts) && entry.attempts >= 0 ? entry.attempts : 0;
+  const nextAttempt = safeAttempts + 1;
 
   // 未勾選納入清冊：不得通過（排放量也不計入總量，見 inventoryAuditor）。
-  if (!entry.isIncluded) {
+  if (entry.isIncluded !== true) {
     issues.push({ dimension: '排放源辨識', severity: 'error', sourceId: source.id, sourceName: source.name, field: '納入清冊', message: '尚未勾選「納入本組織溫室氣體盤查清冊」。', reason: '先想一想：這項活動在不在組織的盤查邊界內？在邊界內的活動都要納入清冊，不可遺漏。', suggestion: '確認邊界判斷後，勾選納入再提交檢查。' });
   }
 
@@ -76,6 +78,10 @@ export function validateSurveyEntry(
       });
     }
 
+    if (source.expectedScope3Category && Number(entry.selectedScope3Category) !== source.expectedScope3Category) {
+      issues.push({ dimension: 'Scope 分類', severity: 'error', sourceId: source.id, sourceName: source.name, field: 'Scope 3 類別', message: '尚未正確選擇對應的價值鏈類別。', reason: '想想這項活動在價值鏈的哪個位置。', suggestion: '對照各類別定義重新判斷。' });
+    }
+    issues.push(...commuteFieldIssues(source, entry));
     const result = calculateSourceEmission(source, entry);
     if (result && Math.abs(result.tCO2e) > source.tolerance) issues.push({ dimension: '計算結果正確性', severity: 'error', sourceId: source.id, sourceName: source.name, field: '計算結果', message: '系統計算結果與這種移動方式不相符。', reason: '先想這種移動方式有沒有燃料燃燒或能源使用排放。', suggestion: '確認此項目是否仍被錯誤納入排放計算。' });
 
@@ -152,8 +158,8 @@ export function validateSurveyEntry(
       suggestion: '請確認排放係數與活動數據單位，並補上正確且可追溯的換算方式。',
     });
   }
-  const inputAct = parseFloat(entry.activityInput);
-  if (entry.activityInput.trim() === '' || Number.isNaN(inputAct)) {
+  const inputAct = typeof entry.activityInput === 'string' && entry.activityInput.trim() !== '' ? Number(entry.activityInput) : NaN;
+  if (typeof entry.activityInput !== 'string' || entry.activityInput.trim() === '' || !Number.isFinite(inputAct)) {
     issues.push({
       dimension: '活動數據完整性',
       severity: 'error',
@@ -162,10 +168,13 @@ export function validateSurveyEntry(
       field: '活動數據',
       message: '尚未填寫活動數據數值。',
       reason: '活動數據是計算排放量的必要輸入，不得留空。',
-      suggestion: `請依據題目提供的數據填入數值（原始數據：${source.rawActivityValue.toLocaleString()} ${source.rawActivityUnit}）。`,
+      suggestion: '請回到已知資料，依原始數據填入數值並選擇單位。',
     });
   } else {
-    const unitChosen = entry.activityUnitInput || source.calcActivityUnit;
+    const unitChosen = entry.activityUnitInput;
+    if (!unitChosen) {
+      issues.push({ dimension: '單位一致性', severity: 'error', sourceId: source.id, sourceName: source.name, field: '活動數據單位', message: '尚未選擇活動數據單位。', reason: '數值必須搭配單位才有意義，也才能判斷是否需要換算。', suggestion: '先確認原始數據的單位，再選擇你填的數值所用的單位。' });
+    } else {
     // 單位判定與預覽計算一致：只要數值換算到計算單位後正確即通過，
     // 不因學生選用等值單位（如 500 kg 與 0.5 t）而判錯。
     const inputConv = getUnitConversion(inputAct, unitChosen, source.calcActivityUnit);
@@ -194,10 +203,14 @@ export function validateSurveyEntry(
         suggestion: '把原始數據、你填的數值與單位三者對照一次，確認換算方向。',
       });
     }
+    }
   }
 
+  // 通勤題逐欄核對（人數/距離/天數/車輛數），不能只驗乘積互相補償。
+  if (source.commuteMode) issues.push(...commuteFieldIssues(source, entry));
+
   // 3. 排放係數適用性檢查
-  const chosenFactor = EF_BY_ID[entry.selectedFactorId];
+  const chosenFactor = Object.prototype.hasOwnProperty.call(EF_BY_ID, entry.selectedFactorId) ? EF_BY_ID[entry.selectedFactorId] : undefined;
   if (!entry.selectedFactorId || !chosenFactor) {
     issues.push({
       dimension: '排放係數適用性',
@@ -280,12 +293,15 @@ function buildFeedback(
   let message = `第 ${attemptLevel} 次檢查：發現 ${issues.length} 項待修正問題。先看下方欄位說明想一想，卡住可以按「AI 助教」提問。`;
 
   if (attemptLevel === 2) {
-    hint = source.hintLevel1;
-    message = `第 ${attemptLevel} 次檢查：仍有 ${issues.length} 項錯誤。下方有一層固定提示，也可以繼續問 AI 助教。`;
+    hint = '先逐欄回想：排放發生在哪裡、由誰控制？活動數據的單位和係數單位一致嗎？係數的適用條件和本項目相符嗎？';
+    message = `第 ${attemptLevel} 次檢查：仍有 ${issues.length} 項錯誤。下方有一層方向提示，也可以繼續問 AI 助教。`;
   } else if (attemptLevel === 3) {
-    hint = source.hintLevel2;
+    hint = source.hintLevel1;
     message = `第 ${attemptLevel} 次檢查：仍有 ${issues.length} 項錯誤。下方提示更具體了，請對照修正。`;
-  } else if (attemptLevel >= 4) {
+  } else if (attemptLevel === 4) {
+    hint = source.hintLevel2;
+    message = `第 ${attemptLevel} 次檢查：仍有 ${issues.length} 項錯誤。下方提示已接近完整思路，請對照修正。`;
+  } else if (attemptLevel >= 5) {
     hint = source.hintLevel2;
     solutionSteps = source.solutionSteps;
     message = `第 ${attemptLevel} 次檢查：系統不會鎖定作答。以下已展開完整解題步驟，請對照修正並理解計算原理。`;
@@ -299,4 +315,32 @@ function buildFeedback(
     solutionSteps,
     attemptLevel,
   };
+}
+
+/** 通勤逐欄檢查：與題目給定的人數/距離/天數/車輛數逐一核對（容差 0.5%）。 */
+function commuteFieldIssues(source: EmissionSourceDefinition, entry: SurveyEntryState): AuditIssue[] {
+  const meta = source.commuteMeta;
+  if (!meta) return [];
+  const fields: Array<[string, string, number | undefined, boolean]> = [
+    ['通勤人數', entry.commuteHeadcountInput, meta.headcount, true],
+    ['單程距離', entry.commuteOneWayKmInput, meta.oneWayKm, false],
+    ['年度通勤天數', entry.commuteDaysPerYearInput, meta.daysPerYear, true],
+    ['車輛數', entry.commuteVehicleCountInput, meta.vehicleCount, true],
+  ];
+  const out: AuditIssue[] = [];
+  for (const [label, raw, expected, integer] of fields) {
+    if (expected === undefined) continue;
+    const value = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
+    const bad = !Number.isFinite(value) || value < 0 || (integer && !Number.isInteger(value)) ||
+      Math.abs(value - expected) > Math.max(0.001, Math.abs(expected) * 0.005);
+    if (bad) {
+      out.push({
+        dimension: '活動數據完整性', severity: 'error', sourceId: source.id, sourceName: source.name,
+        field: label, message: `${label}與已知資料不符或尚未正確填寫。`,
+        reason: '通勤活動數據要逐欄依已知資料填寫，不能只讓乘積湊對。',
+        suggestion: `回到已知資料，核對${label}後重新填寫。`,
+      });
+    }
+  }
+  return out;
 }

@@ -39,7 +39,7 @@ function getEmptyEntry(sourceId: string): SurveyEntryState {
     selectedFactorId: '',
     answerInput: '',
     gasTypeInput: '',
-    isIncluded: true,
+    isIncluded: false,
     attempts: 0,
     status: 'pending',
   };
@@ -70,6 +70,37 @@ function loadProgress(): SavedProgress | null {
     if (!raw) return null;
     const value = JSON.parse(raw) as SavedProgress;
     if (value.version !== 1 || !value.sceneStates?.factory || !value.sceneStates?.school) return null;
+    // 深層清理損壞/舊版存檔，避免缺欄位或型別錯誤造成白屏且無法自救。
+    for (const scene of ['factory', 'school'] as SceneId[]) {
+      const st = value.sceneStates[scene] as unknown as Record<string, unknown>;
+      const entries = (st.entries && typeof st.entries === 'object') ? st.entries as Record<string, Record<string, unknown>> : {};
+      for (const [id, e] of Object.entries(entries)) {
+        if (!e || typeof e !== 'object') { delete entries[id]; continue; }
+        for (const k of ['selectedSourceCategory','selectedScope','activityInput','activityUnitInput','commuteHeadcountInput','commuteOneWayKmInput','commuteDaysPerYearInput','commuteVehicleCountInput','selectedFactorId','answerInput','gasTypeInput']) {
+          if (typeof e[k] !== 'string') e[k] = '';
+        }
+        if (!(typeof e.selectedScope3Category === 'number' || e.selectedScope3Category === '')) e.selectedScope3Category = '';
+        e.isIncluded = e.isIncluded === true;
+        e.attempts = Number.isInteger(e.attempts) && (e.attempts as number) >= 0 ? e.attempts : 0;
+        if (!['pending','draft','error','passed'].includes(e.status as string)) e.status = 'draft';
+        const fb = e.feedback as Record<string, unknown> | undefined;
+        if (fb && (!Array.isArray(fb.issues) || typeof fb.passed !== 'boolean')) delete e.feedback;
+      }
+      st.entries = entries;
+      if (!st.submittedZones || typeof st.submittedZones !== 'object') st.submittedZones = {};
+      if (!st.zoneAudits || typeof st.zoneAudits !== 'object') st.zoneAudits = {};
+      for (const [zid, za] of Object.entries(st.zoneAudits as Record<string, Record<string, unknown>>)) {
+        if (!za || !Array.isArray(za.issues) || !Array.isArray(za.sourceStatuses)) delete (st.zoneAudits as Record<string, unknown>)[zid];
+      }
+      const inv = st.inventoryAudit as Record<string, unknown> | null;
+      if (inv && (typeof inv.passed !== 'boolean' || !Array.isArray(inv.issues) || !Array.isArray(inv.zoneResults))) st.inventoryAudit = null;
+      if (!st.selectedScope3Assessments || typeof st.selectedScope3Assessments !== 'object') st.selectedScope3Assessments = {};
+    }
+    const route = value.route as unknown as Record<string, unknown>;
+    if (!route || !['home','theory','scene','settings'].includes(route.page as string)) value.route = { page: 'home' };
+    else if (route.page === 'scene' && route.scene !== 'factory' && route.scene !== 'school') value.route = { page: 'home' };
+    if (typeof value.guideMode !== 'boolean') value.guideMode = true;
+    if (!value.theoryState || typeof value.theoryState !== 'object') return null;
     return value;
   } catch {
     return null;
@@ -195,6 +226,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           updated.activityUnitInput = calculated.activityUnit;
         }
         updated.answerInput = calculated?.supported ? calculated.tCO2e.toFixed(3) : '';
+        const zoneId = source?.zoneId;
+        const nextZoneAudits = { ...curScene.zoneAudits };
+        const nextSubmitted = { ...curScene.submittedZones };
+        if (zoneId) { delete nextZoneAudits[zoneId]; delete nextSubmitted[zoneId]; }
         return {
           ...prev,
           [scene]: {
@@ -203,7 +238,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
               ...curScene.entries,
               [sourceId]: updated,
             },
-            // 修改已通過之資料後清除該場景的總清冊通過狀態，要求重檢
+            // 修改答案後區域與總清冊通過狀態都失效，要求重檢
+            zoneAudits: nextZoneAudits,
+            submittedZones: nextSubmitted,
             inventoryAudit: null,
           },
         };
@@ -221,16 +258,20 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const answer = calculated?.supported ? calculated.tCO2e.toFixed(3) : '';
         const candidate = { ...existing, answerInput: answer };
         const feedback = validateSurveyEntry(source, candidate);
+        // 全空白送出或已通過重複送出不累計嘗試次數（防刷提示層級與研究數據污染）。
+        const isBlank = !existing.selectedSourceCategory && !existing.selectedScope && !existing.selectedFactorId &&
+          !existing.activityInput && !existing.commuteHeadcountInput;
+        const countAttempt = !isBlank && existing.status !== 'passed';
         logEvent('submit_attempt', {
           scene,
           sourceId: source.id,
           passed: feedback.passed,
-          attempt: existing.attempts + 1,
+          attempt: existing.attempts + (countAttempt ? 1 : 0),
           issueDimensions: feedback.issues.map((i) => i.dimension),
         });
         const updated: SurveyEntryState = {
           ...candidate,
-          attempts: existing.attempts + 1,
+          attempts: existing.attempts + (countAttempt ? 1 : 0),
           lastCheckedAt: new Date().toLocaleTimeString('zh-TW', { hour12: false }),
           status: feedback.passed ? 'passed' : 'error',
           feedback,
@@ -241,7 +282,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const zone = zones.find((z) => z.id === source.zoneId);
         const nextZoneAudits = { ...curScene.zoneAudits };
         if (zone && curScene.submittedZones[zone.id]) {
-          nextZoneAudits[zone.id] = auditZone(zone, sources, tempState);
+          const regional = sources.filter((item) => item.zoneId === zone.id && !item.documentRef && !item.commuteMode);
+          nextZoneAudits[zone.id] = auditZone(zone, regional, tempState);
         }
         return {
           ...prev,
@@ -313,6 +355,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             ...prev[scene].selectedScope3Assessments,
             [catNumber]: value,
           },
+          inventoryAudit: null,
         },
       }));
     },

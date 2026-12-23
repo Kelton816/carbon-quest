@@ -2,7 +2,7 @@
  * 自動化驗證（npm run verify）
  * 1. 43 個調查項目填入正確答案全部通過（含發電機 2.688 t、單位等值）。
  * 2. 作答前文字與送 AI 的欄位不洩露 Scope 結論／類別編號／正確係數值。
- * 3. 第一次答錯不給固定提示與解題步驟；第四次才展開步驟。
+ * 3. 第一次答錯不給固定提示；提示逐層延後，第五次才展開步驟。
  * 4. 取消勾選納入清冊：不通過、不計入總量。
  * 5. Scope 3 類別 3 兩場景皆為「適用」。
  * 6. 初始狀態進度為 0（空區域不算完成）。
@@ -96,7 +96,9 @@ for (const source of ALL) {
     text.slice(0, 80)
   );
   const fb4 = validateSurveyEntry(source, { ...e, attempts: 3 });
-  check(`第四次展開步驟 ${source.id}`, (fb4.solutionSteps?.length ?? 0) > 0);
+  check(`第四次未展開步驟 ${source.id}`, fb4.solutionSteps === undefined);
+  const fb5 = validateSurveyEntry(source, { ...e, attempts: 4 });
+  check(`第五次展開步驟 ${source.id}`, (fb5.solutionSteps?.length ?? 0) > 0);
 }
 
 // 4. 取消勾選：不通過、不計入
@@ -159,6 +161,47 @@ check('工廠廢棄物區區域階段無實體項目（至 Scope 3 階段）', w
 check('學校來源 23 項', SCHOOL_SOURCES.length === 23, `實際 ${SCHOOL_SOURCES.length}`);
 check('學校教職員通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup === 'employee').length === 6);
 check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup === 'student').length === 6);
+
+
+// 7. 對抗測試回歸（2026-12-23 三輪）
+{
+  const moto = FACTORY_SOURCES.find((x) => x.commuteMode === 'motorcycle')!;
+  const base = correctEntry(moto);
+  const calc0 = calculateSourceEmission(moto, base)!;
+  const filled = { ...base, activityInput: String(calc0.activityValue), activityUnitInput: calc0.activityUnit };
+  check('通勤車輛數亂填不通過', !validateSurveyEntry(moto, { ...filled, commuteVehicleCountInput: '-999' }).passed);
+  check('通勤人數距離補償不通過', !validateSurveyEntry(moto, { ...filled, commuteHeadcountInput: String(Number(base.commuteHeadcountInput) * 2), commuteOneWayKmInput: String(Number(base.commuteOneWayKmInput) / 2) }).passed);
+  check('空白單位不通過', !validateSurveyEntry(steel, { ...correctEntry(steel), activityInput: '0.5', activityUnitInput: '' }).passed);
+  check('等值單位 g 通過', validateSurveyEntry(steel, { ...correctEntry(steel), activityInput: '500000', activityUnitInput: 'g' }).passed);
+  check('活動文字不通過', !validateSurveyEntry(steel, { ...correctEntry(steel), activityInput: '500abc' }).passed);
+  check('超大數不通過且計算不溢位', !validateSurveyEntry(steel, { ...correctEntry(steel), activityInput: '1e308' }).passed &&
+    calculateSourceEmission(steel, { ...correctEntry(steel), activityInput: '1e308' }) === null);
+  check('原型鏈係數id不當機', !validateSurveyEntry(steel, { ...correctEntry(steel), selectedFactorId: 'toString' }).passed);
+  check('attempts型別竄改不解鎖步驟', validateSurveyEntry(gen, { ...correctEntry(gen), selectedScope: 'Scope 2', attempts: '3' as never }).solutionSteps === undefined);
+  check('isIncluded字串不通過', !validateSurveyEntry(gen, { ...correctEntry(gen), isIncluded: 'false' as never }).passed);
+  // 完整性狀態不當 oracle
+  const draftState: SceneState = { entries: { [gen.id]: { ...correctEntry(gen), selectedScope: 'Scope 2', status: 'draft' } }, submittedZones: {}, zoneAudits: {}, inventoryAudit: null, selectedScope3Assessments: {} };
+  check('稽核狀態中性不洩欄位對錯', getSourceAuditStatus(gen, draftState) === '已納入但活動數據不完整');
+  // audit 不信任偽造 passed
+  const fake = fullState(factoryUi, 'factory');
+  fake.entries[gen.id] = { ...fake.entries[gen.id], selectedScope: 'Scope 2', activityInput: 'garbage' };
+  const fakeAudit = auditFullInventory(FACTORY_ZONES, factoryUi, fake);
+  check('偽造passed稽核不通過', !fakeAudit.passed && Number.isFinite(fakeAudit.totalTCO2e));
+  // knownData 不含換算結果/係數值
+  for (const src of ALL) {
+    check(`knownData不洩換算 ${src.id}`, !/換算為|GWP =|教學示例係數|= [0-9,]+ p-km/.test(src.knownDataSummary), src.knownDataSummary);
+  }
+  // 係數選項洗牌後正確項不全在第一位（與 SurveyDrawer 相同排序）
+  let firstCount = 0;
+  for (const src of ALL) {
+    const sorted = [...src.allowedFactorIds].sort((a, b) => {
+      const h = (x: string) => [...(src.id + x)].reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 997, 7);
+      return h(a) - h(b);
+    });
+    if (sorted[0] === src.expectedFactorId) firstCount += 1;
+  }
+  check('係數正確項不在永遠第一位', firstCount < ALL.length / 2, `第一位 ${firstCount}/${ALL.length}`);
+}
 
 console.log(failures === 0 ? '\n全部通過' : `\n${failures} 項失敗`);
 if (failures > 0) process.exit(1);

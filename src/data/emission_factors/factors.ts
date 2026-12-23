@@ -51,7 +51,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '已核實',
     applicableScopes: ['Scope 2'],
-    note: '適用於本模擬工廠（高壓電力）及大學主校區（高壓電力）外購用電。不可重複乘上 GWP。',
+    note: '適用於高壓電力契約之外購用電。不可重複乘上 GWP。',
   },
   {
     id: 'ef_elec_res_114',
@@ -74,7 +74,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '已核實',
     applicableScopes: ['Scope 2'],
-    note: '適用於獨立表燈非營業電表（如本模擬大學外圍獨立表燈宿舍計費點）。',
+    note: '適用於獨立表燈非營業電表計費點。',
   },
 
   // === 燃料燃燒（低位熱值 NCV × 單位熱值係數 kg/TJ）===
@@ -157,7 +157,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '待核實',
     applicableScopes: ['Scope 1'],
-    note: '本模擬情境使用移動燃燒柴油係數（CH4=3.9, N2O=3.9 kg/TJ, AR5）。',
+    note: '移動燃燒柴油係數（CH4=3.9, N2O=3.9 kg/TJ, AR5）。',
   },
   {
     id: 'ef_fuel_gasoline_mobile',
@@ -364,7 +364,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '教學示例',
     applicableScopes: ['Scope 3'],
-    note: '單位為「每公噸 (t)」；若原始數據為 kg（如 800 kg），請先除以 1,000 換算成 0.8 t。',
+    note: '單位為「每公噸 (t)」；填寫活動數據時注意單位是否一致。',
   },
   {
     id: 'ef_s3_food_purchase',
@@ -498,7 +498,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '教學示例',
     applicableScopes: ['Scope 3'],
-    note: '員工私家車通勤屬於 Scope 3 類別 7，並非 Scope 1！',
+    note: '私人車輛通勤之排放係數，依延人公里計算。',
   },
   {
     id: 'ef_commute_bus',

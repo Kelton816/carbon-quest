@@ -10,6 +10,7 @@ import {
 import { roundStatutoryTCO2e } from '../calculations/calcEngine';
 import { SCOPE3_CATEGORIES } from '../../data/theory/theoryData';
 import { calculateSourceEmission } from '../calculations/sourceCalculator';
+import { validateSurveyEntry } from '../validation/surveyValidator';
 
 export function getSourceAuditStatus(
   source: EmissionSourceDefinition,
@@ -25,26 +26,17 @@ export function getSourceAuditStatus(
     return '尚未調查';
   }
 
-  if (!entry.isIncluded) {
+  if (entry.isIncluded !== true) {
     return '已調查但未納入';
   }
 
   if (entry.status === 'passed') {
-    return '已完成且檢查通過';
+    // 不無條件信任 status：重新驗證答案，偽造/過期狀態不算完成。
+    return validateSurveyEntry(source, entry).passed ? '已完成且檢查通過' : '已納入但活動數據不完整';
   }
 
-  if (entry.selectedScope !== '' && entry.selectedScope !== source.expectedScope) {
-    return '已辨識但 Scope 錯誤';
-  }
-
-  if (entry.selectedFactorId !== '' && entry.selectedFactorId !== source.expectedFactorId) {
-    return '已納入但係數不適用';
-  }
-
-  if (entry.activityInput.trim() === '' || entry.answerInput.trim() === '') {
-    return '已納入但活動數據不完整';
-  }
-
+  // 未通過前只顯示中性狀態，不逐欄告訴學生哪一欄對/錯，
+  // 避免完整性檢查頁變成繞過嘗試次數的對錯 oracle。
   return '已納入但活動數據不完整';
 }
 
@@ -184,20 +176,23 @@ export function auditFullInventory(
       issues.push({
         dimension: '排放源辨識', severity: 'error',
         message: `Scope 3 類別 ${category.number}「${category.nameZh}」適用性判斷有誤：您選擇「${chosen}」。`,
-        reason: '本情境已有對應單據或活動紀錄，適用性須依組織實際活動與邊界判斷，不可把有單據的類別填為不適用。',
+        reason: '適用性須依組織實際活動與邊界判斷：有對應活動者為適用，確認無此活動者為不適用，證據不足者為尚待判斷。',
         suggestion: '返回 Scope 3 單據階段，重新檢視本類別的單據與活動說明後再判斷。',
       });
     }
   }
 
   // 統計已通過項目的各 Scope 排放量
+  const seen = new Set<string>();
   for (const src of allSources) {
+    if (seen.has(src.id)) continue;
+    seen.add(src.id);
     const entry = sceneState.entries[src.id];
-    const isDone = entry?.status === 'passed' && entry.isIncluded;
+    const isDone = entry?.status === 'passed' && entry.isIncluded === true && validateSurveyEntry(src, entry).passed;
     if (isDone) {
       completedCount += 1;
       const calculation = calculateSourceEmission(src, entry);
-      const amount = calculation?.supported ? calculation.tCO2e : 0;
+      const amount = calculation?.supported && Number.isFinite(calculation.tCO2e) ? calculation.tCO2e : 0;
       if (src.expectedScope === 'Scope 1') scope1 += amount;
       else if (src.expectedScope === 'Scope 2') scope2 += amount;
       else if (src.expectedScope === 'Scope 3') scope3 += amount;
@@ -205,6 +200,7 @@ export function auditFullInventory(
   }
 
   const totalPassed =
+    zones.length > 0 &&
     allSources.length > 0 &&
     zoneResults.every((z) => z.passed) &&
     SCOPE3_CATEGORIES.every((category) => sceneState.selectedScope3Assessments[category.number] === expectedAssessment(category)) &&

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AlertTriangle, Compass, RotateCcw, Sparkles, UserRoundPlus } from 'lucide-react';
-import { getHintMode, setHintMode, HintMode } from '../../services/hintProvider';
+import { getHintMode, getUrlLockedHintMode, setHintMode, HintMode } from '../../services/hintProvider';
 import { getSessionCode, rotateSessionCode } from '../../services/eventLogger';
 import { useGame } from '../../contexts/GameContext';
 import { SceneId } from '../../types';
@@ -11,8 +11,10 @@ export const SettingsPage: React.FC = () => {
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmNewStudent, setConfirmNewStudent] = useState(false);
   const [aiMode, setAiMode] = useState<HintMode>(() => getHintMode());
+  const aiLocked = getUrlLockedHintMode() !== null;
   const [sessionCode, setSessionCode] = useState(() => getSessionCode());
   const toggleAiMode = () => {
+    if (aiLocked) return;
     const next: HintMode = aiMode === 'ai' ? 'fixed' : 'ai';
     setHintMode(next);
     setAiMode(next);
@@ -23,7 +25,7 @@ export const SettingsPage: React.FC = () => {
     setSessionCode(rotateSessionCode());
     setConfirmNewStudent(false);
   };
-  const done = Object.values(sceneStates[scene].entries).filter((entry) => entry.status === 'passed').length;
+  const done = getSceneData(scene).sources.filter((source) => sceneStates[scene].entries[source.id]?.status === 'passed').length;
   const total = getSceneData(scene).sources.length;
 
   return (
@@ -37,8 +39,8 @@ export const SettingsPage: React.FC = () => {
         </div>
         <div className="settings-row">
           <span className="settings-icon"><Sparkles size={19} /></span>
-          <span className="settings-label"><strong>AI 助教</strong><small>{aiMode === 'ai' ? '開啟：答錯時可請 AI 助教提問引導（只給提示、不給答案）' : '關閉：只使用教材固定提示。正式實驗期間請固定此設定，不要中途切換'}</small></span>
-          <button type="button" className={`switch-control ${aiMode === 'ai' ? 'enabled' : ''}`} role="switch" aria-checked={aiMode === 'ai'} onClick={toggleAiMode}><span /></button>
+          <span className="settings-label"><strong>AI 助教</strong><small>{aiLocked ? `已由連結固定為${aiMode === 'ai' ? '開啟' : '關閉'}，此頁不可更改（實驗分組設定）` : aiMode === 'ai' ? '開啟：答錯時可請 AI 助教提問引導（只給提示、不給答案）' : '關閉：只使用教材固定提示。正式實驗期間請固定此設定，不要中途切換'}</small></span>
+          <button type="button" className={`switch-control ${aiMode === 'ai' ? 'enabled' : ''}`} role="switch" aria-checked={aiMode === 'ai'} onClick={toggleAiMode} disabled={aiLocked}><span /></button>
         </div>
         <div className="settings-row">
           <span className="settings-icon"><UserRoundPlus size={19} /></span>
