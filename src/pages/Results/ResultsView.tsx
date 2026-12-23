@@ -5,7 +5,7 @@ import { FACTORY_ORG_INFO } from '../../data/scenarios/factoryScenario';
 import { SCHOOL_ORG_INFO } from '../../data/scenarios/schoolScenario';
 import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { roundStatutoryTCO2e } from '../../engine/calculations/calcEngine';
-import { calculateSourceEmission } from '../../engine/calculations/sourceCalculator';
+import { calculateSourceEmission, fixedUnitForSource } from '../../engine/calculations/sourceCalculator';
 import { SceneId } from '../../types';
 import { getPassedSources } from '../../engine/inventoryAudit/inventoryAuditor';
 
@@ -221,7 +221,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
                     <tr key={s.id}>
                       <td><strong>{s.code}</strong> {s.name}</td>
                       <td>{entry.selectedScope}</td>
-                      <td>{entry.activityInput} {entry.activityUnitInput}</td>
+                      <td>{entry.activityInput} {entry.activityUnitInput || fixedUnitForSource(s)}</td>
                       <td>{f ? <>{f.value} {f.unit}<div style={{ fontSize: 12, color: 'var(--text-muted)' }}>年份：{f.applicableYear}・版本：{f.version}・狀態：{f.status}</div></> : '—'}</td>
                       <td><strong>{calculation?.supported ? calculation.tCO2e.toFixed(3) : '—'}</strong><div className="formula-text" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{calculation?.formula.join('； ')}</div></td>
                       <td>

@@ -18,3 +18,5 @@
 
 AI 提示每人（匿名 sessionCode）每日 10 次（超限回 `ai_daily_limit_exceeded`，前端轉固定提示）、同一 session 同一題每日 3 次；每 IP 每日 450 次、全站每日 450 次（Worker 記憶體計數，防濫用第一道閘門，非精確帳務）。**成功才扣次**：上游失敗/限流不扣；前端每次按鈕帶冪等鍵 `requestId`，重試沿用同鍵去重不重複扣。整班 30 人共用 IP 同時按：每 IP 每分鐘 90 次閘門只計新請求不擋整班，Google 免費版每分鐘 15 次由 Worker 排隊（上游間隔約 4.05 秒 FIFO）配合，排隊過長回 429 附 `retryAfterMs`。單次回覆上限 700 tokens。
 `AI_QUEUE_INTERVAL_MS`／`AI_RETRY_BASE_MS` 僅供本地模擬測試覆寫間隔，正式環境不設定。
+
+多 isolate 邊界：排隊/計數/冪等快取在 Worker 記憶體（每 isolate 一份），並行 isolate 時上游瞬時速率可能超過 Google 每分鐘 15 次；以排隊抖動錯峰與上游 429 退避重試緩解，前端逾時以同一冪等鍵續查不重扣（同 isolate）。正式實驗若要精確全域節流/計數，改 Durable Object 或 D1 原子計數。

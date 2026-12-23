@@ -3,7 +3,32 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-23（Muse，10 項 bug 全修）
+最後更新：2026-12-23（Muse，本輪 10 項 bug 全修）
+
+## 2026-12-23 本輪十項 bug 全修（Shen 授權）
+
+1 固定單位題（貨運/高鐵）開表不再寫狀態：移除 SurveyDrawer effect，
+計算/判分以 fixedUnitForSource 內建固定單位，提交時 silent 補值；
+開表不打 draft、不清整本稽核。清冊/成果頁顯示固定單位 fallback。
+2 AI 同一答案重複按：已有 AI 回覆先 confirm 明示再扣 1 次（面板按鈕同步標示），
+進行中同指紋擋下；固定提示 fallback 不扣次可直接重問。
+3 區域改答案重送全通過自動重稽核恢復完成（submitEntry allRegionalPassed）；
+舊存檔載入時全區通過也自動恢復 submittedZones/zoneAudits。
+4 sessionCode 讀取驗 pattern（與 Worker 一致），損壞重新產生 8 碼，不再 AI 永遠失敗。
+5 全形數字/小數點/正負號/e 轉半形（src/services/numericInput.ts 單一定義，
+表單存入、必填檢查、判分、計算共用），不誤判未填寫。
+6 提交連點：按鈕停用 800ms + GameContext 同題同答案指紋 1 秒防護，不重複累計 attempts；
+故意重送看下一層提示不受影響。
+7 雙分頁同毫秒碰撞：savedAt 相同以 tabId 字典序決勝（isNewerSavedVersion），
+收到舊版本重寫自己的較新進度佔回 localStorage。
+8 Scope3 單據卡手機單欄堆疊（scope3-doc-grid 等 class），移除 Scope3View inline 12.5px，
+判定下拉手機全寬、字級回歸 iOS 16px 規則。
+9 已通過同答案重送提前返回：不失效整本稽核/attempts/feedback（競態 updater 同守護），
+只 silent 補固定單位。
+10 AI 排隊逾時邊界：前端逾時/連線中斷後以同一冪等鍵續查結果（最多 3 次）不放棄，
+避免伺服器成功扣次但學生只拿到固定提示、再問又扣；Worker 多 isolate 佇列/計數
+為每 isolate 節流，排隊起點加抖動錯峰 + 上游 429 退避重試緩解，精確全域需 DO/D1（已註明）。
+驗證：`npm run verify` 917 項全過（新增 38 項，本地 stub 未調 Gemini）、tsc、build 通過。收集開關仍 OFF。
 
 ## 2026-12-23 十項 bug 全修（Shen 授權）
 

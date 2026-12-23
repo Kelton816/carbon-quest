@@ -6,7 +6,8 @@ import {
 } from '../../types';
 import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { getUnitConversion } from '../unitConversion/unitConverter';
-import { calculateSourceEmission } from '../calculations/sourceCalculator';
+import { calculateSourceEmission, fixedUnitForSource } from '../calculations/sourceCalculator';
+import { parseNumericInput } from '../../services/numericInput';
 
 /**
  * 全教材統一容差標準（柴油、電力、通勤與其他項目皆同，不再依題目使用
@@ -187,7 +188,7 @@ export function validateSurveyEntry(
       suggestion: '請確認排放係數與活動數據單位，並補上正確且可追溯的換算方式。',
     });
   }
-  const inputAct = typeof entry.activityInput === 'string' && entry.activityInput.trim() !== '' ? Number(entry.activityInput) : NaN;
+  const inputAct = parseNumericInput(entry.activityInput);
   if (typeof entry.activityInput !== 'string' || entry.activityInput.trim() === '' || !Number.isFinite(inputAct)) {
     issues.push({
       dimension: '活動數據完整性',
@@ -200,7 +201,7 @@ export function validateSurveyEntry(
       suggestion: '請回到已知資料，依原始數據填入數值並選擇單位。',
     });
   } else {
-    const unitChosen = entry.activityUnitInput;
+    const unitChosen = entry.activityUnitInput || fixedUnitForSource(source);
     if (!unitChosen) {
       issues.push({ dimension: '單位一致性', severity: 'error', sourceId: source.id, sourceName: source.name, field: '活動數據單位', message: '尚未選擇活動數據單位。', reason: '數值必須搭配單位才有意義，也才能判斷是否需要換算。', suggestion: '先確認原始數據的單位，再選擇你填的數值所用的單位。' });
     } else {
@@ -378,7 +379,7 @@ function commuteFieldIssues(source: EmissionSourceDefinition, entry: SurveyEntry
   const out: AuditIssue[] = [];
   for (const [label, raw, expected, integer] of fields) {
     if (expected === undefined) continue;
-    const value = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
+    const value = parseNumericInput(raw);
     const bad = !Number.isFinite(value) || value < 0 ||
       (integer ? !exactIntegerMatch(value, expected) : !withinTolerance(value, expected));
     if (bad) {

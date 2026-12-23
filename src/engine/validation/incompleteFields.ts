@@ -5,6 +5,7 @@
  * 填錯（選錯分類、數值不符等）不算未完成，照常送判分。
  */
 import type { EmissionSourceDefinition, SurveyEntryState } from '../../types';
+import { parseNumericInput } from '../../services/numericInput';
 
 export interface IncompleteField {
   step: number;
@@ -12,7 +13,8 @@ export interface IncompleteField {
 }
 
 function isBlankNumber(raw: unknown): boolean {
-  return typeof raw !== 'string' || raw.trim() === '' || !Number.isFinite(Number(raw));
+  // 全形數字（１８０）先轉半形再判，不可誤判未填寫。
+  return !Number.isFinite(parseNumericInput(raw));
 }
 
 export function getIncompleteFields(

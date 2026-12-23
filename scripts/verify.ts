@@ -20,8 +20,10 @@ import { EMISSION_FACTORS } from '../src/data/emission_factors/factors';
 import { factorOptionsForSource } from '../src/engine/validation/factorOptions';
 import { sanitizeSavedProgress } from '../src/services/progressSanitizer';
 import { requestHint } from '../src/services/hintProvider';
-import { entryFingerprint } from '../src/contexts/GameContext';
-import { calculateSourceEmission } from '../src/engine/calculations/sourceCalculator';
+import { answerFingerprint, entryFingerprint, isNewerSavedVersion, shouldConfirmAiReask } from '../src/contexts/GameContext';
+import { calculateSourceEmission, fixedUnitForSource } from '../src/engine/calculations/sourceCalculator';
+import { normalizeNumericInput, parseNumericInput } from '../src/services/numericInput';
+import { getSessionCode, isValidSessionCode } from '../src/services/eventLogger';
 import { getUnitConversion, ALL_ACTIVITY_UNITS, unitOptionsForSource } from '../src/engine/unitConversion/unitConverter';
 import type { EmissionSourceDefinition, SceneState, SurveyEntryState } from '../src/types';
 import { buildFixedHintText, buildHintIssues } from '../src/services/aiTutorContext';
@@ -580,8 +582,8 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     const e2 = { ...e1, selectedScope: 'Scope 2' as const };
     check('答案指紋改答案即不同', entryFingerprint(e1) !== entryFingerprint(e2) && entryFingerprint(e1) === entryFingerprint({ ...e1 }));
     const ctx7 = read5('src/contexts/GameContext.tsx');
-    check('AI請求序號+指紋雙重檢查', ctx7.includes('aiRequestSeqRef') && ctx7.includes('entryFingerprint(nowEntry) === fingerprint'));
-    check('AI面板指紋過濾舊回覆', read5('src/components/survey/AiTutorPanel.tsx').includes('aiTutor.fingerprint === entryFingerprint(entry)'));
+    check('AI請求序號+指紋雙重檢查', ctx7.includes('aiRequestSeqRef') && ctx7.includes('entryFingerprint(nowEntry, source) === fingerprint'));
+    check('AI面板指紋過濾舊回覆', read5('src/components/survey/AiTutorPanel.tsx').includes('aiTutor.fingerprint === entryFingerprint(entry, source)'));
   }
 
   // (8) 雙分頁同步：storage 事件 + savedAt 版本檢查 + tabId 忽略自己
@@ -741,6 +743,142 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     check('Worker每IP每分鐘不擋整班', wk.includes('perIpPerMinute: 90'));
   }
 }
+
+// 17. 2026-12-23 本輪 10 項 bug 修復防回歸
+{
+  const fs6 = await import('node:fs');
+  const read6 = (f: string) => fs6.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const ctx6 = read6('src/contexts/GameContext.tsx');
+  const drawer6 = read6('src/components/survey/SurveyDrawer.tsx');
+
+  // (1) 固定單位題開表不改進度：無 effect 寫單位；單位空著計算/判分照舊；提交 silent 補
+  const freight = ALL.find((x) => x.id === 'f_s3_freight')!;
+  const travel = ALL.find((x) => x.id === 'f_s3_travel')!;
+  for (const src of [freight, travel]) {
+    const noUnit = { ...correctEntry(src), activityUnitInput: '' };
+    check(`固定單位空單位判分通過 ${src.id}`, validateSurveyEntry(src, noUnit).passed);
+    check(`固定單位空單位可計算 ${src.id}`, calculateSourceEmission(src, noUnit)?.supported === true);
+    check(`固定單位指紋補值不變 ${src.id}`,
+      entryFingerprint(noUnit, src) === entryFingerprint({ ...noUnit, activityUnitInput: fixedUnitForSource(src) }, src) &&
+      answerFingerprint(noUnit, src) === answerFingerprint({ ...noUnit, activityUnitInput: fixedUnitForSource(src) }, src));
+  }
+  check('開表不寫固定單位狀態', !drawer6.includes('updateEntryDraft(sceneId, source.id, { activityUnitInput: fixedUnit })'));
+  check('提交時silent補固定單位', ctx6.includes('固定單位題提交時 silent 補單位'));
+
+  // (2) AI 同一答案重複按：已有 AI 回覆先確認、進行中擋、固定提示可重問
+  const aiState = { sceneId: 'factory' as const, sourceId: gen.id, text: '回覆', label: 'AI 助教', loading: false, fingerprint: 'fp1', requestId: 1 };
+  check('AI同答案再問需確認', shouldConfirmAiReask(aiState, 'factory', gen.id, 'fp1'));
+  check('AI改答案不需確認', !shouldConfirmAiReask(aiState, 'factory', gen.id, 'fp2'));
+  check('AI固定提示fallback可重問', !shouldConfirmAiReask({ ...aiState, label: '固定提示（AI 助教連不上）' }, 'factory', gen.id, 'fp1'));
+  check('AI進行中不跳確認', !shouldConfirmAiReask({ ...aiState, loading: true }, 'factory', gen.id, 'fp1'));
+  check('AI再問確認文案明示扣次', ctx6.includes('再問一次會再扣 1 次今日次數') && ctx6.includes('aiInFlightRef'));
+  check('AI面板標示再問扣次', read6('src/components/survey/AiTutorPanel.tsx').includes('同一答案已回覆，再問一次（會再扣 1 次）'));
+
+  // (3) 區域改答案重送全通過自動重稽核（提交路徑 + 舊存檔載入路徑）
+  check('提交後全區通過自動重稽核', ctx6.includes('allRegionalPassed') && ctx6.includes('nextSubmittedZones[zone.id] = true'));
+  {
+    const regional = regionalSourcesForZone('f_boiler', FACTORY_SOURCES);
+    const entries: Record<string, SurveyEntryState> = {};
+    for (const s of regional) entries[s.id] = { ...correctEntry(s), status: 'passed' };
+    const cleaned = sanitizeSavedProgress({
+      version: 1,
+      sceneStates: {
+        factory: { entries, submittedZones: {}, zoneAudits: {}, inventoryAudit: null, selectedScope3Assessments: {} },
+        school: { entries: {}, submittedZones: {}, zoneAudits: {}, inventoryAudit: null, selectedScope3Assessments: {} },
+      },
+      scope3Submissions: {},
+    });
+    check('舊存檔全區通過自動恢復完成', cleaned?.sceneStates.factory.submittedZones.f_boiler === true &&
+      cleaned?.sceneStates.factory.zoneAudits.f_boiler?.passed === true);
+  }
+
+  // (4) sessionCode 格式損壞重新產生，不再 AI 永遠失敗
+  check('sessionCode格式驗證', isValidSessionCode('S-ABCD1234') && isValidSessionCode('S-UNKNOWN') &&
+    !isValidSessionCode('garbage') && !isValidSessionCode('S-abc') && !isValidSessionCode('') && !isValidSessionCode(null));
+  {
+    const store = new Map<string, string>([['carbon-quest-session-code', '損壞的代碼!!']]);
+    (globalThis as Record<string, unknown>).localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, val: string) => { store.set(k, val); },
+      removeItem: (k: string) => { store.delete(k); },
+    };
+    const regenerated = getSessionCode();
+    check('損壞sessionCode重新產生', isValidSessionCode(regenerated) && store.get('carbon-quest-session-code') === regenerated);
+    store.set('carbon-quest-session-code', 'S-VALID123');
+    check('正常sessionCode保留', getSessionCode() === 'S-VALID123');
+    delete (globalThis as Record<string, unknown>).localStorage;
+  }
+
+  // (5) 全形數字不判未填寫
+  check('全形數字轉半形', normalizeNumericInput('１８０，０００') === '180000' &&
+    normalizeNumericInput('１．５') === '1.5' && normalizeNumericInput('－３') === '-3' &&
+    parseNumericInput('５００') === 500);
+  check('全形活動數據不算未完成', getIncompleteFields(gen, { ...correctEntry(gen), activityInput: '１０００' }).length === 0);
+  check('全形活動數據判分通過', validateSurveyEntry(steel, { ...correctEntry(steel), activityInput: '５００' }).passed);
+  {
+    const moto6 = FACTORY_SOURCES.find((x) => x.commuteMode === 'motorcycle')!;
+    const base6 = correctEntry(moto6);
+    const calc6 = calculateSourceEmission(moto6, base6)!;
+    const full6 = { ...base6, activityInput: String(calc6.activityValue), activityUnitInput: calc6.activityUnit,
+      commuteHeadcountInput: '３０', commuteDaysPerYearInput: '２４０' };
+    check('全形通勤數字判分通過', validateSurveyEntry(moto6, full6).passed,
+      validateSurveyEntry(moto6, full6).issues.map((i) => i.message).join('；'));
+  }
+
+  // (6) 提交連點不重複累計 attempts：同指紋 1 秒防護 + 按鈕停用
+  check('答案指紋同答案相同', answerFingerprint(correctEntry(gen), gen) === answerFingerprint({ ...correctEntry(gen), attempts: 9, status: 'error' }, gen));
+  check('答案指紋改答案不同', answerFingerprint(correctEntry(gen), gen) !== answerFingerprint({ ...correctEntry(gen), selectedScope: 'Scope 2' }, gen));
+  check('提交連點同指紋防護', ctx6.includes('lastSubmitRef') && ctx6.includes('nowMs - lastSubmit.at < 1000'));
+  check('提交按鈕連點停用', drawer6.includes('submitCooling') && drawer6.includes('disabled={submitCooling}'));
+
+  // (7) 雙分頁 savedAt 同毫秒以 tabId 字典序決勝
+  check('同毫秒tabId大者勝', isNewerSavedVersion(100, 'tab-b', 100, 'tab-a') && !isNewerSavedVersion(100, 'tab-a', 100, 'tab-b'));
+  check('savedAt大者勝不看tabId', isNewerSavedVersion(101, 'tab-a', 100, 'tab-z') && !isNewerSavedVersion(99, 'tab-z', 100, 'tab-a'));
+  check('雙分頁版本比較接線', ctx6.includes('isNewerSavedVersion(incoming.savedAt') && ctx6.includes('storageRewriteTick'));
+
+  // (8) Scope3 單據卡手機版：單欄堆疊、無 inline 12.5px
+  const scope3View = read6('src/components/survey/Scope3View.tsx');
+  const css6 = read6('src/styles/index.css');
+  check('Scope3單據卡responsive', scope3View.includes('scope3-doc-grid') && css6.includes('.scope3-doc-grid') &&
+    /@media \(max-width: 760px\) \{[^}]*\.scope3-doc-grid \{ grid-template-columns: minmax\(0, 1fr\)/.test(css6));
+  check('Scope3無inline12.5px', !scope3View.includes('12.5'));
+
+  // (9) 已通過同答案重送不失效整本稽核
+  const submitFn6 = ctx6.slice(ctx6.indexOf('const submitEntry'), ctx6.indexOf('const runZoneAudit'));
+  check('已通過同答案重送提前返回', submitFn6.includes('已通過且答案指紋未變重送') &&
+    submitFn6.indexOf('已通過且答案指紋未變重送') < submitFn6.indexOf('inventoryAudit: null'));
+  check('競態重送不清稽核', submitFn6.includes('競態下第二次 updater 看到已通過同答案'));
+
+  // (10) AI 逾時後同冪等鍵續查不放棄（stub fetch，不調 Gemini）
+  {
+    const hintCtx6 = { sourceId: 'f_gen_diesel', sourceName: '題目', equipmentName: '設備', purpose: '用途', teachingObservation: '觀察', guideStep: 2, attemptLevel: 1, issues: [], fixedHint: '固定提示內容' };
+    const realFetch6 = globalThis.fetch;
+    try {
+      const seenIds: string[] = [];
+      let calls6 = 0;
+      globalThis.fetch = (async (_url: string, init: { body: string }) => {
+        calls6 += 1;
+        seenIds.push(JSON.parse(init.body).requestId);
+        if (calls6 === 1) { const e = new Error('aborted'); e.name = 'AbortError'; throw e; }
+        if (calls6 === 2) throw new TypeError('network lost');
+        return new Response(JSON.stringify({ ok: true, hint: '續查到的AI提示', model: 'stub', promptVersion: 'v', aiUsage: { used: 1, limit: 10, remaining: 9 } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }) as typeof fetch;
+      const resumed = await requestHint(hintCtx6, { timeoutMs: 50, retryWaitMs: 1 });
+      check('AI逾時同冪等鍵續查成功', resumed.source === 'ai' && resumed.text === '續查到的AI提示' &&
+        calls6 === 3 && seenIds.every((id) => id === seenIds[0]));
+      let calls7 = 0;
+      globalThis.fetch = (async () => { calls7 += 1; const e = new Error('aborted'); e.name = 'AbortError'; throw e; }) as typeof fetch;
+      const exhausted = await requestHint(hintCtx6, { timeoutMs: 50, retryWaitMs: 1, timeoutRetries: 2 });
+      check('AI續查耗盡才轉固定提示', exhausted.source === 'fixed' && calls7 === 3);
+    } finally {
+      globalThis.fetch = realFetch6;
+    }
+    const wk6 = read6('backend/worker.js');
+    check('Worker多isolate說明與抖動緩解', wk6.includes('多 isolate 邊界') && wk6.includes('jitterMs'));
+    check('前端逾時續查同冪等鍵', read6('src/services/hintProvider.ts').includes('以同一冪等鍵續查'));
+  }
+}
+
 
 console.log(failures === 0 ? '\n全部通過' : `\n${failures} 項失敗`);
 if (failures > 0) process.exit(1);

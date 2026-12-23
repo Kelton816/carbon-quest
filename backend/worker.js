@@ -18,6 +18,13 @@
 // 真正的個人上限由 sessionCode 每日 10 次把關，IP 上限只是防濫用閘門。
 // 計數在 Worker 記憶體（單一 isolate），是防濫用的第一道閘門，
 // 不是精確帳務；金鑰只存在 secret，絕不寫進程式碼。
+// 多 isolate 邊界（Cloudflare 可能同時跑多個 isolate，各有自己的佇列/計數/快取）：
+// 排隊間隔是「每 isolate」節流，兩個 isolate 並行時上游瞬時速率可能超過
+// Google 每分鐘 15 次——緩解：排隊起點加隨機抖動錯開 isolate、上游 429/5xx
+// 伺服器內退避重試（尊重 Retry-After），學生端不重按、不扣次；前端逾時後
+// 以同一冪等鍵續查（同 isolate 命中進行中/成功快取不重扣；若續查落到
+// 另一個 isolate，極端情況下可能重複處理一次，但每日上限仍封頂）。
+// 正式實驗若要精確全域節流/計數，需改 Durable Object 或 D1 原子計數。
 
 const PROMPT_VERSION = "ai-hint-v4-2026-12-23";
 const AI_LIMITS = {
@@ -223,7 +230,10 @@ async function acquireUpstreamSlot(env) {
       return { ok: false, retryAfterMs: Math.min(60000, upstreamWaiting * intervalMs) };
     }
     const turn = upstreamQueueTail.then(async () => {
-      const wait = lastUpstreamStart + intervalMs - Date.now();
+      // 多 isolate 錯峰：正式間隔加 0–750ms 隨機抖動，避免多個 isolate
+      // 同一瞬間一起打上游（本地模擬間隔 0 時不加，測試不被拖慢）。
+      const jitterMs = intervalMs >= 1000 ? Math.random() * 750 : 0;
+      const wait = lastUpstreamStart + intervalMs + jitterMs - Date.now();
       if (wait > 0) await sleep(wait);
       lastUpstreamStart = Date.now();
     });

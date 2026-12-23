@@ -14,7 +14,7 @@ import { entryFingerprint, useGame } from '../../contexts/GameContext';
 import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { SCOPE3_CATEGORIES, TAIWAN_CATEGORIES } from '../../data/theory/theoryData';
 import { formatUnitLabel, getUnitConversion, unitOptionsForSource } from '../../engine/unitConversion/unitConverter';
-import { calculateSourceEmission } from '../../engine/calculations/sourceCalculator';
+import { calculateSourceEmission, fixedUnitForSource } from '../../engine/calculations/sourceCalculator';
 import { factorOptionsForSource } from '../../engine/validation/factorOptions';
 import { EmissionSourceDefinition, SceneId, ScopeType, TaiwanCategory } from '../../types';
 
@@ -67,14 +67,22 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
   const selectedFactor = EF_BY_ID[entry.selectedFactorId];
   const commuteReady = Boolean(source.commuteMode);
   const unitOptions = unitOptionsForSource(source.id); // 實際會選的單位列出，學生自己判斷
-  // 延人公里/延噸公里不進下拉（Shen 指示）：貨運/高鐵題以固定單位標示，內部判分照舊
-  const fixedUnit = !commuteReady && (source.rawActivityUnit === 'p-km' || source.rawActivityUnit === 't-km') ? source.rawActivityUnit : '';
-  React.useEffect(() => {
-    if (fixedUnit && entry.activityUnitInput !== fixedUnit) {
-      updateEntryDraft(sceneId, source.id, { activityUnitInput: fixedUnit });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fixedUnit, entry.activityUnitInput, sceneId, source.id]);
+  // 延人公里/延噸公里不進下拉（Shen 指示）：貨運/高鐵題以固定單位標示。
+  // 開表不寫狀態（舊 effect 寫單位會把已通過打成 draft、清整本稽核）：
+  // 計算/判分直接用固定單位，提交時才 silent 補值。
+  const fixedUnit = fixedUnitForSource(source);
+  // 提交連點防護：點下後短暫停用按鈕（GameContext 同指紋 1 秒防護為第二層）。
+  const [submitCooling, setSubmitCooling] = React.useState(false);
+  const submitTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  React.useEffect(() => () => {
+    if (submitTimerRef.current) clearTimeout(submitTimerRef.current);
+  }, []);
+  const handleSubmit = () => {
+    if (submitCooling) return;
+    submitEntry(sceneId, source);
+    setSubmitCooling(true);
+    submitTimerRef.current = setTimeout(() => setSubmitCooling(false), 800);
+  };
   const guideStep = !entry.selectedSourceCategory ? 1 : !entry.selectedScope ? 2 : !entry.selectedTaiwanCategory ? 3 : (!commuteReady && !entry.activityInput) || (commuteReady && (!entry.commuteHeadcountInput || !entry.commuteOneWayKmInput || !entry.commuteDaysPerYearInput)) ? 4 : !entry.selectedFactorId ? 5 : 6;
 
 
@@ -327,9 +335,9 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
 
         <div className="drawer-footer">
 {!inline && (
-          <button type="button" className="btn" onClick={() => void askAiTutor(sceneId, source)} disabled={aiTutor?.loading && aiTutor.sourceId === source.id && aiTutor.fingerprint === entryFingerprint(entry)}>
+          <button type="button" className="btn" onClick={() => void askAiTutor(sceneId, source)} disabled={aiTutor?.loading && aiTutor.sourceId === source.id && aiTutor.fingerprint === entryFingerprint(entry, source)}>
             <Sparkles size={15} />
-            {aiTutor?.loading && aiTutor.sourceId === source.id && aiTutor.fingerprint === entryFingerprint(entry) ? '思考中…' : getHintMode() === 'ai' ? 'AI 助教' : '固定提示'}
+            {aiTutor?.loading && aiTutor.sourceId === source.id && aiTutor.fingerprint === entryFingerprint(entry, source) ? '思考中…' : getHintMode() === 'ai' ? 'AI 助教' : '固定提示'}
           </button>
           )}
           <button type="button" className="btn" onClick={() => inline ? onInlineClose?.() : closeSurvey()}>
@@ -338,9 +346,10 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
           <button
             type="button"
             className="btn btn-primary"
-            onClick={() => submitEntry(sceneId, source)}
+            onClick={handleSubmit}
+            disabled={submitCooling}
           >
-            提交並檢查此項目
+            {submitCooling ? '已提交檢查…' : '提交並檢查此項目'}
           </button>
         </div>
       </div>

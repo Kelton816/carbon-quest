@@ -46,31 +46,26 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
 
       {/* 模擬單據卡片 */}
       <div className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <div className="scope3-doc-header">
           <h3 style={{ margin: 0, fontSize: 18 }}>組織單據資料調查（點擊開啟調查表）</h3>
           <button type="button" className="btn btn-sm" onClick={() => openSourceModal('ghg_protocol_scope3')}>
             查看 Scope 3 標準依據
           </button>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+        <div className="scope3-doc-grid">
           {docSources.map((src) => {
             const doc = src.documentRef!;
             const entry = getEntry(sceneId, src.id);
             return (
               <div
                 key={src.id}
+                className="scope3-doc-card"
                 style={{
-                  border: '1px solid var(--border)',
-                  borderRadius: 12,
-                  padding: 14,
                   background: entry.status === 'passed' ? '#f4fcf6' : 'var(--surface-alt)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                <div className="scope3-doc-card-head">
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                       <span className="badge badge-s3">{doc.docType}</span>
@@ -92,10 +87,10 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
 
                 <div style={{ fontSize: 13 }}>{doc.summary}</div>
 
-                <div style={{ background: '#ffffff', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 10px', fontSize: 12.5 }}>
+                <div className="scope3-doc-details">
                   {doc.details.map((d) => (
-                    <div key={d.label} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                      <span style={{ color: 'var(--text-muted)' }}>{d.label}</span>
+                    <div key={d.label} className="scope3-doc-detail-row">
+                      <span>{d.label}</span>
                       <strong>{d.value}</strong>
                     </div>
                   ))}
@@ -155,8 +150,7 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
                     </td>
                     <td>
                       <select
-                        className="form-control"
-                        style={{ padding: '4px 8px', fontSize: 12.5, minWidth: 110 }}
+                        className="form-control scope3-assessment-select"
                         value={chosen}
                         onChange={(e) => {
                           setScope3Assessment(
@@ -182,7 +176,7 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
                       </td>
                     )}
                     {assessmentsSubmitted && (
-                      <td style={{ fontSize: 12.5 }}>
+                      <td className="scope3-assessment-note">
                         {chosen === suggested
                           ? reason
                           : '這一類的判斷還不正確，請依組織實際活動與邊界再想想；修改後需重新送出，才會再顯示對錯。'}

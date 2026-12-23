@@ -29,8 +29,12 @@ import { validateSurveyEntry } from '../engine/validation/surveyValidator';
 import {
   auditFullInventory,
   auditZone,
+  isEntryPassed,
   regionalSourcesForZone,
 } from '../engine/inventoryAudit/inventoryAuditor';
+import { normalizeNumericInput } from './numericInput';
+
+export { normalizeNumericInput };
 
 export type Scope3AssessmentValue = '適用' | '不適用' | '尚待判斷' | '';
 
@@ -97,11 +101,6 @@ export function createEmptySceneState(): SceneState {
     inventoryAudit: null,
     selectedScope3Assessments: {},
   };
-}
-
-/** 活動數據接受千分位逗號貼上（180,000／180，000）：存入前去掉逗號與空白。 */
-export function normalizeNumericInput(value: string): string {
-  return value.replace(/[,，\s]/g, '');
 }
 
 const NUMERIC_ENTRY_FIELDS = [
@@ -281,7 +280,10 @@ function sanitizeSceneState(
   for (const zone of zones) {
     const regional = regionalSourcesForZone(zone.id, sources);
     if (regional.length === 0) continue;
-    if (rawSubmitted[zone.id] !== true || !isRecord(rawZoneAudits[zone.id])) continue;
+    // 已送出檢查的區域重算；或該區實體項目已全部通過（改答案重送後
+    // 完成狀態應自動恢復，舊存檔可能缺 submittedZones 旗標）也自動重稽核。
+    const allRegionalPassed = regional.every((s) => isEntryPassed(s, state.entries[s.id]));
+    if (!allRegionalPassed && (rawSubmitted[zone.id] !== true || !isRecord(rawZoneAudits[zone.id]))) continue;
     state.submittedZones[zone.id] = true;
     state.zoneAudits[zone.id] = auditZone(zone, regional, state);
   }

@@ -20,7 +20,7 @@ export const AiTutorPanel: React.FC<Props> = ({ sceneId, source }) => {
   const issueCount = entry.feedback && !entry.feedback.passed ? entry.feedback.issues.length : 0;
   // 只顯示對應目前答案的回覆：改答案或切題後，舊回覆不顯示在新答案上。
   const mine = aiTutor && aiTutor.sceneId === sceneId && aiTutor.sourceId === source.id &&
-    aiTutor.fingerprint === entryFingerprint(entry) ? aiTutor : null;
+    aiTutor.fingerprint === entryFingerprint(entry, source) ? aiTutor : null;
   const aiOn = getHintMode() === 'ai';
 
   return (
@@ -44,7 +44,11 @@ export const AiTutorPanel: React.FC<Props> = ({ sceneId, source }) => {
         disabled={mine?.loading}
       >
         <Sparkles size={15} />
-        {mine?.loading ? '思考中…' : issueCount > 0 ? `針對這 ${issueCount} 項問${aiOn ? ' AI 助教' : '提示'}` : `問${aiOn ? ' AI 助教' : '提示'}`}
+        {mine?.loading
+          ? '思考中…'
+          : mine && mine.label === 'AI 助教' && mine.text
+            ? '同一答案已回覆，再問一次（會再扣 1 次）'
+            : issueCount > 0 ? `針對這 ${issueCount} 項問${aiOn ? ' AI 助教' : '提示'}` : `問${aiOn ? ' AI 助教' : '提示'}`}
       </button>
       {mine && !mine.loading && mine.text && (
         <div className="ai-tutor-reply" aria-live="polite">

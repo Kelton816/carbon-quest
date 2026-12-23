@@ -1061,3 +1061,20 @@ h1, h2, h3, h4, .badge, .btn, .nav-btn, label { word-break: keep-all; }
   .commute-input-grid { grid-template-columns: minmax(0, 1fr); }
   .zone-bar-row { grid-template-columns: minmax(64px, 36%) minmax(0, 1fr) minmax(52px, auto); }
 }
+
+/* Scope 3 單據卡：桌面兩欄、手機單欄堆疊，欄位不擠壓（原 inline grid 手機仍兩欄） */
+.scope3-doc-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.scope3-doc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.scope3-doc-card { border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.scope3-doc-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+.scope3-doc-details { background: #ffffff; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+.scope3-doc-detail-row { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.scope3-doc-detail-row span { color: var(--text-muted); }
+.scope3-doc-detail-row strong { text-align: right; overflow-wrap: anywhere; }
+.scope3-assessment-select { padding: 4px 8px; min-width: 110px; }
+.scope3-assessment-note { font-size: 13px; }
+@media (max-width: 760px) {
+  .scope3-doc-grid { grid-template-columns: minmax(0, 1fr); }
+  .scope3-doc-card { padding: 12px; }
+  .scope3-assessment-select { min-width: 0; width: 100%; }
+}

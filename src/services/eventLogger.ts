@@ -21,19 +21,29 @@ export interface LearningEvent {
   [key: string]: unknown;
 }
 
-function newSessionCode(): string {
-  return 'S-' + Math.random().toString(36).slice(2, 10).toUpperCase();
+/** 後端接受的 sessionCode 格式（與 Worker SESSION_CODE_PATTERN 一致）。 */
+export const SESSION_CODE_PATTERN = /^S-(UNKNOWN|[A-Z0-9]{4,12})$/;
+
+export function isValidSessionCode(code: unknown): code is string {
+  return typeof code === 'string' && SESSION_CODE_PATTERN.test(code);
 }
 
-/** 匿名 session 代碼（不用學號）：存在 localStorage。 */
+function newSessionCode(): string {
+  // 保證 8 碼：Math.random().toString(36) 尾數為 0 時長度會縮短，補齊再截。
+  let suffix = '';
+  while (suffix.length < 8) suffix += Math.random().toString(36).slice(2).toUpperCase();
+  return 'S-' + suffix.slice(0, 8);
+}
+
+/** 匿名 session 代碼（不用學號）：存在 localStorage。
+ * 存檔損壞/格式不符（舊版、竄改）時重新產生，否則後端每次都拒絕、AI 永遠失敗。 */
 export function getSessionCode(): string {
   try {
-    let code = localStorage.getItem(SESSION_KEY);
-    if (!code) {
-      code = newSessionCode();
-      localStorage.setItem(SESSION_KEY, code);
-    }
-    return code;
+    const code = localStorage.getItem(SESSION_KEY);
+    if (isValidSessionCode(code)) return code;
+    const fresh = newSessionCode();
+    localStorage.setItem(SESSION_KEY, fresh);
+    return fresh;
   } catch {
     return 'S-UNKNOWN';
   }

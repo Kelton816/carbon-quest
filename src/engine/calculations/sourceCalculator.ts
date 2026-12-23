@@ -2,6 +2,16 @@ import { EmissionFactorRecord, EmissionSourceDefinition, SurveyEntryState } from
 import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { calculateDirectEmission, calculateFuelNCV } from './calcEngine';
 import { extractFactorDenominator, formatUnitLabel, getUnitConversion } from '../unitConversion/unitConverter';
+import { parseNumericInput } from '../../services/numericInput';
+
+/** 固定單位題（貨運 t-km／高鐵 p-km，非通勤）：單位由題目固定標示，
+ * 學生不用選；計算/判分直接以固定單位為準，不必先把單位寫進作答狀態
+ * （開表寫入會把已通過狀態打成 draft 並失效稽核）。 */
+export function fixedUnitForSource(source: EmissionSourceDefinition): string {
+  return !source.commuteMode && (source.rawActivityUnit === 'p-km' || source.rawActivityUnit === 't-km')
+    ? source.rawActivityUnit
+    : '';
+}
 
 export interface SourceCalculation {
   activityValue: number;
@@ -14,11 +24,14 @@ export interface SourceCalculation {
   error?: string;
 }
 
-const numeric = (value: unknown) => typeof value !== 'string' || value.trim() === '' ? null : Number(value);
+const numeric = (value: unknown) => {
+  const n = parseNumericInput(value);
+  return Number.isFinite(n) ? n : null;
+};
 
 export function calculateSourceEmission(source: EmissionSourceDefinition, entry: SurveyEntryState): SourceCalculation | null {
   let activityValue: number | null;
-  let activityUnit = entry.activityUnitInput; // 不默認單位：學生沒選單位就不計算
+  let activityUnit = entry.activityUnitInput || fixedUnitForSource(source); // 不默認單位：學生沒選單位就不計算（固定單位題除外，單位由題目標示）
   const formula: string[] = [];
 
   if (source.commuteMode) {

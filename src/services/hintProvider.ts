@@ -142,7 +142,16 @@ function clampInt(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, n));
 }
 
-export async function requestHint(context: HintContext): Promise<HintResult> {
+export interface RequestHintOptions {
+  /** 單次 fetch 逾時（預設 150 秒配合伺服器排隊）；測試可縮短。 */
+  timeoutMs?: number;
+  /** 逾時/連線中斷後以同一冪等鍵續查的次數（預設 3）。 */
+  timeoutRetries?: number;
+  /** 續查前等候（預設 5 秒級距）；測試可縮短。 */
+  retryWaitMs?: number;
+}
+
+export async function requestHint(context: HintContext, options: RequestHintOptions = {}): Promise<HintResult> {
   if (getHintMode() === 'fixed') {
     return { text: context.fixedHint, source: 'fixed', label: '固定提示' };
   }
@@ -163,10 +172,17 @@ export async function requestHint(context: HintContext): Promise<HintResult> {
   // 伺服器排隊依序送出（最後一位可能等約 2 分鐘），前端逾時放寬配合排隊；
   // 遇限流依伺服器 retryAfterMs 等候後以同一冪等鍵重送，不扣次數。
   // 每日/同題上限不重試（重試也沒用）。
+  // 逾時邊界：前端逾時不代表伺服器放棄——它可能還在排隊、之後成功並扣次。
+  // 直接放棄會讓學生拿到固定提示卻被扣次、再問又扣一次；因此逾時/連線中斷後
+  // 以同一冪等鍵續查結果（進行中共用、成功快取 10 分鐘），不放棄、不重扣。
   const RETRY_WAITS_MS = [3000, 6000, 12000, 20000, 30000];
-  for (let attempt = 0; ; attempt++) {
+  const timeoutMs = options.timeoutMs ?? 150000;
+  const maxTimeoutRetries = options.timeoutRetries ?? 3;
+  let rateLimitAttempt = 0;
+  let timeoutAttempt = 0;
+  for (;;) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 150000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(AI_HINT_ENDPOINT, {
       method: 'POST',
@@ -214,11 +230,13 @@ export async function requestHint(context: HintContext): Promise<HintResult> {
     const rateLimited =
       res.status === 429 && typeof data?.error === 'string' && data.error.startsWith('rate limited') && !data.error.includes('daily');
     const upstreamRateLimited = res.status === 502 && (data as { status?: number } | null)?.status === 429;
-    if ((rateLimited || upstreamRateLimited) && attempt < RETRY_WAITS_MS.length) {
+    if ((rateLimited || upstreamRateLimited) && rateLimitAttempt < RETRY_WAITS_MS.length) {
       clearTimeout(timer);
       const serverWait = typeof data?.retryAfterMs === 'number' && Number.isFinite(data.retryAfterMs)
         ? Math.min(45000, Math.max(1000, data.retryAfterMs)) : null;
-      await new Promise((r) => setTimeout(r, (serverWait ?? RETRY_WAITS_MS[attempt]) + Math.random() * 2000));
+      const wait = options.retryWaitMs ?? ((serverWait ?? RETRY_WAITS_MS[rateLimitAttempt]) + Math.random() * 2000);
+      rateLimitAttempt += 1;
+      await new Promise((r) => setTimeout(r, wait));
       continue;
     }
     if (!res.ok) throw new Error(`ai-hint ${res.status}`);
@@ -231,7 +249,18 @@ export async function requestHint(context: HintContext): Promise<HintResult> {
       model: data.model,
       promptVersion: data.promptVersion,
     };
-  } catch {
+  } catch (err) {
+    // 逾時（AbortError）或連線中斷（TypeError：回應可能已在伺服器成功但遺失）：
+    // 以同一冪等鍵續查，不放棄。其他錯誤（伺服器明確回 4xx/5xx）不續查。
+    const name = (err as { name?: string } | null)?.name;
+    const timedOutOrLost = name === 'AbortError' || err instanceof TypeError;
+    if (timedOutOrLost && timeoutAttempt < maxTimeoutRetries) {
+      timeoutAttempt += 1;
+      clearTimeout(timer);
+      const wait = options.retryWaitMs ?? (5000 * timeoutAttempt + Math.random() * 2000);
+      await new Promise((r) => setTimeout(r, wait));
+      continue;
+    }
     return { text: context.fixedHint, source: 'fixed', label: '固定提示（AI 助教連不上）' };
   } finally {
     clearTimeout(timer);

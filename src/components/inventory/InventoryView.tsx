@@ -12,7 +12,7 @@ import { FACTORY_ORG_INFO } from '../../data/scenarios/factoryScenario';
 import { SCHOOL_ORG_INFO } from '../../data/scenarios/schoolScenario';
 import { formatUnitLabel, getUnitConversion } from '../../engine/unitConversion/unitConverter';
 import { getSourceAuditStatus, isEntryPassed } from '../../engine/inventoryAudit/inventoryAuditor';
-import { calculateSourceEmission } from '../../engine/calculations/sourceCalculator';
+import { calculateSourceEmission, fixedUnitForSource } from '../../engine/calculations/sourceCalculator';
 import { SceneId } from '../../types';
 
 interface Props {
@@ -186,7 +186,7 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
                     <td style={{ fontSize: 12 }}>
                       {entry.activityInput ? (
                         <div>
-                          <strong>{entry.activityInput} {formatUnitLabel(entry.activityUnitInput)}</strong>
+                          <strong>{entry.activityInput} {formatUnitLabel(entry.activityUnitInput || fixedUnitForSource(src))}</strong>
                           {conv.needsConversion && (
                             <div style={{ color: 'var(--blue)' }}>原：{conv.rawValue.toLocaleString()} {formatUnitLabel(conv.rawUnit)}</div>
                           )}
