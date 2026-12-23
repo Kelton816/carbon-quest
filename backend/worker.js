@@ -36,9 +36,13 @@ const AI_LIMITS = {
 };
 const aiUsage = { day: "", global: 0, byIp: new Map(), bySession: new Map(), bySessionSource: new Map() };
 
+function taipeiDayKey(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(now);
+}
+
 function resetAiUsageIfNewDay(now = new Date()) {
   // 以台灣日期計日，與前端本地日期一致（學生在台灣上課）。
-  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(now);
+  const day = taipeiDayKey(now);
   if (aiUsage.day !== day) {
     aiUsage.day = day;
     aiUsage.global = 0;
@@ -94,20 +98,35 @@ async function handleEvents(request, env) {
   }
   let data;
   try { data = await request.json(); } catch { return json({ ok: false, error: "bad json" }, 400); }
-  const sessionCode = String(data.sessionCode || "").slice(0, 64);
-  const events = Array.isArray(data.events) ? data.events.slice(0, 500) : [];
-  if (!sessionCode || events.length === 0) return json({ ok: false, error: "missing sessionCode/events" }, 400);
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return json({ ok: false, error: "bad body" }, 400);
+  }
+  // sessionCode 格式與 /ai-hint 同一驗證（SESSION_CODE_PATTERN），
+  // 任意字串不進資料庫，避免研究資料被假代碼污染。
+  const sessionCode = typeof data.sessionCode === "string" ? data.sessionCode : "";
+  if (!SESSION_CODE_PATTERN.test(sessionCode)) {
+    return json({ ok: false, error: "invalid sessionCode" }, 400);
+  }
+  if (!Array.isArray(data.events)) return json({ ok: false, error: "missing events" }, 400);
+  const events = data.events.slice(0, 500);
+  if (events.length === 0) return json({ ok: false, error: "missing events" }, 400);
   // 非物件事件（null/字串/數字/陣列）逐筆跳過，不讓整批 500 遺失其餘研究資料。
   const validEvents = events.filter((e) => e && typeof e === "object" && !Array.isArray(e));
   const skipped = events.length - validEvents.length;
   if (validEvents.length === 0) return json({ ok: false, error: "no valid events", skipped }, 400);
-  const stmt = env.DB.prepare(
-    "INSERT INTO events (session_code, event_type, payload, created_at) VALUES (?, ?, ?, ?)"
-  );
-  const now = new Date().toISOString();
-  await env.DB.batch(validEvents.map((e) =>
-    stmt.bind(sessionCode, String(e.type || "unknown").slice(0, 64), JSON.stringify(e).slice(0, 4000), now)
-  ));
+  try {
+    const stmt = env.DB.prepare(
+      "INSERT INTO events (session_code, event_type, payload, created_at) VALUES (?, ?, ?, ?)"
+    );
+    const now = new Date().toISOString();
+    await env.DB.batch(validEvents.map((e) =>
+      stmt.bind(sessionCode, String(e.type || "unknown").slice(0, 64), JSON.stringify(e).slice(0, 4000), now)
+    ));
+  } catch {
+    // D1 失敗（未綁定/額度/暫時故障）回 JSON 502，前端佇列保留重試，
+    // 不讓未捕捉例外變成非 JSON 500、研究事件無聲遺失。
+    return json({ ok: false, error: "events storage unavailable" }, 502);
+  }
   return json({ ok: true, inserted: validEvents.length, skipped });
 }
 
@@ -416,7 +435,10 @@ async function handleAiHint(request, env) {
   if (idempotencyKey) {
     pruneSuccessCache();
     const cached = aiSuccessCache.get(idempotencyKey);
-    if (cached) return json(cached.body, 200);
+    // 快取存日期：跨日（台灣）不回舊結果——舊 body 的 aiUsage.used 是昨天的
+    // 計數，送回前端同步會污染今日計數；跨日改當新請求重新處理、重新扣今日次。
+    if (cached && cached.day === taipeiDayKey()) return json(cached.body, 200);
+    if (cached) aiSuccessCache.delete(idempotencyKey);
     const inFlight = aiInFlight.get(idempotencyKey);
     if (inFlight) {
       const shared = await inFlight;
@@ -433,7 +455,7 @@ async function handleAiHint(request, env) {
     work.then((result) => {
       aiInFlight.delete(idempotencyKey);
       if (result.status === 200) {
-        aiSuccessCache.set(idempotencyKey, { body: result.body, expires: Date.now() + AI_CACHE_TTL_MS });
+        aiSuccessCache.set(idempotencyKey, { body: result.body, day: taipeiDayKey(), expires: Date.now() + AI_CACHE_TTL_MS });
         pruneSuccessCache();
       }
     }, () => aiInFlight.delete(idempotencyKey));

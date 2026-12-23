@@ -150,6 +150,7 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
                     </td>
                     <td>
                       <select
+                        aria-label={`類別 ${cat.number} ${cat.nameZh} 適用性判斷`}
                         className="form-control scope3-assessment-select"
                         value={chosen}
                         onChange={(e) => {

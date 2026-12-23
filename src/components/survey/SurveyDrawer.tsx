@@ -72,6 +72,8 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
   // 開表不寫狀態（舊 effect 寫單位會把已通過打成 draft、清整本稽核）：
   // 計算/判分直接用固定單位，提交時才 silent 補值。
   const fixedUnit = fixedUnitForSource(source);
+  // 表單欄位 id（label htmlFor 關聯，螢幕閱讀器/點標籤聚焦）：每題唯一。
+  const fid = (name: string) => `survey-${sceneId}-${source.id}-${name}`;
   // 提交連點防護：點下後短暫停用按鈕（GameContext 同指紋 1 秒防護為第二層）。
   const [submitCooling, setSubmitCooling] = React.useState(false);
   const submitTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -141,8 +143,8 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
 
           {/* 1. 排放源辨識 */}
           <div className="form-group">
-            <label>1. 辨識排放源／活動類型</label>
-            <select className="form-control" value={entry.selectedSourceCategory} onChange={(e) => updateEntryDraft(sceneId, source.id, { selectedSourceCategory: e.target.value as EmissionSourceDefinition['sourceCategory'] | '' })}>
+            <label htmlFor={fid('source-category')}>1. 辨識排放源／活動類型</label>
+            <select id={fid('source-category')} className="form-control" value={entry.selectedSourceCategory} onChange={(e) => updateEntryDraft(sceneId, source.id, { selectedSourceCategory: e.target.value as EmissionSourceDefinition['sourceCategory'] | '' })}>
               <option value="">-- 先辨識活動類型 --</option>
               <option value="固定燃燒">固定燃燒（鍋爐、爐具）</option><option value="移動燃燒">移動燃燒（組織控制車輛）</option>
               <option value="製程排放">製程排放</option><option value="逸散排放">逸散排放（冷媒等）</option>
@@ -152,8 +154,9 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
 
           {/* 2. Scope 分類 */}
           <div className="form-group">
-            <label>2. 排放活動 Scope 分類</label>
+            <label htmlFor={fid('scope')}>2. 排放活動 Scope 分類</label>
             <select
+              id={fid('scope')}
               className="form-control"
               value={entry.selectedScope}
               onChange={(e) =>
@@ -172,8 +175,9 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
 
           {/* 3. 台灣類別 1-6（ISO 14064-1，與 Scope 並行判斷） */}
           <div className="form-group">
-            <label>3. 排放類別（台灣類別 1–6）</label>
+            <label htmlFor={fid('taiwan-category')}>3. 排放類別（台灣類別 1–6）</label>
             <select
+              id={fid('taiwan-category')}
               className="form-control"
               value={entry.selectedTaiwanCategory}
               onChange={(e) =>
@@ -193,8 +197,9 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
 
           {entry.selectedScope === 'Scope 3' && (
             <div className="form-group">
-              <label>Scope 3 價值鏈類別（GHG Protocol 15 類）</label>
+              <label htmlFor={fid('scope3-category')}>Scope 3 價值鏈類別（GHG Protocol 15 類）</label>
               <select
+                id={fid('scope3-category')}
                 className="form-control"
                 value={entry.selectedScope3Category}
                 onChange={(e) =>
@@ -215,23 +220,23 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
 
           {/* 4. 活動數據 */}
           {commuteReady ? <div className="form-group">
-            <label>4. 通勤活動數據</label>
+            <span className="form-group-label">4. 通勤活動數據</span>
             <div className="commute-input-grid">
-              <label>通勤人數<input type="text" inputMode="numeric" className="form-control" value={entry.commuteHeadcountInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteHeadcountInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.headcount ?? 0} 人</small></label>
-              <label>單程距離（km）<input type="text" inputMode="decimal" className="form-control" value={entry.commuteOneWayKmInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteOneWayKmInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.oneWayKm ?? 0} km</small></label>
-              <label>年度通勤天數<input type="text" inputMode="numeric" className="form-control" value={entry.commuteDaysPerYearInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteDaysPerYearInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.daysPerYear ?? 0} 天</small></label>
-              {source.commuteMeta?.vehicleCount !== undefined && <label>車輛數<input type="text" inputMode="numeric" className="form-control" value={entry.commuteVehicleCountInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteVehicleCountInput: e.target.value })} /><small>模擬資料：{source.commuteMeta.vehicleCount} 輛</small></label>}
+              <label htmlFor={fid('commute-headcount')}>通勤人數<input id={fid('commute-headcount')} type="text" inputMode="numeric" className="form-control" value={entry.commuteHeadcountInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteHeadcountInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.headcount ?? 0} 人</small></label>
+              <label htmlFor={fid('commute-oneway-km')}>單程距離（km）<input id={fid('commute-oneway-km')} type="text" inputMode="decimal" className="form-control" value={entry.commuteOneWayKmInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteOneWayKmInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.oneWayKm ?? 0} km</small></label>
+              <label htmlFor={fid('commute-days')}>年度通勤天數<input id={fid('commute-days')} type="text" inputMode="numeric" className="form-control" value={entry.commuteDaysPerYearInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteDaysPerYearInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.daysPerYear ?? 0} 天</small></label>
+              {source.commuteMeta?.vehicleCount !== undefined && <label htmlFor={fid('commute-vehicles')}>車輛數<input id={fid('commute-vehicles')} type="text" inputMode="numeric" className="form-control" value={entry.commuteVehicleCountInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteVehicleCountInput: e.target.value })} /><small>模擬資料：{source.commuteMeta.vehicleCount} 輛</small></label>}
             </div>
             <div className="calculation-data-note">年度延人公里 (p-km) 由系統計算：人數 (人) × 單程距離 (km/單程) × 2（來回） × 通勤天數 (天)。</div>
           </div> : <div className="form-row">
-            <div className="form-group"><label>4. 活動數據</label><input type="text" inputMode="decimal" className="form-control" placeholder="輸入數值（可貼上 180,000）" value={entry.activityInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityInput: e.target.value })} /></div>
-            <div className="form-group"><label>活動數據單位</label>{fixedUnit ? <div className="form-control" aria-label="活動數據單位（固定）" style={{ display: 'flex', alignItems: 'center', background: 'var(--surface-alt)' }}>{formatUnitLabel(fixedUnit)}</div> : <select className="form-control" value={entry.activityUnitInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityUnitInput: e.target.value })}><option value="">-- 選擇單位 --</option>{unitOptions.map((u) => <option key={u} value={u}>{formatUnitLabel(u)}</option>)}</select>}</div>
+            <div className="form-group"><label htmlFor={fid('activity')}>4. 活動數據</label><input id={fid('activity')} type="text" inputMode="decimal" className="form-control" placeholder="輸入數值（可貼上 180,000）" value={entry.activityInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityInput: e.target.value })} /></div>
+            <div className="form-group"><label htmlFor={fid('activity-unit')}>活動數據單位</label>{fixedUnit ? <div className="form-control" aria-label="活動數據單位（固定）" style={{ display: 'flex', alignItems: 'center', background: 'var(--surface-alt)' }}>{formatUnitLabel(fixedUnit)}</div> : <select id={fid('activity-unit')} className="form-control" value={entry.activityUnitInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityUnitInput: e.target.value })}><option value="">-- 選擇單位 --</option>{unitOptions.map((u) => <option key={u} value={u}>{formatUnitLabel(u)}</option>)}</select>}</div>
           </div>}
 
           {/* 5. 排放係數選擇 */}
           <div className="form-group">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <label>5. 選擇適用排放係數</label>
+              <label htmlFor={fid('factor')}>5. 選擇適用排放係數</label>
               {selectedFactor && (
                 <button
                   type="button"
@@ -245,6 +250,7 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
               )}
             </div>
             <select
+              id={fid('factor')}
               className="form-control"
               value={entry.selectedFactorId}
               onChange={(e) =>
@@ -275,8 +281,9 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
           <div className="live-calculation" aria-live="polite"><div><span>6. 系統計算結果</span><strong>{calculation?.supported ? `${calculation.tCO2e.toFixed(3)} tCO₂e` : '輸入資料、選擇單位與係數後自動計算'}</strong></div>{calculation?.formula.map((line, index) => <p key={index}>{line}</p>)}{calculation && !calculation.supported && <p className="calculation-error">{calculation.error}</p>}</div>
 
           {/* 納入勾選 */}
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, cursor: 'pointer' }}>
+          <label htmlFor={fid('included')} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, cursor: 'pointer' }}>
             <input
+              id={fid('included')}
               type="checkbox"
               checked={entry.isIncluded}
               onChange={(e) => updateEntryDraft(sceneId, source.id, { isIncluded: e.target.checked })}

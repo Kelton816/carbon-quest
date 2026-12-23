@@ -683,18 +683,34 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const resetScene = useCallback((scene: SceneId) => {
-    // 換一位學生會對兩個場景各呼叫一次：AI 面板回覆與 Scope 3 送出狀態一併清掉，
-    // 不讓上一位學生的助教回覆或首次成績留給下一位。
+    // 同一位學生重置場景重做：作答全清，但 Scope 3 首次成績保留
+    // （firstScore/firstSubmittedAt 不可被重置抹除，否則重做後首次成績
+    // 變成重做成績、研究紀錄失真），並記一筆 scene_reset 事件。
+    // 換一位學生走 resetForNewStudent 全清，不經這裡。
     aiRequestSeqRef.current += 1;
     setAiTutor((prev) => (prev?.sceneId === scene ? null : prev));
-    setScope3Submissions((prev) => ({ ...prev, [scene]: createEmptyScope3Submission() }));
+    const curSubmission = scope3Submissions[scene];
+    logEvent('scene_reset', {
+      scene,
+      preservedFirstScore: curSubmission.firstScore,
+      submissionCount: curSubmission.submissionCount,
+    });
+    setScope3Submissions((prev) => ({
+      ...prev,
+      [scene]: {
+        ...createEmptyScope3Submission(),
+        firstScore: prev[scene].firstScore,
+        firstSubmittedAt: prev[scene].firstSubmittedAt,
+        submissionCount: prev[scene].submissionCount,
+      },
+    }));
     setSceneStates((prev) => ({
       ...prev,
       [scene]: createEmptySceneState(),
     }));
     setActiveSurveySourceId(null);
     setActiveFactorSourceId(null);
-  }, []);
+  }, [scope3Submissions]);
 
   const resetForNewStudent = useCallback(() => {
     // 換一位學生完整重置：兩場景、Scope3 送出、理論進度全清；

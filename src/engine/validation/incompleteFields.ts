@@ -5,16 +5,21 @@
  * 填錯（選錯分類、數值不符等）不算未完成，照常送判分。
  */
 import type { EmissionSourceDefinition, SurveyEntryState } from '../../types';
-import { parseNumericInput } from '../../services/numericInput';
+import { classifyNumericInput } from '../../services/numericInput';
 
 export interface IncompleteField {
   step: number;
   label: string;
 }
 
-function isBlankNumber(raw: unknown): boolean {
-  // 全形數字（１８０）先轉半形再判，不可誤判未填寫。
-  return !Number.isFinite(parseNumericInput(raw));
+function numberFieldIssue(
+  missing: IncompleteField[], step: number, name: string, raw: unknown,
+): void {
+  // 全形數字（１８０）先轉半形再判，不可誤判未填寫；
+  // 有填但格式錯誤（如 0x10、12a）明說格式不正確，不說尚未填寫。
+  const kind = classifyNumericInput(raw);
+  if (kind === 'blank') missing.push({ step, label: `${name}尚未填寫` });
+  else if (kind === 'invalid') missing.push({ step, label: `${name}格式不正確，請填一般數字（例如 180,000 或 1.5）` });
 }
 
 export function getIncompleteFields(
@@ -38,16 +43,14 @@ export function getIncompleteFields(
   }
 
   if (source.commuteMode) {
-    if (isBlankNumber(entry.commuteHeadcountInput)) missing.push({ step: 4, label: '通勤人數尚未填寫' });
-    if (isBlankNumber(entry.commuteOneWayKmInput)) missing.push({ step: 4, label: '單程距離尚未填寫' });
-    if (isBlankNumber(entry.commuteDaysPerYearInput)) missing.push({ step: 4, label: '年度通勤天數尚未填寫' });
-    if (source.commuteMeta?.vehicleCount !== undefined && isBlankNumber(entry.commuteVehicleCountInput)) {
-      missing.push({ step: 4, label: '車輛數尚未填寫' });
+    numberFieldIssue(missing, 4, '通勤人數', entry.commuteHeadcountInput);
+    numberFieldIssue(missing, 4, '單程距離', entry.commuteOneWayKmInput);
+    numberFieldIssue(missing, 4, '年度通勤天數', entry.commuteDaysPerYearInput);
+    if (source.commuteMeta?.vehicleCount !== undefined) {
+      numberFieldIssue(missing, 4, '車輛數', entry.commuteVehicleCountInput);
     }
   } else {
-    if (isBlankNumber(entry.activityInput)) {
-      missing.push({ step: 4, label: '活動數據尚未填寫' });
-    }
+    numberFieldIssue(missing, 4, '活動數據', entry.activityInput);
     // 延人公里/延噸公里題單位固定標示、不用學生選，不算未完成
     const fixedUnit = source.rawActivityUnit === 'p-km' || source.rawActivityUnit === 't-km';
     if (!fixedUnit && !entry.activityUnitInput) {

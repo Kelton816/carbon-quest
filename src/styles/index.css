@@ -82,6 +82,7 @@ textarea {
 }
 
 .brand {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -104,8 +105,12 @@ textarea {
   font-weight: 700;
 }
 
+.brand-text { min-width: 0; }
 .brand-text h1 {
   margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 16px;
   font-weight: 700;
   line-height: 1.2;
@@ -668,7 +673,7 @@ textarea {
   gap: 5px;
 }
 
-.form-group label {
+.form-group label, .form-group-label {
   font-size: 13px;
   font-weight: 600;
   color: var(--text);
@@ -841,14 +846,17 @@ textarea {
 }
 
 @media (max-width: 760px) {
-  .topbar { height: auto; min-height: 62px; padding: 8px 12px; flex-wrap: wrap; gap: 6px; }
+  /* 手機 topbar 不溢出：品牌可縮（標題省略號）、設定只留圖示、導覽三等分 */
+  .topbar { height: auto; min-height: 62px; padding: 8px 12px; flex-wrap: wrap; gap: 6px 8px; }
+  .brand { flex: 1 1 auto; min-width: 0; }
   .brand-text span { display: none; }
   .brand-text h1 { font-size: 14px; }
-  .brand-icon { width: 32px; height: 32px; }
+  .brand-icon { width: 32px; height: 32px; flex: none; }
   .nav-links { order: 3; width: 100%; justify-content: space-between; gap: 3px; }
-  .nav-btn { padding: 7px 8px; font-size: 12px; }
-  .topbar-right { margin-left: auto; }
+  .nav-btn { flex: 1 1 0; min-width: 0; justify-content: center; white-space: nowrap; padding: 7px 4px; font-size: 12px; }
+  .topbar-right { margin-left: auto; flex: none; }
   .settings-button { padding: 7px 9px; }
+  .settings-button span { display: none; }
   .main-container { padding: 12px 12px 24px; }
   .scene-workspace { grid-template-columns: minmax(0, 1fr); }
   .zone-list { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(168px, 45vw); overflow-x: auto; padding: 2px 2px 8px; }

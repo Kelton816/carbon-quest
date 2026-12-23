@@ -3,7 +3,29 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-23（Muse，第二輪 10 項 bug 全修）
+最後更新：2026-12-23（Muse，第三輪 10 項 bug 全修）
+
+## 2026-12-23 第三輪十項 bug 全修（Shen 授權）
+
+1 手機 topbar ≤760px 不溢出：品牌 flex 可縮＋標題省略號、設定只留圖示、導覽三等分。
+2 表單 label 全關聯：調查表 htmlFor/id（每題唯一）、Scope3 判定 select aria-label、
+設定開關 aria-label；通勤群組標題改 span。
+3 /events 後端失敗捕捉回 JSON 502（前端佇列保留重試）；sessionCode 格式驗證
+（與 /ai-hint 同 pattern）、空 body/非陣列 events 回 400 不 500。
+4 數字格式錯誤區分空白：classifyNumericInput（blank/invalid/valid），格式錯誤明說
+「格式不正確」不說尚未填寫；嚴格十進位解析，0x10/0b10/Infinity 不當數字。
+5 重置場景保留 Scope3 firstScore/firstSubmittedAt/submissionCount 並記 scene_reset
+事件；換一位學生仍全清。
+6 事件佇列上限 500→2000、分批 500 送出、persist 容量滿退存最近一批；
+beacon 只移除本批事件、回 false 全保留，不再整批清空遺失未送事件。
+7 AI 成功快取存台灣日期，跨日不回舊 body（舊 aiUsage.used 不污染今日計數），
+跨日當新請求重新處理。
+8 換學生代碼寫後讀回驗證：失敗回實際舊代碼＋persisted=false，設定頁 role=alert
+明示，不顯示假代碼；getSessionCode 寫不進回 S-UNKNOWN。
+9 設定頁已通過數改 getPassedSources（與成果頁同定義：passed＋重驗答案）。
+10 死碼 IsometricSceneMap 刪除、three/@types/three 依賴移除；
+新增 public/favicon.svg＋index.html icon link，不再 favicon 404。
+驗證：`npm run verify` 956 項全過（新增 19 項，本地 stub 未調 Gemini）、tsc、build 通過。收集開關仍 OFF。
 
 ## 2026-12-23 第二輪十項 bug 全修（Shen 授權）
 

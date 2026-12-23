@@ -22,8 +22,8 @@ import { sanitizeSavedProgress } from '../src/services/progressSanitizer';
 import { requestHint } from '../src/services/hintProvider';
 import { answerFingerprint, entryFingerprint, isNewerSavedVersion, shouldConfirmAiReask } from '../src/contexts/GameContext';
 import { calculateSourceEmission, fixedUnitForSource } from '../src/engine/calculations/sourceCalculator';
-import { normalizeNumericInput, parseNumericInput } from '../src/services/numericInput';
-import { getSessionCode, isValidSessionCode } from '../src/services/eventLogger';
+import { classifyNumericInput, normalizeNumericInput, parseNumericInput } from '../src/services/numericInput';
+import { EVENT_BATCH_SIZE, MAX_PENDING_EVENTS, getSessionCode, isValidSessionCode, rotateSessionCode } from '../src/services/eventLogger';
 import { getUnitConversion, ALL_ACTIVITY_UNITS, unitOptionsForSource } from '../src/engine/unitConversion/unitConverter';
 import type { EmissionSourceDefinition, SceneState, SurveyEntryState } from '../src/types';
 import { buildFixedHintText, buildHintIssues } from '../src/services/aiTutorContext';
@@ -994,6 +994,110 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   check('理論二章未分類提示剩餘', theory7.includes('ch2CheckNotice') && theory7.includes('張未分類') && theory7.includes('檢查完成：答對'));
 }
 
+
+// 19. 2026-12-23 第三輪 10 項 bug 修復防回歸
+{
+  const fs8 = await import('node:fs');
+  const read8 = (f: string) => fs8.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const css8 = read8('src/styles/index.css');
+  const drawer8 = read8('src/components/survey/SurveyDrawer.tsx');
+  const ctx8 = read8('src/contexts/GameContext.tsx');
+  const ev8 = read8('src/services/eventLogger.ts');
+  const wk8 = read8('backend/worker.js');
+  const settings8 = read8('src/pages/Settings/SettingsPage.tsx');
+
+  // (1) 手機 topbar 不溢出：品牌可縮省略、設定只留圖示、導覽三等分
+  check('手機topbar品牌可縮', css8.includes('.brand { flex: 1 1 auto; min-width: 0; }') &&
+    css8.includes('text-overflow: ellipsis') && css8.includes('.settings-button span { display: none; }') &&
+    css8.includes('.nav-btn { flex: 1 1 0; min-width: 0;'));
+  // (2) 表單 label 關聯欄位
+  check('調查表label全關聯', (drawer8.match(/htmlFor=\{fid\(/g) ?? []).length >= 10 &&
+    !/<label>/.test(drawer8) && drawer8.includes("id={fid('activity')}") &&
+    read8('src/components/survey/Scope3View.tsx').includes('適用性判斷`') &&
+    settings8.includes('aria-label="教學引導"') && settings8.includes('aria-label="AI 助教"'));
+  // (3) /events 後端失敗 JSON 502 + sessionCode 格式驗證（stub DB，不調真 API）
+  {
+    const worker = (await import('../backend/worker.js')).default as {
+      fetch: (req: Request, env: Record<string, unknown>) => Promise<Response>;
+    };
+    const post8 = async (body: unknown, env: Record<string, unknown>) => {
+      const res = await worker.fetch(new Request('https://worker.test/events', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }), env);
+      return { status: res.status, body: await res.json() as Record<string, unknown> };
+    };
+    const badDb = { prepare: () => ({ bind: (...a: unknown[]) => a }),
+      batch: async () => { throw new Error('d1 down'); } };
+    const dbFail = await post8({ sessionCode: 'S-EVENTTEST', events: [{ type: 'a' }] },
+      { COLLECT_ENABLED: 'true', DB: badDb });
+    check('events後端失敗回JSON502', dbFail.status === 502 && dbFail.body.ok === false);
+    const badCode = await post8({ sessionCode: 'garbage!!', events: [{ type: 'a' }] },
+      { COLLECT_ENABLED: 'true', DB: badDb });
+    check('events假sessionCode回400', badCode.status === 400 && badCode.body.error === 'invalid sessionCode');
+    const nullBody = await post8(null, { COLLECT_ENABLED: 'true', DB: badDb });
+    check('events空body回400不500', nullBody.status === 400);
+    const noEvents = await post8({ sessionCode: 'S-EVENTTEST', events: 'x' },
+      { COLLECT_ENABLED: 'true', DB: badDb });
+    check('events非陣列回400', noEvents.status === 400);
+  }
+  // (4) 數字格式錯誤區分空白、嚴格解析
+  check('嚴格數字解析', classifyNumericInput('') === 'blank' && classifyNumericInput('  ') === 'blank' &&
+    classifyNumericInput('0x10') === 'invalid' && Number.isNaN(parseNumericInput('0x10')) &&
+    classifyNumericInput('0b10') === 'invalid' && classifyNumericInput('Infinity') === 'invalid' &&
+    classifyNumericInput('12a') === 'invalid' && parseNumericInput('1.5') === 1.5 &&
+    parseNumericInput('180,000') === 180000 && parseNumericInput('1e5') === 100000);
+  {
+    const badFmt = getIncompleteFields(gen, { ...correctEntry(gen), activityInput: '0x10' });
+    const blankFmt = getIncompleteFields(gen, { ...correctEntry(gen), activityInput: '' });
+    check('格式錯誤不說尚未填寫', badFmt.some((m) => m.label.includes('格式不正確')) &&
+      !badFmt.some((m) => m.label.includes('活動數據尚未填寫')) &&
+      blankFmt.some((m) => m.label === '活動數據尚未填寫'));
+    check('格式錯誤訊息明示', formatIncompleteAlert(badFmt).includes('格式不正確'));
+  }
+  // (5) 重置場景保留首次成績 + reset 事件
+  check('重置保留firstScore', ctx8.includes('firstScore: prev[scene].firstScore') &&
+    ctx8.includes("logEvent('scene_reset'") && ctx8.includes('preservedFirstScore'));
+  // (6) 事件佇列上限/分批/beacon 只刪本批
+  check('事件佇列上限提高分批', MAX_PENDING_EVENTS === 2000 && EVENT_BATCH_SIZE === 500 &&
+    ev8.includes('pending.slice(0, EVENT_BATCH_SIZE)') && ev8.includes('只移除本批送出的事件') &&
+    ev8.includes('sendBeacon 回 false'));
+  // (7) AI 成功快取跨日不回舊 used
+  check('AI快取存日期跨日失效', wk8.includes('cached.day === taipeiDayKey()') &&
+    wk8.includes('day: taipeiDayKey()') && wk8.includes('不回舊結果'));
+  // (8) 換學生代碼寫入失敗明示、不顯示假代碼
+  {
+    const store8 = new Map<string, string>([['carbon-quest-session-code', 'S-OLDCODE1']]);
+    (globalThis as Record<string, unknown>).localStorage = {
+      getItem: (k: string) => store8.get(k) ?? null,
+      setItem: () => { throw new Error('quota'); },
+      removeItem: (k: string) => { store8.delete(k); },
+    };
+    const failed = rotateSessionCode();
+    check('換代碼寫入失敗回舊碼明示', failed.persisted === false && failed.code === 'S-OLDCODE1');
+    store8.set('carbon-quest-session-code', '損壞!!');
+    check('代碼寫不進回UNKNOWN不造假', getSessionCode() === 'S-UNKNOWN');
+    (globalThis as Record<string, unknown>).localStorage = {
+      getItem: (k: string) => store8.get(k) ?? null,
+      setItem: (k: string, val: string) => { store8.set(k, val); },
+      removeItem: (k: string) => { store8.delete(k); },
+    };
+    const okRotate = rotateSessionCode();
+    check('換代碼成功讀回驗證', okRotate.persisted === true &&
+      store8.get('carbon-quest-session-code') === okRotate.code && isValidSessionCode(okRotate.code));
+    delete (globalThis as Record<string, unknown>).localStorage;
+    check('設定頁代碼失敗警告', settings8.includes('sessionCodeWarning') &&
+      settings8.includes('新匿名代碼寫入失敗') && settings8.includes('role="alert"'));
+  }
+  // (9) 設定頁已通過數用 getPassedSources
+  check('設定頁已通過定義一致', settings8.includes('getPassedSources(getSceneData(scene).sources, sceneStates[scene].entries)') &&
+    !settings8.includes("status === 'passed'"));
+  // (10) 死碼/three 依賴移除、favicon
+  check('死碼與three移除', !fs8.existsSync(process.cwd() + '/src/components/map/IsometricSceneMap.tsx') &&
+    !read8('package.json').includes('three'));
+  check('favicon存在', read8('index.html').includes('rel="icon"') &&
+    fs8.existsSync(process.cwd() + '/public/favicon.svg'));
+}
 
 console.log(failures === 0 ? '\n全部通過' : `\n${failures} 項失敗`);
 if (failures > 0) process.exit(1);

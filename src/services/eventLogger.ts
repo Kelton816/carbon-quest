@@ -43,17 +43,26 @@ export function getSessionCode(): string {
     if (isValidSessionCode(code)) return code;
     const fresh = newSessionCode();
     localStorage.setItem(SESSION_KEY, fresh);
-    return fresh;
+    // 寫後讀回驗證：寫不進去（隱私模式/容量滿）就回 S-UNKNOWN，
+    // 不回一個沒存下來的假代碼（每次呼叫還會換一個，計數全亂）。
+    return localStorage.getItem(SESSION_KEY) === fresh ? fresh : 'S-UNKNOWN';
   } catch {
     return 'S-UNKNOWN';
   }
+}
+
+export interface RotateSessionResult {
+  /** 實際生效的代碼（寫入失敗時是舊代碼或 S-UNKNOWN，不是沒存下的新碼） */
+  code: string;
+  /** 新代碼是否真的寫入並讀回驗證成功 */
+  persisted: boolean;
 }
 
 /**
  * 換一位學生／重新開始：產生新代碼，避免共用電腦把不同學生記成同一人。
  * 設定頁「換一位學生」按鈕會同時清除學習進度。
  */
-export function rotateSessionCode(): string {
+export function rotateSessionCode(): RotateSessionResult {
   if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
   // 世代 +1：進行中的舊學生 flush 回來時認得自己已過期，
   // 不會把新學生剛排入的事件一起刪掉或排舊重試。
@@ -61,15 +70,28 @@ export function rotateSessionCode(): string {
   flushing = false;
   retryDelayMs = 5000;
   const code = newSessionCode();
-  try {
-    localStorage.setItem(SESSION_KEY, code);
-    localStorage.removeItem(PENDING_KEY);
-  } catch {
-    // 忽略寫入失敗
-  }
   pending.length = 0;
-  return code;
+  try {
+    localStorage.removeItem(PENDING_KEY);
+    localStorage.setItem(SESSION_KEY, code);
+    // 寫後讀回驗證：失敗明示 persisted=false 並回實際舊代碼，
+    // 畫面不可顯示沒存下來的新代碼騙老師以為已換人。
+    if (localStorage.getItem(SESSION_KEY) === code &&
+        localStorage.getItem(PENDING_KEY) === null) {
+      return { code, persisted: true };
+    }
+  } catch { /* 落到失敗回報 */ }
+  let actual = 'S-UNKNOWN';
+  try {
+    const stored = localStorage.getItem(SESSION_KEY);
+    if (isValidSessionCode(stored)) actual = stored;
+  } catch { /* 讀不到就 S-UNKNOWN */ }
+  return { code: actual, persisted: false };
 }
+
+/** 待送佇列上限（舊 500 太低，整班離線累積會靜默丟最舊事件）與單批送出筆數。 */
+export const MAX_PENDING_EVENTS = 2000;
+export const EVENT_BATCH_SIZE = 500;
 
 const pending: LearningEvent[] = loadPending();
 let queueGeneration = 0;
@@ -85,7 +107,7 @@ function loadPending(): LearningEvent[] {
   try {
     const raw = localStorage.getItem(PENDING_KEY);
     const parsed = raw ? (JSON.parse(raw) as LearningEvent[]) : [];
-    return Array.isArray(parsed) ? parsed.slice(-500) : [];
+    return Array.isArray(parsed) ? parsed.slice(-MAX_PENDING_EVENTS) : [];
   } catch {
     return [];
   }
@@ -93,16 +115,22 @@ function loadPending(): LearningEvent[] {
 
 function persistPending(): void {
   try {
-    if (pending.length === 0) localStorage.removeItem(PENDING_KEY);
-    else localStorage.setItem(PENDING_KEY, JSON.stringify(pending.slice(-500)));
+    if (pending.length === 0) { localStorage.removeItem(PENDING_KEY); return; }
+    localStorage.setItem(PENDING_KEY, JSON.stringify(pending.slice(-MAX_PENDING_EVENTS)));
   } catch {
-    // 忽略寫入失敗
+    // 容量滿：退而只存最近一批，至少不整批遺失（記憶體佇列仍完整、會繼續送）。
+    try {
+      localStorage.setItem(PENDING_KEY, JSON.stringify(pending.slice(-EVENT_BATCH_SIZE)));
+    } catch { /* 連一批都存不下就靠記憶體佇列即時送出 */ }
   }
 }
 
 export function logEvent(type: string, detail: Record<string, unknown> = {}): void {
   if (!EVENT_COLLECTION_ENABLED) return;
   pending.push({ type, at: new Date().toISOString(), ...detail });
+  if (pending.length > MAX_PENDING_EVENTS) {
+    pending.splice(0, pending.length - MAX_PENDING_EVENTS);
+  }
   persistPending();
   void flushEvents();
 }
@@ -112,7 +140,7 @@ export async function flushEvents(): Promise<boolean> {
   if (!EVENT_COLLECTION_ENABLED || pending.length === 0 || flushing) return false;
   flushing = true;
   const generation = queueGeneration;
-  const batch = pending.slice(0, 500);
+  const batch = pending.slice(0, EVENT_BATCH_SIZE);
   const batchSessionCode = getSessionCode();
   try {
     const res = await fetch(EVENT_ENDPOINT, {
@@ -156,9 +184,16 @@ if (EVENT_COLLECTION_ENABLED && typeof window !== 'undefined') {
   window.addEventListener('pagehide', () => {
     if (pending.length === 0) return;
     try {
-      const body = JSON.stringify({ sessionCode: getSessionCode(), events: pending.slice(0, 500) });
+      const batch = pending.slice(0, EVENT_BATCH_SIZE);
+      const body = JSON.stringify({ sessionCode: getSessionCode(), events: batch });
+      // 只移除本批送出的事件：超過一批的其餘事件留在佇列下次送，
+      // 不可整批清空（舊寫法 >500 筆時未送的也一起被刪）。
+      // sendBeacon 回 false（瀏覽器拒收）就全部保留，下次開啟再送。
       if (navigator.sendBeacon(EVENT_ENDPOINT, new Blob([body], { type: 'application/json' }))) {
-        pending.length = 0;
+        const sent = new Set(batch);
+        for (let i = pending.length - 1; i >= 0; i -= 1) {
+          if (sent.has(pending[i])) pending.splice(i, 1);
+        }
         persistPending();
       }
     } catch {
