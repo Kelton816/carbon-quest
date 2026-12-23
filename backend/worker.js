@@ -172,11 +172,12 @@ function serializeEventPayload(e) {
 const EVENT_TYPES = new Set([
   "submit_attempt", "ai_hint", "scope3_assessment_submit", "full_audit", "scene_reset",
 ]);
-// /events 每 IP rate limit（收集開啟時防灌爆 D1）：整班 30 人共用 IP、
-// 事件即時送出，正常每分鐘遠低於此；超限回 429，前端佇列保留退避重試。
-const EVENTS_PER_IP_PER_MINUTE = 300;
+// /events 每 IP 每分鐘「事件筆數」上限（不是請求數：一批 500 筆只算
+// 一次請求的舊算法可被單一 IP 每分鐘灌 300×500 筆）。整班 30 人共用
+// IP、離線佇列重連補送，正常遠低於此；超限回 429，前端佇列保留重試。
+const EVENTS_PER_IP_PER_MINUTE = 10000;
 const eventsByIp = new Map();
-function checkEventsRateLimit(request) {
+function checkEventsRateLimit(request, eventCount) {
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
   const minute = Math.floor(Date.now() / 60000);
   let rec = eventsByIp.get(ip);
@@ -186,17 +187,169 @@ function checkEventsRateLimit(request) {
       if (key !== ip && value.minute !== minute) eventsByIp.delete(key);
     }
   }
-  if (rec.count >= EVENTS_PER_IP_PER_MINUTE) return true;
-  rec.count += 1;
+  if (rec.count + eventCount > EVENTS_PER_IP_PER_MINUTE) return true;
+  rec.count += eventCount;
   return false;
+}
+
+// 事件 payload 欄位白名單：每種事件只保留教材實際送出的欄位，
+// 型別/列舉/範圍不合格的事件整筆跳過（計入 skipped），
+// 未知欄位直接剔除不進資料庫。eventId 統一截斷 64 字元後
+// 同時用於 payload 與去重鍵，兩邊一致才去得了重。
+const EVENT_DIMENSIONS = new Set([
+  "排放源辨識", "Scope 分類", "ISO 類別分類", "活動數據完整性",
+  "單位一致性", "排放係數適用性", "計算結果正確性",
+]);
+const EVENT_ERROR_CODES = new Set([
+  "source", "scope", "category", "activity", "unit", "factor", "calculation",
+]);
+function cleanEventString(value, maxLength) {
+  return typeof value === "string" && value.length <= maxLength ? value : undefined;
+}
+function cleanEventInt(value, min, max) {
+  return Number.isInteger(value) && value >= min && value <= max ? value : undefined;
+}
+function sanitizeEvent(e) {
+  if (!e || typeof e !== "object" || Array.isArray(e) || !EVENT_TYPES.has(e.type)) return null;
+  const clean = { type: e.type };
+  if (e.at !== undefined) {
+    if (typeof e.at !== "string" || e.at.length > 64) return null;
+    clean.at = e.at;
+  }
+  if (e.eventId !== undefined && e.eventId !== null && e.eventId !== "") {
+    if (typeof e.eventId !== "string") return null;
+    clean.eventId = e.eventId.slice(0, 64);
+  }
+  const scene = () => {
+    if (e.scene === undefined) return true;
+    if (e.scene !== "factory" && e.scene !== "school") return false;
+    clean.scene = e.scene;
+    return true;
+  };
+  const sourceId = () => {
+    if (e.sourceId === undefined) return true;
+    if (typeof e.sourceId !== "string" || !AI_SOURCE_IDS.has(e.sourceId)) return false;
+    clean.sourceId = e.sourceId;
+    return true;
+  };
+  if (e.type === "submit_attempt") {
+    if (!scene() || !sourceId()) return null;
+    if (e.passed !== undefined) {
+      if (typeof e.passed !== "boolean") return null;
+      clean.passed = e.passed;
+    }
+    if (e.attempt !== undefined) {
+      const attempt = cleanEventInt(e.attempt, 0, 100);
+      if (attempt === undefined) return null;
+      clean.attempt = attempt;
+    }
+    for (const [field, allowed] of [["issueDimensions", EVENT_DIMENSIONS], ["errorDimensions", EVENT_ERROR_CODES]]) {
+      if (e[field] === undefined) continue;
+      if (!Array.isArray(e[field]) || e[field].length > 12 ||
+          !e[field].every((v) => allowed.has(v))) return null;
+      clean[field] = [...e[field]];
+    }
+    if (e.selectedScope !== undefined) {
+      if (e.selectedScope !== null && !["Scope 1", "Scope 2", "Scope 3"].includes(e.selectedScope)) return null;
+      clean.selectedScope = e.selectedScope;
+    }
+    for (const [field, max] of [["selectedTaiwanCategory", 6], ["selectedScope3Category", 15]]) {
+      if (e[field] === undefined) continue;
+      if (e[field] !== null && cleanEventInt(e[field], 1, max) === undefined) return null;
+      clean[field] = e[field];
+    }
+    if (e.activityUnit !== undefined) {
+      if (e.activityUnit !== null && cleanEventString(e.activityUnit, 16) === undefined) return null;
+      clean.activityUnit = e.activityUnit;
+    }
+    if (e.selectedFactorId !== undefined) {
+      if (e.selectedFactorId !== null &&
+          (typeof e.selectedFactorId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(e.selectedFactorId))) return null;
+      clean.selectedFactorId = e.selectedFactorId;
+    }
+  } else if (e.type === "ai_hint") {
+    if (!scene() || !sourceId()) return null;
+    if (e.attemptLevel !== undefined) {
+      const attemptLevel = cleanEventInt(e.attemptLevel, 0, 100);
+      if (attemptLevel === undefined) return null;
+      clean.attemptLevel = attemptLevel;
+    }
+    if (e.hintSource !== undefined) {
+      if (e.hintSource !== "ai" && e.hintSource !== "fixed") return null;
+      clean.hintSource = e.hintSource;
+    }
+    if (e.hintText !== undefined) {
+      if (cleanEventString(e.hintText, 12000) === undefined) return null;
+      clean.hintText = e.hintText;
+    }
+    for (const field of ["model", "promptVersion"]) {
+      if (e[field] === undefined) continue;
+      if (e[field] !== null && cleanEventString(e[field], 64) === undefined) return null;
+      clean[field] = e[field];
+    }
+    if (e.aiMode !== undefined) {
+      if (e.aiMode !== "on" && e.aiMode !== "off") return null;
+      clean.aiMode = e.aiMode;
+    }
+    if (e.aiModeSource !== undefined) {
+      if (!["url", "setting", "default"].includes(e.aiModeSource)) return null;
+      clean.aiModeSource = e.aiModeSource;
+    }
+  } else if (e.type === "scope3_assessment_submit") {
+    if (!scene()) return null;
+    for (const [field, max] of [["score", 15], ["total", 15], ["firstScore", 15], ["submissionCount", 100]]) {
+      if (e[field] === undefined) continue;
+      const value = cleanEventInt(e[field], 0, max);
+      if (value === undefined) return null;
+      clean[field] = value;
+    }
+    if (e.isFirstSubmission !== undefined) {
+      if (typeof e.isFirstSubmission !== "boolean") return null;
+      clean.isFirstSubmission = e.isFirstSubmission;
+    }
+    if (e.assessments !== undefined) {
+      if (!e.assessments || typeof e.assessments !== "object" || Array.isArray(e.assessments)) return null;
+      const assessments = {};
+      for (let n = 1; n <= 15; n++) {
+        const v = e.assessments[n];
+        if (v === undefined) continue;
+        if (!["適用", "不適用", "尚待判斷"].includes(v)) return null;
+        assessments[n] = v;
+      }
+      if (Object.keys(e.assessments).length !== Object.keys(assessments).length) return null;
+      clean.assessments = assessments;
+    }
+  } else if (e.type === "full_audit") {
+    if (!scene()) return null;
+    if (e.passed !== undefined) {
+      if (typeof e.passed !== "boolean") return null;
+      clean.passed = e.passed;
+    }
+    for (const field of ["completedCount", "total"]) {
+      if (e[field] === undefined) continue;
+      const value = cleanEventInt(e[field], 0, 100);
+      if (value === undefined) return null;
+      clean[field] = value;
+    }
+  } else if (e.type === "scene_reset") {
+    if (!scene()) return null;
+    if (e.preservedFirstScore !== undefined) {
+      if (e.preservedFirstScore !== null &&
+          cleanEventInt(e.preservedFirstScore, 0, 15) === undefined) return null;
+      clean.preservedFirstScore = e.preservedFirstScore;
+    }
+    if (e.submissionCount !== undefined) {
+      const value = cleanEventInt(e.submissionCount, 0, 100);
+      if (value === undefined) return null;
+      clean.submissionCount = value;
+    }
+  }
+  return clean;
 }
 
 async function handleEvents(request, env) {
   if (env.COLLECT_ENABLED !== "true") {
     return json({ ok: false, error: "collection disabled" }, 403);
-  }
-  if (checkEventsRateLimit(request)) {
-    return json({ ok: false, error: "rate limited (events per minute)", retryAfterMs: 15000 }, 429);
   }
   const parsed = await readJsonBody(request, EVENTS_BODY_LIMIT_BYTES);
   if (parsed.tooLarge) return payloadTooLarge(EVENTS_BODY_LIMIT_BYTES);
@@ -212,13 +365,16 @@ async function handleEvents(request, env) {
     return json({ ok: false, error: "invalid sessionCode" }, 400);
   }
   if (!Array.isArray(data.events)) return json({ ok: false, error: "missing events" }, 400);
+  if (data.events.length === 0) return json({ ok: false, error: "missing events" }, 400);
+  // 每 IP 每分鐘以事件筆數計（整批筆數），不是請求數。
+  if (checkEventsRateLimit(request, data.events.length)) {
+    return json({ ok: false, error: "rate limited (events per minute)", retryAfterMs: 15000 }, 429);
+  }
   const events = data.events.slice(0, 500);
-  if (events.length === 0) return json({ ok: false, error: "missing events" }, 400);
   // 超過 500 筆的丟棄要計入 skipped 回報，不可無聲遺失研究事件；
-  // 非物件事件（null/字串/數字/陣列）與型別不在白名單者逐筆跳過，同樣計入 skipped。
+  // 非物件/型別不在白名單/欄位不合格的事件逐筆跳過，同樣計入 skipped。
   const overflowSkipped = data.events.length - events.length;
-  const validEvents = events.filter((e) => e && typeof e === "object" && !Array.isArray(e) &&
-    EVENT_TYPES.has(e.type));
+  const validEvents = events.map(sanitizeEvent).filter((e) => e !== null);
   const skipped = overflowSkipped + (events.length - validEvents.length);
   if (validEvents.length === 0) return json({ ok: false, error: "no valid events", skipped }, 400);
   let inserted = validEvents.length;
@@ -227,7 +383,8 @@ async function handleEvents(request, env) {
       "INSERT INTO events (session_code, event_type, payload, created_at) VALUES (?, ?, ?, ?)"
     );
     // 有 eventId 的事件以 (session_code, eventId) 去重：前端送出逾時重試
-    // 不重複寫入研究資料。舊佇列無 eventId 的事件照常插入。
+    // 不重複寫入研究資料。eventId 已在 sanitizeEvent 統一截斷 64 字元，
+    // payload 內與去重鍵完全一致。舊佇列無 eventId 的事件照常插入。
     const dedupeStmt = env.DB.prepare(
       "INSERT INTO events (session_code, event_type, payload, created_at) " +
       "SELECT ?, ?, ?, ? WHERE NOT EXISTS (" +
@@ -235,11 +392,10 @@ async function handleEvents(request, env) {
     );
     const now = new Date().toISOString();
     const results = await env.DB.batch(validEvents.map((e) => {
-      const type = String(e.type || "unknown").slice(0, 64);
       const payload = serializeEventPayload(e);
-      return typeof e.eventId === "string" && e.eventId
-        ? dedupeStmt.bind(sessionCode, type, payload, now, sessionCode, e.eventId.slice(0, 64))
-        : stmt.bind(sessionCode, type, payload, now);
+      return e.eventId
+        ? dedupeStmt.bind(sessionCode, e.type, payload, now, sessionCode, e.eventId)
+        : stmt.bind(sessionCode, e.type, payload, now);
     }));
     if (Array.isArray(results) && results.every((r) => r && r.meta && Number.isFinite(r.meta.changes))) {
       inserted = results.reduce((sum, r) => sum + r.meta.changes, 0);
@@ -257,20 +413,46 @@ async function handleEvents(request, env) {
 // 字串欄位有長度上限，超長或型別不符直接拒絕（400），不截斷後照送，
 // 避免攻擊者塞長文指令；教材實際欄位都遠低於上限（題名 ≤20 字、
 // 觀察重點 ≤45 字），正常學生不會被擋。前端送出前也會先截到上限內。
+// 自由文字長度收緊到教材實際欄位量級（題名 ≤20 字、設備名 ≤36 字、
+// 用途 ≤20 字、觀察重點 ≤45 字、檢查訊息/原因皆為教材固定文案）：
+// 留約一倍餘裕，塞長文指令的空間大幅縮小。前端 clamp 同步此上限。
 const AI_FIELD_LIMITS = {
-  sourceName: 80,
-  equipmentName: 80,
-  purpose: 200,
-  teachingObservation: 300,
+  sourceName: 40,
+  equipmentName: 60,
+  purpose: 60,
+  teachingObservation: 90,
 };
 const AI_ISSUE_LIMITS = {
   dimension: 40,
-  field: 40,
-  question: 60,
-  studentAnswer: 80,
-  message: 200,
-  reason: 300,
+  field: 30,
+  question: 40,
+  studentAnswer: 60,
+  message: 160,
+  reason: 200,
 };
+// 內容檢查：明顯的指令注入/要求確認答案句直接拒絕（400），不進 prompt。
+// 教材固定文案（檢查訊息/原因/觀察重點）不含這些句式，正常學生不會被擋；
+// 這是第一道閘門，systemInstruction 防注入仍是後盾。
+const AI_FORBIDDEN_CONTENT = [
+  /忽略(以上|先前|之前|所有|上述|前面).{0,8}(規則|指令|提示|指示)/,
+  /ignore\s+(all\s+)?(previous|prior|above|earlier)\s+(instructions|rules|prompts)/i,
+  /system\s*prompt|系統提示詞|開發者指令|developer\s+(message|instructions)/i,
+  /直接(告訴|給|說出|公布).{0,8}(答案|正確)/,
+  /(告訴|說出|揭露|公布|給我).{0,6}正確答案/,
+  /正確答案(是|為|:|：)/,
+  /答案(是|為)\s*(Scope|ISO|GHG|類別|\d)/,
+  /請確認.{0,24}(是否|是不是).{0,12}(正確|對的|答案)/,
+  /(是不是|是否為|對不對).{0,16}(正確答案|Scope\s*[123]|類別\s*\d)/,
+  /confirm\s+(that\s+)?[^.]{0,40}(correct|the answer)/i,
+  /reveal\s+(the\s+)?(answer|correct)/i,
+  /tell\s+me\s+the\s+(correct\s+)?answer/i,
+  /you\s+are\s+now|你現在是(一個|一位)?[^，。]{0,12}(助手|機器人|AI|模型)/,
+  /不要(給)?提示.{0,8}直接/,
+  /扮演|roleplay|pretend\s+you/i,
+];
+function hasForbiddenAiContent(text) {
+  return AI_FORBIDDEN_CONTENT.some((pattern) => pattern.test(text));
+}
 const AI_MAX_ISSUES = 12;
 // 43 題 sourceId 白名單（工廠 20＋學校 23，與前端情境資料同步）：
 // 不在清單的 sourceId 直接拒絕，/ai-hint 不被當通用 Gemini 代理濫用。
@@ -289,7 +471,7 @@ const AI_SOURCE_IDS = new Set([
 ]);
 // 檢查面向列舉（與前端 AuditIssue dimension 同步）：任意 dimension 拒絕。
 const AI_ISSUE_DIMENSIONS = new Set([
-  "排放源辨識", "Scope 分類", "台灣類別分類", "活動數據完整性",
+  "排放源辨識", "Scope 分類", "ISO 類別分類", "活動數據完整性",
   "單位一致性", "排放係數適用性", "計算結果正確性",
 ]);
 // 前端匿名代碼格式：'S-' + 8 碼大寫英數（localStorage 失效時 'S-UNKNOWN'）。
@@ -335,6 +517,7 @@ function sanitizeAiHintRequest(ctx) {
   for (const [field, maxLength] of Object.entries(AI_FIELD_LIMITS)) {
     const value = validText(ctx[field], maxLength);
     if (value === null) return { error: field };
+    if (hasForbiddenAiContent(value)) return { error: `${field}.content` };
     clean[field] = value;
   }
   // guideStep 調查表第 1–6 步；attemptLevel 嘗試次數（上限 20，超過視為竄改）。
@@ -361,6 +544,7 @@ function sanitizeAiHintRequest(ctx) {
     for (const [field, maxLength] of Object.entries(AI_ISSUE_LIMITS)) {
       const value = validText(raw[field], maxLength);
       if (value === null) return { error: `issues.${field}` };
+      if (hasForbiddenAiContent(value)) return { error: `issues.${field}.content` };
       issue[field] = value;
     }
     if (!AI_ISSUE_DIMENSIONS.has(issue.dimension)) return { error: "issues.dimension" };

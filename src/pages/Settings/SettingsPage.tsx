@@ -52,8 +52,10 @@ export const SettingsPage: React.FC = () => {
     setAiMode(next);
   };
   const startNewStudent = () => {
-    resetForNewStudent();
+    // 先輪換代碼再重置：resetForNewStudent 會把 GameContext 認得的
+    // session 代碼更新為新代碼，之後雙分頁合併才認得是同一位新學生。
     const rotated = rotateSessionCode();
+    resetForNewStudent();
     sessionCodeRef.current = rotated.code;
     setSessionCode(rotated.code);
     // 新代碼寫入失敗明示：畫面顯示的是實際舊代碼，不可假裝已換人。

@@ -85,7 +85,7 @@ const FACTORY_DIAG_NODES = [
     y: 195,
     cat: '其他間接排放活動',
     scope: 'Scope 3',
-    detail: '交由第三方合格焚化廠處理，屬 Scope 3 類別 5（營運產生的廢棄物）。',
+    detail: '交由第三方合格焚化廠處理，屬 GHG Protocol Scope 3 類別 5（營運產生的廢棄物）。',
   },
 ];
 
@@ -433,7 +433,7 @@ export const TheoryPage: React.FC = () => {
                 涵蓋組織上下游價值鏈中，非屬 Scope 1、2 的其他間接排放（GHG Protocol 共 15 類）。
               </p>
               <div style={{ fontSize: 13, color: 'var(--amber)', background: 'var(--amber-light)', padding: '8px 10px', borderRadius: 8 }}>
-                <strong>法規提醒：</strong>台灣法定強制盤查並非對所有組織統一要求所有 Scope 3 類別，應依組織實際活動與邊界判定適用性。
+                <strong>法規提醒：</strong>台灣法定強制盤查並非對所有組織統一要求所有 GHG Protocol Scope 3 類別，應依組織實際活動與邊界判定適用性。
               </div>
             </div>
           </div>

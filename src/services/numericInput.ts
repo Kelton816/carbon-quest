@@ -56,3 +56,27 @@ export function formatNumberForDisplay(value: number, maximumFractionDigits = 4)
   }
   return value.toLocaleString(undefined, { maximumFractionDigits });
 }
+
+/**
+ * 數值指紋正規化：1000／1000.0／1e3／+1000／01000／1,000 都是同一個數，
+ * 指紋必須相同，否則改寫法重送就能繞過同答案連送防護、刷提示層級。
+ * 格式錯誤原樣保留（與正確寫法不同指紋，學生改對格式可再送）；
+ * 空白回空字串。toPrecision(12) 吸收等值單位換算的浮點誤差
+ * （如 0.5 t 與 500 kg 換算到基準單位後指紋一致）。
+ */
+export function canonicalNumericString(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const normalized = normalizeNumericInput(raw);
+  if (normalized === '') return '';
+  if (classifyNumericInput(raw) !== 'valid') return normalized;
+  const value = Number(normalized);
+  if (value === 0) return '0';
+  return Number(value.toPrecision(12)).toString();
+}
+
+/** 已是正規化數值字串的量再正規化（等值單位換算後用）。 */
+export function canonicalNumberValue(value: number): string {
+  if (!Number.isFinite(value)) return String(value);
+  if (value === 0) return '0';
+  return Number(value.toPrecision(12)).toString();
+}

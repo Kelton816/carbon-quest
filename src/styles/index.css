@@ -938,8 +938,10 @@ textarea {
 .area-step > .area-step-track { display: block; grid-row: auto; align-self: end; width: 100%; height: 3px; border-radius: 999px; background: #e4ece5; }
 .area-step-track i { display: block; height: 100%; border-radius: inherit; background: #39a676; transition: width .25s ease; }
 .area-step.done .area-step-track { background: #d5eadc; }
-.area-workspace { display: grid; grid-template-columns: minmax(330px, 1fr) minmax(0, 1.3fr); gap: 18px; align-items: start; }
-.area-reference-column { display: grid; gap: 11px; min-width: 0; }
+.area-workspace { display: grid; grid-template-columns: minmax(330px, 1fr) minmax(0, 1.3fr); gap: 18px; align-items: stretch; }
+/* 左欄撐滿列高（align-items: stretch + height: 100%），AI 面板 sticky 才有可黏的高度；
+   只靠 align-items: start 時左欄高度等於內容，sticky 完全不動。 */
+.area-reference-column { display: flex; flex-direction: column; gap: 11px; min-width: 0; height: 100%; align-self: stretch; }
 .area-reference-column .zone-illustration { min-height: 150px; max-height: 210px; aspect-ratio: 2.05; border-radius: 13px; box-shadow: 0 7px 18px #365b4d14; }
 .area-reference-card { min-width: 0; padding: 13px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 .area-reference-card h4, .area-source-picker-heading h4 { margin: 0 0 9px; color: var(--primary); font-size: 14px; }
@@ -953,7 +955,7 @@ textarea {
 .area-context-card summary { color: var(--primary); cursor: pointer; font-weight: 650; }
 .area-observation-note { display: flex; gap: 7px; align-items: flex-start; margin-top: 10px; padding: 9px; border-radius: 9px; color: #765628; background: #fff8e8; font-size: 12px; line-height: 1.5; }
 .area-observation-note svg { flex: 0 0 auto; margin-top: 1px; }
-.area-task-column { display: grid; min-width: 0; gap: 11px; }
+.area-task-column { display: grid; min-width: 0; gap: 11px; align-self: start; }
 .area-source-picker-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .area-source-picker-heading h4 { margin: 0; }
 .area-source-picker-heading span { color: var(--text-muted); font-size: 12px; }
@@ -1065,10 +1067,10 @@ h1, h2, h3, h4, .badge, .btn, .nav-btn, label { word-break: keep-all; }
   .drawer-footer .btn { flex: 1 1 140px; }
   .area-reference-card dl > div { grid-template-columns: minmax(76px, 32%) minmax(0, 1fr); }
   .area-option-copy strong, .area-option-copy small { white-space: normal; overflow-wrap: break-word; }
-  /* 區域盤查手機版表單優先：填表欄在插圖/背景/AI 面板之前，插圖縮小 */
-  .area-workspace { grid-template-columns: minmax(0, 1fr); }
-  .area-task-column { order: 1; }
-  .area-reference-column { order: 2; }
+  /* 手機 order 只由上方 @media (max-width: 760px) 單一定義
+     （已知資料 1、AI 2、表單 3、插圖 4、背景 5）；此處不可再覆寫
+     order，否則表單與已知資料同 order、順序被 DOM 位置決定而錯亂。
+     這裡只縮小插圖、取消 sticky。 */
   .area-reference-column .zone-illustration { min-height: 0; max-height: 150px; aspect-ratio: 2.4; }
   .ai-tutor-panel { position: static; }
 }

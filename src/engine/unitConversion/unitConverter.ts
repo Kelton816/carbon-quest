@@ -32,6 +32,11 @@ export const ALL_ACTIVITY_UNITS = [
   'g', 'mL', 'm',
 ];
 
+/** 單位所屬類別與換算到基準單位的倍數（指紋等值正規化用）。 */
+export function unitFamilyBase(unit: string): { family: string; toBase: number } | null {
+  return UNIT_FAMILIES[unit.trim()] ?? null;
+}
+
 export function unitOptionsForSource(sourceId: string): string[] {
   let hash = 0;
   for (const ch of sourceId) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;

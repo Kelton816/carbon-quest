@@ -9,6 +9,31 @@ import React from 'react';
 // 回應 Esc/Tab 焦點陷阱，不可一次 Esc 把抽屜和 modal 全關。
 const dialogStack: object[] = [];
 
+/**
+ * 焦點陷阱目標計算（純函式，可單獨驗證）：
+ * - Shift+Tab 在第一個元素、對話框容器本身（開啟時焦點落在容器，
+ *   不在可聚焦清單內）、或焦點已在框外時，回到最後一個元素——
+ *   不可逃逸到背景頁面。
+ * - Tab 在最後一個元素或框外時，回到第一個元素。
+ * 回傳要聚焦的索引；null 表示不攔截（框內正常移動）。
+ */
+export function trapTabTargetIndex(options: {
+  shiftKey: boolean;
+  itemCount: number;
+  activeIndex: number;
+  activeIsContainer: boolean;
+  activeInsideContainer: boolean;
+}): number | null {
+  const { shiftKey, itemCount, activeIndex, activeIsContainer, activeInsideContainer } = options;
+  if (itemCount === 0) return null;
+  if (shiftKey) {
+    if (activeIsContainer || !activeInsideContainer || activeIndex <= 0) return itemCount - 1;
+    return null;
+  }
+  if (!activeInsideContainer || activeIndex === itemCount - 1) return 0;
+  return null;
+}
+
 export function useDialogA11y(
   open: boolean,
   onClose: () => void,
@@ -49,14 +74,17 @@ export function useDialogA11y(
       if (event.key !== 'Tab') return;
       const items = focusables();
       if (items.length === 0) return;
-      const firstEl = items[0];
-      const lastEl = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === firstEl) {
+      const active = document.activeElement as HTMLElement | null;
+      const targetIndex = trapTabTargetIndex({
+        shiftKey: event.shiftKey,
+        itemCount: items.length,
+        activeIndex: active ? items.indexOf(active) : -1,
+        activeIsContainer: !!container && active === container,
+        activeInsideContainer: !!container && !!active && container.contains(active),
+      });
+      if (targetIndex !== null) {
         event.preventDefault();
-        lastEl.focus();
-      } else if (!event.shiftKey && document.activeElement === lastEl) {
-        event.preventDefault();
-        firstEl.focus();
+        items[targetIndex].focus();
       }
     };
     document.addEventListener('keydown', onKeyDown, true);

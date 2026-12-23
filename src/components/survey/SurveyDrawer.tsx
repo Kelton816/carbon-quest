@@ -94,15 +94,23 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
   // 明說已截斷，不讓學生以為整串都進去了、判分卻莫名不符。
   const handleNumericPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     const text = e.clipboardData.getData('text');
-    if (text.length > 32) {
-      window.alert(`貼上的內容有 ${text.length} 個字元，超過欄位上限 32 個字元，只會保留前 32 個字元（已截斷）。請確認數值是否完整。`);
+    // 以貼上後的實際長度判斷：欄位已有內容、只選取一部分取代時，
+    // 貼上文字本身未超 32 字元也可能被截斷，提示數字要正確。
+    const input = e.currentTarget;
+    const selectionLength = (input.selectionEnd ?? 0) - (input.selectionStart ?? 0);
+    const resultLength = input.value.length - selectionLength + text.length;
+    if (resultLength > 32) {
+      window.alert(`貼上後會有 ${resultLength} 個字元，超過欄位上限 32 個字元，只會保留前 32 個字元（已截斷）。請確認數值是否完整。`);
     }
   };
-  // Enter 提交：在輸入欄/下拉按 Enter 等同按「提交並檢查此項目」。
+  // Enter 提交：只在數字輸入欄按 Enter 等同按「提交並檢查此項目」。
+  // IME 組字中（注音/拼音選字）的 Enter 是確認組字，不可提交；
+  // 下拉選單與勾選框的 Enter 是選取/勾選操作，也不可提交。
   const handleFormKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'Enter') return;
-    const tag = (e.target as HTMLElement).tagName;
-    if (tag === 'INPUT' || tag === 'SELECT') {
+    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+    const target = e.target as HTMLElement;
+    if (target.tagName === 'INPUT' && (target as HTMLInputElement).type === 'text') {
       e.preventDefault();
       handleSubmit();
     }
@@ -141,7 +149,7 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
             <div style={{ fontWeight: 700, color: 'var(--primary)', marginBottom: 4 }}>已知調查資料（請依此填寫）</div>
             <div><strong>用途：</strong>{source.purpose}</div>
             <div><strong>能源／燃料／物質：</strong>{source.energyOrFuelType}</div>
-            <div><strong>數量：</strong>{source.quantity} {source.quantityUnit}</div>
+            <div><strong>數量：</strong>{source.quantity} {formatUnitLabel(source.quantityUnit)}</div>
             <div><strong>原始活動數據：</strong>{source.rawActivityValue.toLocaleString()} {formatUnitLabel(source.rawActivityUnit)}</div>
             <div style={{ marginTop: 4, color: 'var(--blue)' }}><strong>數據說明：</strong>{source.knownDataSummary}</div>
             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>來源：{source.dataSourceNote}</div>
@@ -188,7 +196,7 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
               }
             >
               <option value="">-- 請自行判斷選擇 --</option>
-              <option value="Scope 1">Scope 1（範疇一：直接溫室氣體排放與移除）</option>
+              <option value="Scope 1">Scope 1（範疇一：直接排放）</option>
               <option value="Scope 2">Scope 2（範疇二：輸入能源間接排放）</option>
               <option value="Scope 3">Scope 3（範疇三：其他間接／價值鏈排放）</option>
             </select>
@@ -213,7 +221,7 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
               <option value="">-- 請自行判斷選擇 --</option>
               {TAIWAN_CATEGORIES.map((c) => (
                 <option key={c.number} value={c.number}>
-                  類別 {c.number}：{c.nameZh}
+                  ISO 類別 {c.number}：{c.nameZh}
                 </option>
               ))}
             </select>
@@ -226,7 +234,7 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
 
           {entry.selectedScope === 'Scope 3' && (
             <div className="form-group">
-              <label htmlFor={fid('scope3-category')}>GHG Protocol Scope 3 類別（範疇三價值鏈 15 類）</label>
+              <label htmlFor={fid('scope3-category')}>GHG Protocol Scope 3 類別（範疇三價值鏈 15 類，依編號順序：類別 1–8 上游、類別 9–15 下游）</label>
               <select
                 id={fid('scope3-category')}
                 className="form-control"
@@ -240,7 +248,7 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
                 <option value="">-- 請選擇對應類別 --</option>
                 {SCOPE3_CATEGORIES.map((c) => (
                   <option key={c.number} value={c.number}>
-                    GHG Protocol 類別 {c.number}：{c.nameZh}（{c.nameEn}）
+                    GHG Protocol 類別 {c.number}（{c.number <= 8 ? '上游' : '下游'}）：{c.nameZh}（{c.nameEn}）
                   </option>
                 ))}
               </select>

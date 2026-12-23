@@ -3,7 +3,7 @@
 `worker.js` 是教材的小後端，部署在 Cloudflare Worker `carbon-quest-events`：
 
 - `POST /ai-hint`：AI 助教代理，呼叫 Google Gemini。只接收匿名 session 代碼、43 題白名單內的題目 id、題目/設備名稱、用途、觀察重點、引導步驟、嘗試次數與檢查問題（面向須在七大面向列舉內、issues 不可為空），**不接收正確答案**，不在白名單的題目直接拒絕、不當通用代理；系統提示（版本見 `PROMPT_VERSION`）限定只給提示、不給答案。回傳提示文字、模型名稱與提示詞版本，供前端事件紀錄使用。
-- `POST /events`：研究事件回收，寫入 D1 資料庫 `carbon-quest-events`。只收事件型別白名單（`submit_attempt`／`ai_hint`／`scope3_assessment_submit`／`full_audit`／`scene_reset`），每 IP 每分鐘 300 次請求上限（超限 429，前端佇列退避重試）。環境變數 `COLLECT_ENABLED` 不是 `"true"` 時一律拒絕（目前關閉）。
+- `POST /events`：研究事件回收，寫入 D1 資料庫 `carbon-quest-events`。只收事件型別白名單（`submit_attempt`／`ai_hint`／`scope3_assessment_submit`／`full_audit`／`scene_reset`）且每種事件只保留欄位白名單內的欄位（未知欄位剔除、型別/列舉不合格整筆跳過），每 IP 每分鐘 10,000 筆事件上限（以筆數計、不是請求數；超限 429，前端佇列退避重試）。`/ai-hint` 自由文字欄位有收緊的長度上限與內容檢查，明顯的指令注入/要求確認答案句直接拒絕。環境變數 `COLLECT_ENABLED` 不是 `"true"` 時一律拒絕（目前關閉）。
 - `GET /health`：健康檢查，回報收集開關、AI 是否已設定、提示詞版本。
 
 ## 金鑰與綁定（不在程式碼裡）

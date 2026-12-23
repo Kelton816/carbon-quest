@@ -33,7 +33,7 @@ import {
   regionalSourcesForZone,
 } from '../engine/inventoryAudit/inventoryAuditor';
 import { normalizeNumericInput } from './numericInput';
-import { answerFingerprint } from './entryFingerprint';
+import { answerFingerprint, isValidAnswerFingerprint } from './entryFingerprint';
 
 export { normalizeNumericInput };
 
@@ -48,6 +48,14 @@ export interface Scope3SubmissionState {
   firstSubmittedAt?: string;
   lastSubmittedAt?: string;
   submittedAssessments: Record<number, Scope3AssessmentValue> | null;
+  /** 重置場景保留首次成績的獨立欄位：快照清空後，firstScore 只在
+   * 此欄位存在且分數/次數/時間與 firstScore 完全核對一致時才保留；
+   * 無快照又無此欄位的 firstScore 一律不保留（竄改/損壞）。 */
+  resetPreserved?: {
+    score: number;
+    firstSubmittedAt?: string;
+    submissionCount: number;
+  } | null;
 }
 
 export interface TheoryMemoryState {
@@ -91,6 +99,7 @@ export function createEmptyScope3Submission(): Scope3SubmissionState {
     lastScore: null,
     submissionCount: 0,
     submittedAssessments: null,
+    resetPreserved: null,
   };
 }
 
@@ -101,6 +110,7 @@ export function createEmptySceneState(): SceneState {
     zoneAudits: {},
     inventoryAudit: null,
     selectedScope3Assessments: {},
+    inventoryAuditSnapshot: null,
   };
 }
 
@@ -114,7 +124,7 @@ const NUMERIC_ENTRY_FIELDS = [
 
 const SOURCE_CATEGORIES = ['固定燃燒', '移動燃燒', '製程排放', '逸散排放', '外購電力', '外購蒸汽', '價值鏈排放'];
 const SCOPES = ['Scope 1', 'Scope 2', 'Scope 3'];
-const ISSUE_DIMENSIONS = ['排放源辨識', 'Scope 分類', '台灣類別分類', '活動數據完整性', '單位一致性', '排放係數適用性', '計算結果正確性'];
+const ISSUE_DIMENSIONS = ['排放源辨識', 'Scope 分類', 'ISO 類別分類', '活動數據完整性', '單位一致性', '排放係數適用性', '計算結果正確性'];
 const ASSESSMENT_VALUES = ['適用', '不適用', '尚待判斷'];
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -159,7 +169,7 @@ function sanitizeFeedback(raw: unknown): FeedbackResult | undefined {
     solutionSteps: Array.isArray(raw.solutionSteps)
       ? raw.solutionSteps.slice(0, 50).filter((s): s is string => typeof s === 'string').map((s) => s.slice(0, 1000))
       : undefined,
-    attemptLevel: cleanInt(raw.attemptLevel, 0, 10000) ?? 0,
+    attemptLevel: cleanInt(raw.attemptLevel, 0, 100) ?? 0,
   };
 }
 
@@ -183,15 +193,23 @@ function sanitizeEntry(raw: unknown, sourceId: string): SurveyEntryState | null 
     answerInput: cleanString(raw.answerInput, 64),
     gasTypeInput: cleanString(raw.gasTypeInput, 64),
     isIncluded: raw.isIncluded === true,
-    attempts: cleanInt(raw.attempts, 0, 10000) ?? 0,
-    lastCheckedAt: typeof raw.lastCheckedAt === 'string' ? raw.lastCheckedAt.slice(0, 64) : undefined,
+    // attempts 上限合理化（100 次已遠超提示分層所需）且必須有提交紀錄：
+    // 無有效 lastSubmittedFingerprint 的 attempts>0 是竄改/損壞，不保留，
+    // 不能靠改 attempts 直接解鎖提示層級/解題步驟。
+    attempts: isValidAnswerFingerprint(raw.lastSubmittedFingerprint) &&
+        Number.isInteger(raw.attempts) && (raw.attempts as number) > 0
+      ? Math.min(100, raw.attempts as number) : 0,
+    lastCheckedAt: typeof raw.lastCheckedAt === 'string' &&
+        /^(\d{4}\/\d{2}\/\d{2}|\d{4}-\d{2}-\d{2}T)/.test(raw.lastCheckedAt)
+      ? raw.lastCheckedAt.slice(0, 64) : undefined,
     status: ['pending', 'draft', 'error', 'passed'].includes(raw.status as string)
       ? (raw.status as SurveyEntryState['status']) : 'draft',
     feedback: sanitizeFeedback(raw.feedback),
-    lastSubmittedFingerprint: typeof raw.lastSubmittedFingerprint === 'string'
-      ? raw.lastSubmittedFingerprint.slice(0, 1000) : undefined,
-    passedFingerprint: typeof raw.passedFingerprint === 'string'
-      ? raw.passedFingerprint.slice(0, 1000) : undefined,
+    // 指紋格式驗證：不是合法指紋結構的字串一律丟棄，不可信任。
+    lastSubmittedFingerprint: isValidAnswerFingerprint(raw.lastSubmittedFingerprint)
+      ? raw.lastSubmittedFingerprint : undefined,
+    passedFingerprint: isValidAnswerFingerprint(raw.passedFingerprint)
+      ? raw.passedFingerprint : undefined,
   };
   for (const field of NUMERIC_ENTRY_FIELDS) {
     entry[field] = normalizeNumericInput(entry[field]);
@@ -215,18 +233,33 @@ function sanitizeScope3Submission(
     }
     if (SCOPE3_CATEGORIES.some((cat) => !snapshot![cat.number])) snapshot = null;
   }
+  // 重置保留的獨立欄位核對：分數/次數/時間須與 firstScore 完全一致。
+  const preservedRaw = isRecord(raw.resetPreserved) ? raw.resetPreserved : null;
+  const preservedScore = preservedRaw ? cleanInt(preservedRaw.score, 0, 15) : null;
+  const preservedCount = preservedRaw ? cleanInt(preservedRaw.submissionCount, 1, 100) : null;
+  const preservedAt = preservedRaw && typeof preservedRaw.firstSubmittedAt === 'string'
+    ? preservedRaw.firstSubmittedAt.slice(0, 64) : undefined;
+  const rawFirstScore = cleanInt(raw.firstScore, 0, 15);
+  const rawCount = cleanInt(raw.submissionCount, 0, 100) ?? 0;
+  const rawFirstAt = typeof raw.firstSubmittedAt === 'string'
+    ? raw.firstSubmittedAt.slice(0, 64) : undefined;
+  const preservedMatches = preservedScore !== null && preservedCount !== null &&
+    preservedScore === rawFirstScore && preservedCount === rawCount &&
+    (preservedAt ?? undefined) === (rawFirstAt ?? undefined);
+  const resetPreserved = preservedMatches
+    ? { score: preservedScore!, firstSubmittedAt: preservedAt, submissionCount: preservedCount! }
+    : null;
   if (!snapshot) {
-    // 重置場景後快照為 null，但首次成績必須保留（刷新不可抹除）：
-    // 只保留 firstScore/firstSubmittedAt/submissionCount，送出狀態回到未送出，
-    // 重做後 submitScope3Assessments 以 firstScore 非 null 認定非首次、不覆寫。
-    const keptCount = cleanInt(raw.submissionCount, 0, 10000) ?? 0;
-    // submissionCount=0 卻有 firstScore 是竄改/損壞（從未送出不可能有首次成績），不保留。
+    // 無送出快照時 firstScore 一律不保留——唯一例外是重置場景寫入的
+    // 獨立保留欄位且核對一致（刷新不可抹除首次成績，但竄改一個
+    // firstScore 數字不能冒充首次成績）。
+    if (!resetPreserved) return empty;
     return {
       ...empty,
-      firstScore: keptCount > 0 ? cleanInt(raw.firstScore, 0, 15) : null,
-      firstSubmittedAt: keptCount > 0 && typeof raw.firstSubmittedAt === 'string'
-        ? raw.firstSubmittedAt.slice(0, 64) : undefined,
-      submissionCount: keptCount,
+      firstScore: resetPreserved.score,
+      firstSubmittedAt: resetPreserved.firstSubmittedAt,
+      submissionCount: resetPreserved.submissionCount,
+      resetPreserved,
     };
   }
   const expected = (cat: (typeof SCOPE3_CATEGORIES)[number]) =>
@@ -235,24 +268,24 @@ function sanitizeScope3Submission(
   const matchesCurrent = SCOPE3_CATEGORIES.every(
     (cat) => currentAssessments[cat.number] === snapshot![cat.number]
   );
-  const firstScore = cleanInt(raw.firstScore, 0, 15);
-  const submissionCount = cleanInt(raw.submissionCount, 0, 10000) ?? 1;
+  const firstScore = rawFirstScore;
+  const submissionCount = rawCount === 0 ? 1 : rawCount;
   const lastScore = cleanInt(raw.lastScore, 0, 15);
   // 分數與快照核對不一致（lastScore 應等於快照重算分數；只送出 1 次時
   // firstScore 也應等於快照分數；有快照卻 submissionCount=0 亦然）：
-  // 視為竄改，丟棄送出快照與不一致分數，要求重新送出；
-  // 送出多次的 firstScore 無法由目前快照核對，保留不覆寫。
-  const scoreMismatch = submissionCount === 0 ||
+  // 視為竄改，丟棄送出快照要求重新送出；快照丟棄後 firstScore 同樣
+  // 只在重置保留欄位核對一致時才保留，其餘一律不保留。
+  const scoreMismatch = rawCount === 0 ||
     (lastScore !== null && lastScore !== snapshotScore) ||
     (submissionCount === 1 && firstScore !== null && firstScore !== snapshotScore);
   if (scoreMismatch) {
     return {
       ...empty,
-      needsResubmit: submissionCount > 0,
-      firstScore: submissionCount > 1 ? firstScore : null,
-      firstSubmittedAt: submissionCount > 1 && typeof raw.firstSubmittedAt === 'string'
-        ? raw.firstSubmittedAt.slice(0, 64) : undefined,
-      submissionCount,
+      needsResubmit: rawCount > 0,
+      firstScore: resetPreserved ? resetPreserved.score : null,
+      firstSubmittedAt: resetPreserved?.firstSubmittedAt,
+      submissionCount: resetPreserved ? resetPreserved.submissionCount : 0,
+      resetPreserved,
     };
   }
   return {
@@ -262,9 +295,10 @@ function sanitizeScope3Submission(
     firstScore: firstScore ?? snapshotScore,
     lastScore: snapshotScore,
     submissionCount,
-    firstSubmittedAt: typeof raw.firstSubmittedAt === 'string' ? raw.firstSubmittedAt.slice(0, 64) : undefined,
+    firstSubmittedAt: rawFirstAt,
     lastSubmittedAt: typeof raw.lastSubmittedAt === 'string' ? raw.lastSubmittedAt.slice(0, 64) : undefined,
     submittedAssessments: snapshot,
+    resetPreserved: null,
   };
 }
 
@@ -378,6 +412,34 @@ function sanitizeSceneState(
       if (consistent) {
         state.inventoryAudit = { ...recomputed, checkedAt: inv.checkedAt.slice(0, 64) };
       }
+    }
+  }
+
+  // 整本稽核指紋快照：逐題指紋格式驗證、Scope 3 判斷列舉驗證；
+  // 快照本身不含稽核結論，恢復時以現行判分重算，不信任存檔結論。
+  const snapRaw = raw.inventoryAuditSnapshot;
+  if (isRecord(snapRaw) && isRecord(snapRaw.fingerprints) &&
+      typeof snapRaw.checkedAt === 'string') {
+    const fingerprints: Record<string, string> = {};
+    for (const source of sources) {
+      const fp = snapRaw.fingerprints[source.id];
+      if (isValidAnswerFingerprint(fp)) fingerprints[source.id] = fp;
+    }
+    const snapAssessments: SceneState['selectedScope3Assessments'] = {};
+    if (isRecord(snapRaw.scope3Assessments)) {
+      for (const cat of SCOPE3_CATEGORIES) {
+        const v = snapRaw.scope3Assessments[cat.number];
+        if (ASSESSMENT_VALUES.includes(v as string)) {
+          snapAssessments[cat.number] = v as Scope3AssessmentValue;
+        }
+      }
+    }
+    if (Object.keys(fingerprints).length > 0) {
+      state.inventoryAuditSnapshot = {
+        fingerprints,
+        scope3Assessments: snapAssessments,
+        checkedAt: snapRaw.checkedAt.slice(0, 64),
+      };
     }
   }
 

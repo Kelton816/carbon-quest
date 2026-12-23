@@ -101,11 +101,15 @@ export function auditZone(
         sourceName: src.name,
         message: `遺漏排放源：「${src.name}」尚未進行調查。`,
         reason: `區域「${zone.name}」的預期排放源清單包含此項目，不可遺漏。`,
-        suggestion: `請點擊「${src.equipmentName || src.name}」並填寫調查表完成盤查。`,
+        // 第一次（尚未提交）不顯示建議文字，遵守提示分層。
+        suggestion: '',
       });
     } else {
       const entry = sceneState.entries[src.id];
-      const subIssues = entry?.feedback?.issues ?? [];
+      // 建議文字遵守提示分層：第一次答錯（attempts<2）稽核不顯示
+      // suggestion，不可繞過調查表的分層直接看到建議。
+      const subIssues = (entry?.feedback?.issues ?? []).map((issue) =>
+        (entry?.attempts ?? 0) >= 2 ? issue : { ...issue, suggestion: '' });
       if (subIssues.length > 0) {
         issues.push(...subIssues);
       } else {
@@ -116,7 +120,7 @@ export function auditZone(
           sourceName: src.name,
           message: `「${src.name}」尚未通過調查檢查。`,
           reason: '調查表資料尚未填寫完整或尚未按下「提交並檢查」。',
-          suggestion: '請開啟調查表補齊欄位並提交檢查。',
+          suggestion: (entry?.attempts ?? 0) >= 2 ? '請開啟調查表補齊欄位並提交檢查。' : '',
         });
       }
     }
@@ -167,7 +171,11 @@ export function auditFullInventory(
         severity: 'error',
         message: `區域「${zr.zoneName}」尚未全部通過檢查（完成 ${zr.completedCount} / ${zr.totalExpected} 項）。`,
         reason: '即使其他區域已完成，整體清冊仍須確保所有應盤查區域沒有遺漏或錯誤。',
-        suggestion: `請前往「${zr.zoneName}」補齊遺漏或修正錯誤項目。`,
+        // 建議文字遵守分層：區內未通過項目第一次嘗試前不顯示建議。
+        suggestion: zr.sourceStatuses.every(({ source }) =>
+          isEntryPassed(source, sceneState.entries[source.id]) ||
+          (sceneState.entries[source.id]?.attempts ?? 0) >= 2)
+          ? `請前往「${zr.zoneName}」補齊遺漏或修正錯誤項目。` : '',
       });
     }
     sourceStatuses.push(...zr.sourceStatuses);
@@ -185,7 +193,8 @@ export function auditFullInventory(
         sourceName: src.name,
         message: `「${src.name}」尚未通過${src.commuteMode ? '通勤調查' : '單據判讀'}檢查。`,
         reason: '整本清冊須包含單據判讀與通勤調查的全部項目，不可遺漏。',
-        suggestion: `請前往${src.commuteMode ? '「通勤調查」' : '「單據判讀」'}階段完成此項目並提交檢查。`,
+        suggestion: (sceneState.entries[src.id]?.attempts ?? 0) >= 2
+          ? `請前往${src.commuteMode ? '「通勤調查」' : '「單據判讀」'}階段完成此項目並提交檢查。` : '',
       });
     }
   }
@@ -198,16 +207,16 @@ export function auditFullInventory(
     if (!chosen) {
       issues.push({
         dimension: '排放源辨識', severity: 'error',
-        message: `Scope 3 類別 ${category.number}「${category.nameZh}」尚未完成適用性評估。`,
+        message: `GHG Protocol Scope 3 類別 ${category.number}「${category.nameZh}」尚未完成適用性評估。`,
         reason: '組織完整性檢查需要逐項記錄適用、不適用或尚待判斷，不可把未檢視當成不適用。',
-        suggestion: '返回 Scope 3 單據階段，依組織活動和邊界完成本類別的判斷。',
+        suggestion: '返回單據判讀階段，依組織活動和邊界完成本 GHG Protocol 類別的判斷。',
       });
     } else if (chosen !== expectedAssessment(category)) {
       issues.push({
         dimension: '排放源辨識', severity: 'error',
-        message: `Scope 3 類別 ${category.number}「${category.nameZh}」適用性判斷有誤：您選擇「${chosen}」。`,
+        message: `GHG Protocol Scope 3 類別 ${category.number}「${category.nameZh}」適用性判斷有誤：您選擇「${chosen}」。`,
         reason: '適用性須依組織實際活動與邊界判斷：有對應活動者為適用，確認無此活動者為不適用，證據不足者為尚待判斷。',
-        suggestion: '返回 Scope 3 單據階段，重新檢視本類別的單據與活動說明後再判斷。',
+        suggestion: '返回單據判讀階段，重新檢視本 GHG Protocol 類別的單據與活動說明後再判斷。',
       });
     }
   }
@@ -248,5 +257,56 @@ export function auditFullInventory(
     zoneResults,
     issues,
     sourceStatuses,
+  };
+}
+
+/**
+ * GHG Protocol Scope 3 類別量化狀態（成果頁用）：
+ * 一類要算「已量化」，該類在本教材的全部題目都必須通過——
+ * 只通過其中一題就宣稱該類已量化會誤導合計涵蓋範圍。
+ * 沒有對應題目的適用類別不算已量化。
+ */
+export function quantifiedScope3Categories(
+  sources: EmissionSourceDefinition[],
+  entries: SceneState['entries'],
+): Set<number> {
+  const byCategory = new Map<number, EmissionSourceDefinition[]>();
+  for (const source of sources) {
+    if (!source.expectedScope3Category) continue;
+    const list = byCategory.get(source.expectedScope3Category) ?? [];
+    list.push(source);
+    byCategory.set(source.expectedScope3Category, list);
+  }
+  const quantified = new Set<number>();
+  for (const [category, list] of byCategory) {
+    if (list.length > 0 && list.every((source) => isEntryPassed(source, entries[source.id]))) {
+      quantified.add(category);
+    }
+  }
+  return quantified;
+}
+
+/**
+ * 成果頁「適用未量化／尚待判斷」清單：學生送出適用性判斷前一律不列
+ * （列出來等於直接洩露 15 類的正確判定）；送出後才列，且量化
+ * 以該類全部題目通過為準。
+ */
+export function scope3CategoryLists(
+  scene: 'factory' | 'school',
+  sources: EmissionSourceDefinition[],
+  entries: SceneState['entries'],
+  assessmentsSubmitted: boolean,
+): {
+  applicableNotQuantified: typeof SCOPE3_CATEGORIES;
+  pendingCategories: typeof SCOPE3_CATEGORIES;
+} {
+  if (!assessmentsSubmitted) return { applicableNotQuantified: [], pendingCategories: [] };
+  const quantified = quantifiedScope3Categories(sources, entries);
+  const statusOf = (cat: (typeof SCOPE3_CATEGORIES)[number]) =>
+    scene === 'school' ? cat.schoolStatus : cat.factoryStatus;
+  return {
+    applicableNotQuantified: SCOPE3_CATEGORIES.filter(
+      (cat) => statusOf(cat) === '適用' && !quantified.has(cat.number)),
+    pendingCategories: SCOPE3_CATEGORIES.filter((cat) => statusOf(cat) === '尚待判斷'),
   };
 }

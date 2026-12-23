@@ -13,6 +13,7 @@ import { InventoryView } from '../../components/inventory/InventoryView';
 import { ResultsView } from '../Results/ResultsView';
 import { PageRoute, SceneId } from '../../types';
 import { isEntryPassed } from '../../engine/inventoryAudit/inventoryAuditor';
+import { formatUnitLabel } from '../../engine/unitConversion/unitConverter';
 
 interface Props { sceneId: SceneId; }
 type SceneStage = 'area' | 'scope3' | 'commute' | 'inventory' | 'results';
@@ -168,7 +169,7 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
             <section className="area-reference-card">
               <h4>已知調查資料</h4>
               {referenceSource ? <>
-                <dl><div><dt>調查項目</dt><dd>{referenceSource.equipmentName || referenceSource.name}</dd></div><div><dt>用途</dt><dd>{referenceSource.purpose}</dd></div><div><dt>能源／燃料／物質</dt><dd>{referenceSource.energyOrFuelType}</dd></div><div><dt>數量</dt><dd>{referenceSource.quantity.toLocaleString()} {referenceSource.quantityUnit}</dd></div><div><dt>原始活動數據</dt><dd>{referenceSource.rawActivityValue.toLocaleString()} {referenceSource.rawActivityUnit}</dd></div></dl>
+                <dl><div><dt>調查項目</dt><dd>{referenceSource.equipmentName || referenceSource.name}</dd></div><div><dt>用途</dt><dd>{referenceSource.purpose}</dd></div><div><dt>能源／燃料／物質</dt><dd>{referenceSource.energyOrFuelType}</dd></div><div><dt>數量</dt><dd>{referenceSource.quantity.toLocaleString()} {formatUnitLabel(referenceSource.quantityUnit)}</dd></div><div><dt>原始活動數據</dt><dd>{referenceSource.rawActivityValue.toLocaleString()} {formatUnitLabel(referenceSource.rawActivityUnit)}</dd></div></dl>
                 <p>{referenceSource.knownDataSummary}</p><small>資料來源：{referenceSource.dataSourceNote}</small>
               </> : <p>本區沒有需要在此階段調查的設備項目；相關單據請至單據判讀階段處理。</p>}
             </section>
@@ -195,7 +196,7 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
           })}
               </div>
               {selectedSource && <>
-                {areaStatus[currentAreaIndex].audit?.issues.filter((issue) => issue.sourceId === selectedSource.id).map((issue, index) => <div className="area-audit-errors" role="alert" key={`${issue.dimension}-${index}`}><strong>{issue.field ? `${issue.field}：` : ''}{issue.message}</strong><span>原因：{issue.reason}</span><span>建議：{issue.suggestion}</span></div>)}
+                {areaStatus[currentAreaIndex].audit?.issues.filter((issue) => issue.sourceId === selectedSource.id).map((issue, index) => <div className="area-audit-errors" role="alert" key={`${issue.dimension}-${index}`}><strong>{issue.field ? `${issue.field}：` : ''}{issue.message}</strong><span>原因：{issue.reason}</span>{issue.suggestion && <span>建議：{issue.suggestion}</span>}</div>)}
                 <SurveyDrawer sceneId={sceneId} presentation="inline" inlineSourceId={selectedSource.id} onInlineClose={() => setSelectedSourceId('')} showKnownData={false} />
                 {isEntryPassed(selectedSource, state.entries[selectedSource.id]) && (
                   <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, marginTop: 12 }}>

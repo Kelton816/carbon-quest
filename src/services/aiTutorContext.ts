@@ -13,8 +13,8 @@ import type { HintIssue } from './hintProvider';
 const FIELD_META: Record<string, { step: number; question: string }> = {
   '排放源類型': { step: 1, question: '辨識排放源／活動類型' },
   'Scope': { step: 2, question: '排放活動 Scope 分類（範疇）' },
-  'Scope 3 類別': { step: 2, question: 'GHG Protocol Scope 3 類別' },
-  '台灣類別': { step: 3, question: 'ISO 14064-1 類別（台灣盤查類別 1–6）' },
+  'GHG Protocol Scope 3 類別': { step: 2, question: 'GHG Protocol Scope 3 類別（15 類）' },
+  'ISO 14064-1 類別（台灣盤查類別）': { step: 3, question: 'ISO 14064-1 類別（台灣盤查類別 1–6）' },
   '活動數據': { step: 4, question: '活動數據' },
   '活動數據單位': { step: 4, question: '活動數據單位' },
   '通勤人數': { step: 4, question: '通勤人數' },
@@ -39,10 +39,10 @@ export function studentAnswerForField(
       return entry.selectedSourceCategory || blank;
     case 'Scope':
       return entry.selectedScope || blank;
-    case 'Scope 3 類別':
-      return entry.selectedScope3Category ? `類別 ${entry.selectedScope3Category}` : blank;
-    case '台灣類別':
-      return entry.selectedTaiwanCategory ? `類別 ${entry.selectedTaiwanCategory}` : blank;
+    case 'GHG Protocol Scope 3 類別':
+      return entry.selectedScope3Category ? `GHG Protocol 類別 ${entry.selectedScope3Category}` : blank;
+    case 'ISO 14064-1 類別（台灣盤查類別）':
+      return entry.selectedTaiwanCategory ? `ISO 14064-1 類別 ${entry.selectedTaiwanCategory}（台灣盤查類別）` : blank;
     case '活動數據':
       return entry.activityInput
         ? `${entry.activityInput}${entry.activityUnitInput ? ` ${entry.activityUnitInput}` : '（單位未選）'}`

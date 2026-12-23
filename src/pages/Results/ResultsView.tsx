@@ -9,14 +9,14 @@ import { calculateSourceEmission, fixedUnitForSource } from '../../engine/calcul
 import { formatFactorUnit, formatUnitLabel } from '../../engine/unitConversion/unitConverter';
 import { SceneId } from '../../types';
 import { SCOPE3_CATEGORIES } from '../../data/theory/theoryData';
-import { getPassedSources } from '../../engine/inventoryAudit/inventoryAuditor';
+import { getPassedSources, scope3CategoryLists } from '../../engine/inventoryAudit/inventoryAuditor';
 
 interface Props {
   sceneId: SceneId;
 }
 
 export const ResultsView: React.FC<Props> = ({ sceneId }) => {
-  const { getSceneData, sceneStates, getEntry, openSourceModal, navigate } = useGame();
+  const { getSceneData, sceneStates, getEntry, openSourceModal, navigate, scope3Submissions } = useGame();
   const { zones, sources } = getSceneData(sceneId);
   const state = sceneStates[sceneId];
   const org = sceneId === 'factory' ? FACTORY_ORG_INFO : SCHOOL_ORG_INFO;
@@ -48,17 +48,12 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
   const total = roundStatutoryTCO2e(s1 + s2 + s3);
 
   const scope12 = roundStatutoryTCO2e(s1 + s2);
-  // 適用但本教材尚未量化（或尚未通過）的 GHG Protocol Scope 3 類別，
-  // 與尚待判斷類別分開列：合計不含這些，不可稱完整組織總量。
-  const quantifiedScope3Cats = new Set(
-    passedItems.map((item) => item.expectedScope3Category).filter((n): n is number => !!n)
-  );
-  const statusOf = (cat: (typeof SCOPE3_CATEGORIES)[number]) =>
-    sceneId === 'school' ? cat.schoolStatus : cat.factoryStatus;
-  const applicableNotQuantified = SCOPE3_CATEGORIES.filter(
-    (cat) => statusOf(cat) === '適用' && !quantifiedScope3Cats.has(cat.number)
-  );
-  const pendingCategories = SCOPE3_CATEGORIES.filter((cat) => statusOf(cat) === '尚待判斷');
+  // 適用未量化/尚待判斷清單只在學生送出適用性判斷後才列：未送出前
+  // 列出來等於直接洩露 15 類的正確判定。量化以該類全部題目通過為準。
+  const submission = scope3Submissions[sceneId];
+  const assessmentsSubmitted = submission.submitted && !submission.needsResubmit;
+  const { applicableNotQuantified, pendingCategories } = scope3CategoryLists(
+    sceneId, sources, state.entries, assessmentsSubmitted);
 
   const p1 = total > 0 ? (s1 / total) * 100 : 0;
   const p2 = total > 0 ? (s2 / total) * 100 : 0;
@@ -96,7 +91,10 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
               註：以下為「本教材已量化項目合計」，僅統計目前已通過檢查之項目（{passedItems.length} / {sources.length} 項），
-              適用但未量化與尚待判斷的類別（見下方清單）未計入；即使全部通過，也不等同完整組織盤查總量，
+              {assessmentsSubmitted
+                ? '適用但未量化與尚待判斷的類別（見下方清單）未計入；'
+                : '尚未計入的 GHG Protocol Scope 3 類別須待送出適用性判斷後才列示；'}
+              即使全部通過，也不等同完整組織盤查總量，
               正式報告須依實際邊界補齊未量化類別。活動數據量級經教學縮小調整，與真實組織量級不同。
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
@@ -115,7 +113,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
       {/* KPI Cards */}
       <div className="responsive-grid-4">
         <div className="card" style={{ borderTop: '4px solid #ea580c' }}>
-          <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Scope 1（範疇一）直接排放與移除</div>
+          <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Scope 1（範疇一）直接排放</div>
           <div className="kpi-value" style={{ color: '#c2410c' }}>
             {s1.toFixed(3)}
           </div>
@@ -211,14 +209,21 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
         </div>
       </div>
 
-      {/* 適用未量化與尚待判斷：合計未含這些類別 */}
+      {/* 適用未量化與尚待判斷：送出適用性判斷後才列，未送出不洩露判定 */}
       <div className="card">
         <h4 style={{ margin: '0 0 10px', fontSize: 16 }}>尚未計入合計的 GHG Protocol Scope 3（範疇三）類別</h4>
+        {!assessmentsSubmitted ? (
+          <div style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>
+            尚未送出 GHG Protocol Scope 3 適用性判斷：請先至「單據判讀」階段完成 15 類判斷並送出，
+            送出後這裡才會列出適用但未量化與尚待判斷的類別。在此之前，合計僅含目前已通過檢查的項目，
+            不可視為完整組織總量。
+          </div>
+        ) : (
         <div style={{ fontSize: 13.5, display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div>
-            <strong>適用、但本教材尚未量化（或尚未通過）：</strong>
+            <strong>適用、但本教材尚未量化（該類題目尚未全部通過）：</strong>
             {applicableNotQuantified.length === 0
-              ? '無，適用類別皆已有量化項目通過。'
+              ? '無，適用類別的題目皆已全部通過並量化。'
               : applicableNotQuantified.map((cat) => `GHG Protocol 類別 ${cat.number}「${cat.nameZh}」`).join('、')}
           </div>
           <div>
@@ -235,6 +240,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
             範疇三涵蓋範圍依教材量化項目而定，與其他組織或年度比較時須先確認涵蓋類別一致。
           </div>
         </div>
+        )}
       </div>
 
       {/* Traceable Completed Inventory Records */}
@@ -246,7 +252,9 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
             <thead>
               <tr>
                 <th>編號 / 排放源</th>
-                <th>Scope</th>
+                <th>Scope（範疇）</th>
+                <th>ISO 14064-1 類別（台灣盤查類別）</th>
+                <th>GHG Protocol Scope 3 類別</th>
                 <th>活動數據</th>
                 <th>排放係數</th>
                 <th>排放量 (tCO₂e)</th>
@@ -256,7 +264,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
             <tbody>
               {passedItems.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 20 }}>
+                  <td colSpan={8} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 20 }}>
                     尚未有通過檢查的項目。
                   </td>
                 </tr>
@@ -269,8 +277,10 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
                     <tr key={s.id}>
                       <td><strong>{s.code}</strong> {s.name}</td>
                       <td>{entry.selectedScope}</td>
+                      <td>{entry.selectedTaiwanCategory ? `ISO 類別 ${entry.selectedTaiwanCategory}` : '—'}</td>
+                      <td>{entry.selectedScope3Category ? `GHG Protocol 類別 ${entry.selectedScope3Category}` : '—'}</td>
                       <td>{s.commuteMode
-                        ? `${entry.commuteHeadcountInput} 人 × 單程 ${entry.commuteOneWayKmInput} km × 2（來回） × ${entry.commuteDaysPerYearInput} 天 = ${entry.activityInput} p-km`
+                        ? `${entry.commuteHeadcountInput} 人 × 單程 ${entry.commuteOneWayKmInput} km × 2（來回） × ${entry.commuteDaysPerYearInput} 天 = ${entry.activityInput} 延人公里 (p-km)`
                         : `${entry.activityInput} ${formatUnitLabel(entry.activityUnitInput || fixedUnitForSource(s))}`}</td>
                       <td>{f ? <>{f.value} {formatFactorUnit(f.unit)}<div style={{ fontSize: 12, color: 'var(--text-muted)' }}>年份：{f.applicableYear}・版本：{f.version}・狀態：{f.status}</div></> : '—'}</td>
                       <td><strong>{calculation?.supported ? calculation.tCO2e.toFixed(3) : '—'}</strong><div className="formula-text" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{calculation?.formula.map((line, i) => <div key={i}>{line}</div>)}</div></td>

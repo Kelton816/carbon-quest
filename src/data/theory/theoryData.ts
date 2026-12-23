@@ -392,7 +392,7 @@ export const SCOPE_DRAG_ITEMS: DragScopeItem[] = [
     label: '員工騎乘私家機車通勤',
     detail: '員工往返住家與工廠',
     correctScope: 'Scope 3',
-    explanation: '私家機車非組織擁有或控制，其通勤排放屬於 Scope 3 類別 7（員工通勤）。',
+    explanation: '私家機車非組織擁有或控制，其通勤排放屬於 GHG Protocol Scope 3 類別 7（員工通勤）。',
     wrongHints: {
       'Scope 1': '停在廠內停車場不代表屬於組織控制！員工私人機車應歸類為價值鏈排放。',
       'Scope 2': '機車使用的是汽油而非外購電力／蒸汽／冷熱能，不屬於 Scope 2。',
@@ -404,7 +404,7 @@ export const SCOPE_DRAG_ITEMS: DragScopeItem[] = [
     label: '組織委外焚化處理一般廢棄物',
     detail: '委託合格環保清運與焚化廠',
     correctScope: 'Scope 3',
-    explanation: '廢棄物由第三方機構進行運輸與焚化處理，屬於 Scope 3 類別 5（營運產生的廢棄物）。',
+    explanation: '廢棄物由第三方機構進行運輸與焚化處理，屬於 GHG Protocol Scope 3 類別 5（營運產生的廢棄物）。',
     wrongHints: {
       'Scope 1': '焚化廠並非本組織擁有或控制，因此不屬於 Scope 1 直接排放。',
       'Scope 2': '委外處理廢棄物不是購買能源，不屬於 Scope 2。',
@@ -416,7 +416,7 @@ export const SCOPE_DRAG_ITEMS: DragScopeItem[] = [
     label: '組織向供應商購買原材料',
     detail: '生產製造用的鋼材原料',
     correctScope: 'Scope 3',
-    explanation: '原物料在供應商端開採與製造所產生的隱含排放，屬於 Scope 3 類別 1（購買商品與服務）。',
+    explanation: '原物料在供應商端開採與製造所產生的隱含排放，屬於 GHG Protocol Scope 3 類別 1（購買商品與服務）。',
     wrongHints: {
       'Scope 1': '鋼材煉製排放發生在供應商工廠，不是在本組織內發生的直接排放。',
       'Scope 2': '原材料不是外購電力或蒸汽等能源，不屬於 Scope 2。',
@@ -428,7 +428,7 @@ export const SCOPE_DRAG_ITEMS: DragScopeItem[] = [
     label: '員工搭乘高鐵進行商務旅行',
     detail: '赴外地拜訪客戶',
     correctScope: 'Scope 3',
-    explanation: '高鐵列車由外部營運商控制，屬於 Scope 3 類別 6（商務旅行）。',
+    explanation: '高鐵列車由外部營運商控制，屬於 GHG Protocol Scope 3 類別 6（商務旅行）。',
     wrongHints: {
       'Scope 1': '高鐵並非組織自有或控制的交通工具，不可歸入 Scope 1 移動燃燒。',
       'Scope 2': '雖然高鐵用電，但本組織是購買運輸服務而非直接購買電力。',
@@ -482,6 +482,6 @@ export const ORG_BOUNDARY_UNITS: OrgUnitNode[] = [
     financialControl: false,
     operationalControl: false,
     desc: '僅持股 35%，無財務與營運控制權。',
-    examples: '股權比例法認列 35%；財務與營運控制法通常排除於 Scope 1/2，改評估 Scope 3 類別 15（投資）。',
+    examples: '股權比例法認列 35%；財務與營運控制法通常排除於 Scope 1/2，改評估 GHG Protocol Scope 3 類別 15（投資）。',
   },
 ];

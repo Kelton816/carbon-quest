@@ -107,7 +107,7 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
               <ul style={{ margin: '10px 0 0', paddingLeft: 20, fontSize: 13 }}>
                 {audit.issues.map((iss, i) => (
                   <li key={i} style={{ marginBottom: 3 }}>
-                    <strong>[{iss.dimension}]</strong> {iss.message} — {iss.suggestion}
+                    <strong>[{iss.dimension}]</strong> {iss.message}{iss.suggestion ? ` — ${iss.suggestion}` : ''}
                   </li>
                 ))}
               </ul>
@@ -129,7 +129,9 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
                 <th>編號 / 區域</th>
                 <th>排放源與活動</th>
                 <th>稽核狀態</th>
-                <th>Scope</th>
+                <th>Scope（範疇）</th>
+                <th>ISO 14064-1 類別（台灣盤查類別）</th>
+                <th>GHG Protocol Scope 3 類別</th>
                 <th>活動數據 / 換算</th>
                 <th>排放係數</th>
                 <th>計算公式</th>
@@ -176,16 +178,30 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
                       {entry.selectedScope ? (
                         <span className={`badge ${entry.selectedScope === 'Scope 1' ? 'badge-s1' : entry.selectedScope === 'Scope 2' ? 'badge-s2' : 'badge-s3'}`}>
                           {entry.selectedScope}
-                          {entry.selectedScope === 'Scope 3' && entry.selectedScope3Category
-                            ? ` (GHG Protocol 類別 ${entry.selectedScope3Category})`
-                            : ''}
                         </span>
                       ) : (
                         <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>未填</span>
                       )}
                     </td>
                     <td style={{ fontSize: 12 }}>
-                      {entry.activityInput ? (
+                      {entry.selectedTaiwanCategory
+                        ? `ISO 類別 ${entry.selectedTaiwanCategory}`
+                        : <span style={{ color: 'var(--text-muted)' }}>未填</span>}
+                    </td>
+                    <td style={{ fontSize: 12 }}>
+                      {entry.selectedScope3Category
+                        ? `GHG Protocol 類別 ${entry.selectedScope3Category}`
+                        : <span style={{ color: 'var(--text-muted)' }}>—</span>}
+                    </td>
+                    <td style={{ fontSize: 12 }}>
+                      {src.commuteMode && entry.commuteHeadcountInput ? (
+                        <div>
+                          <strong>{entry.commuteHeadcountInput} 人 × 單程 {entry.commuteOneWayKmInput} 公里 (km) × 2（來回） × {entry.commuteDaysPerYearInput} 天 = {entry.activityInput} 延人公里 (p-km)</strong>
+                          {src.commuteMeta?.vehicleCount !== undefined && (
+                            <div style={{ color: 'var(--text-muted)' }}>車輛數：{entry.commuteVehicleCountInput} 輛</div>
+                          )}
+                        </div>
+                      ) : entry.activityInput ? (
                         <div>
                           <strong>{entry.activityInput} {formatUnitLabel(entry.activityUnitInput || fixedUnitForSource(src))}</strong>
                           {conv.needsConversion && (

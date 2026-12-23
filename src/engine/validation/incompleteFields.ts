@@ -87,12 +87,16 @@ export function guideStepForEntry(
   if (!entry.selectedScope || (entry.selectedScope === 'Scope 3' && !entry.selectedScope3Category)) return 2;
   const taiwan = Number(entry.selectedTaiwanCategory);
   if (!entry.selectedTaiwanCategory || !Number.isInteger(taiwan) || taiwan < 1 || taiwan > 6) return 3;
+  // 格式錯誤（如 12,34、0x10）不算已填：引導停在第 4 步，
+  // 不可跳到選係數讓學生以為數字已填好。
+  const filled = (raw: unknown) => classifyNumericInput(raw) === 'valid';
   if (source.commuteMode) {
-    if (!entry.commuteHeadcountInput || !entry.commuteOneWayKmInput || !entry.commuteDaysPerYearInput ||
-        (source.commuteMeta?.vehicleCount !== undefined && !entry.commuteVehicleCountInput)) return 4;
+    if (!filled(entry.commuteHeadcountInput) || !filled(entry.commuteOneWayKmInput) ||
+        !filled(entry.commuteDaysPerYearInput) ||
+        (source.commuteMeta?.vehicleCount !== undefined && !filled(entry.commuteVehicleCountInput))) return 4;
   } else {
     const fixedUnit = source.rawActivityUnit === 'p-km' || source.rawActivityUnit === 't-km';
-    if (!entry.activityInput || (!fixedUnit && !entry.activityUnitInput)) return 4;
+    if (!filled(entry.activityInput) || (!fixedUnit && !entry.activityUnitInput)) return 4;
   }
   if (!entry.selectedFactorId) return 5;
   return 6;

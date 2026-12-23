@@ -5,7 +5,7 @@ import {
   SurveyEntryState,
 } from '../../types';
 import { EF_BY_ID } from '../../data/emission_factors/factors';
-import { getUnitConversion } from '../unitConversion/unitConverter';
+import { formatUnitLabel, getUnitConversion } from '../unitConversion/unitConverter';
 import { calculateSourceEmission, fixedUnitForSource } from '../calculations/sourceCalculator';
 import { formatNumberForDisplay, parseNumericInput } from '../../services/numericInput';
 
@@ -105,7 +105,7 @@ export function validateSurveyEntry(
     }
 
     if (source.expectedScope3Category && Number(entry.selectedScope3Category) !== source.expectedScope3Category) {
-      issues.push({ dimension: 'Scope 分類', severity: 'error', sourceId: source.id, sourceName: source.name, field: 'Scope 3 類別', message: '尚未正確選擇對應的價值鏈類別。', reason: '想想這項活動在價值鏈的哪個位置。', suggestion: '對照各類別定義重新判斷。' });
+      issues.push({ dimension: 'Scope 分類', severity: 'error', sourceId: source.id, sourceName: source.name, field: 'GHG Protocol Scope 3 類別', message: '尚未正確選擇對應的 GHG Protocol Scope 3 價值鏈類別（15 類）。', reason: '想想這項活動在價值鏈的哪個位置；這是 GHG Protocol 的 15 類，不是 ISO 14064-1 類別 1–6。', suggestion: '對照 GHG Protocol 各類別定義重新判斷。' });
     }
     issues.push(...taiwanCategoryIssues(source, entry));
     issues.push(...commuteFieldIssues(source, entry));
@@ -152,10 +152,10 @@ export function validateSurveyEntry(
         severity: 'error',
         sourceId: source.id,
         sourceName: source.name,
-        field: 'Scope 3 類別',
-        message: '尚未選擇對應的 Scope 3 類別（1–15）。',
+        field: 'GHG Protocol Scope 3 類別',
+        message: '尚未選擇對應的 GHG Protocol Scope 3 類別（1–15）。',
         reason: 'GHG Protocol Scope 3 要求明確標示活動所屬的 15 類價值鏈類別之一。',
-        suggestion: '先看活動說明與單據內容，想想它在價值鏈的哪個位置。',
+        suggestion: '先看活動說明與單據內容，想想它在價值鏈的哪個位置（GHG Protocol 15 類）。',
       });
     } else if (Number(entry.selectedScope3Category) !== source.expectedScope3Category) {
       issues.push({
@@ -163,10 +163,10 @@ export function validateSurveyEntry(
         severity: 'error',
         sourceId: source.id,
         sourceName: source.name,
-        field: 'Scope 3 類別',
-        message: `Scope 3 類別有誤：您選擇了類別 ${entry.selectedScope3Category}。`,
+        field: 'GHG Protocol Scope 3 類別',
+        message: `GHG Protocol Scope 3 類別有誤：您選擇了 GHG Protocol 類別 ${entry.selectedScope3Category}。`,
         reason: '請再次閱讀活動說明與單據內容，確認屬於上游採購、運輸、廢棄物、商務旅行或通勤。',
-        suggestion: '逐一對照 15 類的定義，想想這項活動是買進來的、運送的、丟棄的，還是人員移動。',
+        suggestion: '逐一對照 GHG Protocol 15 類的定義，想想這項活動是買進來的、運送的、丟棄的，還是人員移動。',
       });
     }
   }
@@ -183,13 +183,18 @@ export function validateSurveyEntry(
   if (!conv.supported) {
     issues.push({
       dimension: '單位一致性', severity: 'error', sourceId: source.id, sourceName: source.name,
-      field: '活動數據單位', message: `無法將 ${source.rawActivityUnit} 換算為 ${source.calcActivityUnit}。`,
+      field: '活動數據單位', message: `無法將 ${formatUnitLabel(source.rawActivityUnit)} 換算為 ${formatUnitLabel(source.calcActivityUnit)}。`,
       reason: '目前沒有這組單位的可靠換算規則，直接使用原始數值會造成錯誤計算。',
       suggestion: '請確認排放係數與活動數據單位，並補上正確且可追溯的換算方式。',
     });
   }
   const inputAct = parseNumericInput(entry.activityInput);
-  if (Number.isFinite(inputAct) && inputAct < 0) {
+  if (source.commuteMode) {
+    // 通勤題活動數據由人數/距離/天數系統換算，不是學生填的欄位：
+    // 只逐欄核對通勤欄位，不拿系統換算值（或舊值）再報一次活動數據
+    // 負數/不符，避免與通勤欄位訊息互相矛盾。
+    issues.push(...commuteFieldIssues(source, entry));
+  } else if (Number.isFinite(inputAct) && inputAct < 0) {
     // 負數專屬訊息：不可同時說「尚未填寫/資料不足」互相矛盾。
     issues.push({
       dimension: '活動數據完整性',
@@ -227,7 +232,7 @@ export function validateSurveyEntry(
         sourceId: source.id,
         sourceName: source.name,
         field: '活動數據單位',
-        message: `活動數據單位 (${unitChosen}) 與這項活動的數據類別不同，無法換算。`,
+        message: `活動數據單位（${formatUnitLabel(unitChosen)}）與這項活動的數據類別不同，無法換算。`,
         reason: '單位類別不同（例如用質量單位填電量）無法換算，直接代入會造成嚴重錯誤。',
         suggestion: '先確認原始數據是什麼類別的量，再改選同類別的單位。',
       });
@@ -238,7 +243,7 @@ export function validateSurveyEntry(
         sourceId: source.id,
         sourceName: source.name,
         field: '活動數據',
-        message: `活動數據數值 (${formatNumberForDisplay(inputAct)} ${unitChosen}) 與題目數據不符。`,
+        message: `活動數據數值（${formatNumberForDisplay(inputAct)} ${formatUnitLabel(unitChosen)}）與題目數據不符。`,
         reason: (() => {
           // 顯示差多少（楊教授：填錯單位立刻看見數值差異）；原始數據本來就公開，不洩答案
           const expected = conv.convertedValue;
@@ -253,9 +258,6 @@ export function validateSurveyEntry(
     }
     }
   }
-
-  // 通勤題逐欄核對（人數/距離/天數/車輛數），不能只驗乘積互相補償。
-  if (source.commuteMode) issues.push(...commuteFieldIssues(source, entry));
 
   // 3. 排放係數適用性檢查
   const chosenFactor = Object.prototype.hasOwnProperty.call(EF_BY_ID, entry.selectedFactorId) ? EF_BY_ID[entry.selectedFactorId] : undefined;
@@ -286,17 +288,41 @@ export function validateSurveyEntry(
   // 4. 排放量由統一計算引擎依輸入資料和係數自動計算。
   const calculation = calculateSourceEmission(source, entry);
   if (!calculation) {
-    // 負數已在上方給專屬訊息，不再疊加「資料不足」的矛盾訊息。
-    if (!(Number.isFinite(inputAct) && inputAct < 0)) issues.push({
-      dimension: '活動數據完整性',
-      severity: 'error',
-      sourceId: source.id,
-      sourceName: source.name,
-      field: '計算資料',
-      message: '目前資料不足，無法由系統計算排放量。',
-      reason: '請確認活動數據、活動單位和排放係數均已提供。',
-      suggestion: '補齊計算所需欄位後，系統會自動更新公式和結果。',
-    });
+    // 訊息不可矛盾：負數/通勤欄位錯誤已在上方逐欄說明，不再疊加
+    // 「資料不足」；欄位都填了但數值大到計算溢位（如 1e308）要明說
+    // 數值過大，不可說資料不足。
+    const commuteValues = [entry.commuteHeadcountInput, entry.commuteOneWayKmInput,
+      entry.commuteDaysPerYearInput].map((v) => parseNumericInput(v));
+    const hasNegative = source.commuteMode
+      ? commuteValues.some((v) => Number.isFinite(v) && v < 0)
+      : Number.isFinite(inputAct) && inputAct < 0;
+    const fieldsProvided = source.commuteMode
+      ? commuteValues.every((v) => Number.isFinite(v) && v >= 0)
+      : Number.isFinite(inputAct) && inputAct >= 0 &&
+        !!(entry.activityUnitInput || fixedUnitForSource(source));
+    if (!hasNegative && fieldsProvided && chosenFactor) {
+      issues.push({
+        dimension: '計算結果正確性',
+        severity: 'error',
+        sourceId: source.id,
+        sourceName: source.name,
+        field: '系統計算結果 (tCO₂e)',
+        message: '填入的數值過大，系統計算結果超出可表示範圍，與題目數據差距極大。',
+        reason: '欄位都已填寫，不是資料不足；請回到已知資料核對數量級與單位，不要填入天文數字。',
+        suggestion: '依原始數據的數量級重新填寫，再提交檢查。',
+      });
+    } else if (!hasNegative && !source.commuteMode) {
+      issues.push({
+        dimension: '活動數據完整性',
+        severity: 'error',
+        sourceId: source.id,
+        sourceName: source.name,
+        field: '計算資料',
+        message: '目前資料不足，無法由系統計算排放量。',
+        reason: '請確認活動數據、活動單位和排放係數均已提供。',
+        suggestion: '補齊計算所需欄位後，系統會自動更新公式和結果。',
+      });
+    }
   } else if (!calculation.supported) {
     issues.push({ dimension: '單位一致性', severity: 'error', sourceId: source.id, sourceName: source.name, field: '活動數據單位', message: '目前無法可靠地換算此活動數據。', reason: calculation.error ?? '計算單位不受支援。', suggestion: '請核對活動數據與係數的適用單位。' });
   } else {
@@ -324,10 +350,10 @@ export function validateSurveyEntry(
 function taiwanCategoryIssues(source: EmissionSourceDefinition, entry: SurveyEntryState): AuditIssue[] {
   const chosen = Number(entry.selectedTaiwanCategory);
   if (!entry.selectedTaiwanCategory || !Number.isInteger(chosen) || chosen < 1 || chosen > 6) {
-    return [{ dimension: '台灣類別分類', severity: 'error', sourceId: source.id, sourceName: source.name, field: '台灣類別', message: '尚未選擇台灣 ISO 14064-1 類別（類別 1–6）。', reason: '台灣盤查除了 Scope，還要依 ISO 14064-1 分類別：直接、輸入能源、運輸、使用產品、產品使用、其他。', suggestion: '想想這項排放是組織自己產生的、買能源的、運輸的，還是使用產品造成的，再選類別。' }];
+    return [{ dimension: 'ISO 類別分類', severity: 'error', sourceId: source.id, sourceName: source.name, field: 'ISO 14064-1 類別（台灣盤查類別）', message: '尚未選擇 ISO 14064-1 類別（台灣盤查類別）（類別 1–6）。', reason: '台灣盤查除了 Scope，還要依 ISO 14064-1 分類別：直接、輸入能源、運輸、使用產品、產品使用、其他。', suggestion: '想想這項排放是組織自己產生的、買能源的、運輸的，還是使用產品造成的，再選類別。' }];
   }
   if (chosen !== source.expectedTaiwanCategory) {
-    return [{ dimension: '台灣類別分類', severity: 'error', sourceId: source.id, sourceName: source.name, field: '台灣類別', message: `台灣類別判斷有誤：您選擇了類別 ${chosen}。`, reason: '先分清楚：排放是組織自己直接產生的、輸入能源的、運輸造成的，還是組織使用產品／服務造成的？', suggestion: '對照六種類別的定義重新判斷；Scope 3 活動要再依性質分運輸、使用產品、產品使用或其他。' }];
+    return [{ dimension: 'ISO 類別分類', severity: 'error', sourceId: source.id, sourceName: source.name, field: 'ISO 14064-1 類別（台灣盤查類別）', message: `ISO 14064-1 類別（台灣盤查類別）判斷有誤：您選擇了 ISO 類別 ${chosen}。`, reason: '先分清楚：排放是組織自己直接產生的、輸入能源的、運輸造成的，還是組織使用產品／服務造成的？', suggestion: '對照 ISO 六種類別的定義重新判斷；Scope 3 活動要再依性質分運輸、使用產品、產品使用或其他（這與 GHG Protocol 15 類是兩套分類）。' }];
   }
   return [];
 }
@@ -341,7 +367,7 @@ function buildFeedback(
     return {
       passed: true,
       issues: [],
-      message: '檢查通過！此排放源之 Scope 分類、台灣類別、活動數據、單位換算、排放係數與計算結果皆正確。',
+      message: '檢查通過！此排放源之 Scope 分類、ISO 14064-1 類別（台灣盤查類別）、活動數據、單位換算、排放係數與計算結果皆正確。',
       solutionSteps: source.solutionSteps,
       attemptLevel,
     };

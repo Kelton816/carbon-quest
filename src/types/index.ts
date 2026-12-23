@@ -239,7 +239,7 @@ export interface AuditIssue {
   dimension:
     | '排放源辨識'
     | 'Scope 分類'
-    | '台灣類別分類'
+    | 'ISO 類別分類'
     | '活動數據完整性'
     | '單位一致性'
     | '排放係數適用性'
@@ -290,4 +290,12 @@ export interface SceneState {
   zoneAudits: Record<string, ZoneAuditResult>;
   inventoryAudit: InventoryAuditResult | null;
   selectedScope3Assessments: Record<number, '適用' | '不適用' | '尚待判斷' | ''>;
+  /** 整本稽核當下的作答指紋快照：已通過項目誤觸改掉又改回原答案、
+   * 且全部指紋與稽核當下相同時，整本稽核結果一併恢復（重算驗證，
+   * 不信任存檔的稽核結論本身）。 */
+  inventoryAuditSnapshot?: {
+    fingerprints: Record<string, string>;
+    scope3Assessments: Record<number, '適用' | '不適用' | '尚待判斷' | ''>;
+    checkedAt: string;
+  } | null;
 }

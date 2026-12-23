@@ -3,7 +3,58 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-23（Muse，三身份審計 18 項全修＋教授清單全量回歸）
+最後更新：2026-12-23（Muse，複審 12 項全修＋教授清單全量回歸）
+
+## 2026-12-23 複審 12 項全修（Shen 授權；架構/UI/玩法不動、收集仍 OFF）
+
+1 同答案連送繞過封死：數值指紋正規化（1000/1000.0/1e3/+1000/01000/
+1,000/全形同指紋、等值單位 180,000 kWh=180 MWh 同指紋）、指紋只含
+相關欄位（未選 Scope 3 時 GHG 類別不計、非通勤題通勤欄位不計）；
+lastSubmitted 比對不依賴 feedback，改一格改回仍擋下不累計 attempts。
+2 成果頁 Scope 3 不洩漏：未送出適用性判斷（或需重送）前不列適用
+未量化/尚待判斷；「已量化」需該 GHG 類別全部題目通過，文案如實。
+3 手機 order 覆寫刪除（已知資料 1/AI 2/表單 3/插圖 4/背景 5 單一
+定義）；桌面 workspace stretch、左欄撐滿高度，AI sticky 有效。
+4 區域/整本稽核建議遵守分層：第一次（attempts<2）不顯示 suggestion
+（含 generic 建議），第二次才顯示。
+5 sanitizer：attempts 上限 100 且 >0 需有格式有效的提交指紋紀錄，
+否則歸零（舊存檔無指紋者 attempts 歸零，屬刻意取捨）；指紋欄位格式
+驗證；firstScore 無快照一律不保留，重置保留改存 resetPreserved
+獨立欄位並核對分數/次數/時間一致才保留。
+6 Worker：AI 自由文字長度收緊（名稱 40/設備 60/用途 60/觀察 90、
+issue 各欄同步）＋內容檢查拒絕明顯指令注入/答案確認句；/events
+每 IP 每分鐘以事件筆數計上限 10,000 筆（非請求數）、payload 欄位
+白名單（未知剔除、不合格整筆跳過）、eventId 截斷 64 且去重鍵一致。
+已重新部署，secret 保留、COLLECT_ENABLED=false（health 已查）。
+7 firstScore 合併：兩邊非空取 firstSubmittedAt 較早者、count/快照
+一致（count=1 時 firstScore=快照重算分數）；本分頁換學生先 rotate
+session 代碼再重置並更新 sessionCodeRef。
+8 lastAiReply 每題記多筆指紋集合（上限 10、持久化相容舊格式）；
+aiMode/aiModeSource 在 AI 請求前讀取記錄，請求中切換不記錯組。
+9 已通過恢復同時恢復整本稽核：存 inventoryAudit 指紋快照，全部
+指紋與 Scope 3 判斷回到快照時以現行判分重算恢復；等值單位改寫
+指紋相同可恢復。
+10 數字訊息不矛盾：通勤負數只報欄位負數、1e308 明說數值過大不說
+資料不足；guideStep 格式錯誤不算已填；Enter 排除 IME 組字/下拉/
+勾選；超長貼上提示以貼上後實際長度計。
+11 焦點陷阱 Shift+Tab（容器本身/框外/第一個元素）回到最後一個，
+不逃逸。
+12 術語掃完：dimension 改「ISO 類別分類」，hint/validator/AI payload
+區分 ISO 14064-1 類別（台灣盤查類別）與 GHG Protocol Scope 3 類別；
+單位中文標籤；清冊/成果加 ISO/GHG 欄與通勤明細（人數×單程×2×天數
+=延人公里）；Scope 1 標籤改直接排放；GHG 下拉標示 1–8 上游、
+9–15 下游順序。
+驗證：verify 1092 項全過（新增第 26 節 23 項真行為防回歸；第 20 節
+教授清單陳文盛 13／楊悠娟 4／Shen 6 全量回歸通過，本地 stub 未調
+Gemini）、tsc、build 通過。收集開關仍 OFF（前端+後端）。
+
+### 本輪未做（列剩餘，需 Shen/教授決定）
+- 後端判分、簽章 token、排除題新題、教學順序大改、單位換算獨立
+  單元、合作社邊界判斷題、實驗 AI 開/關與楊教授確認（同前）。
+- CI workflow 修改仍推不上去（connector 無 workflows 權限），
+  本輪依指示不推 .github/workflows。
+- 雙分頁同時編輯不同欄位 whole-progress last-writer-wins、
+  session 代碼首次建立 race、AI 請求中關分頁回覆不找回（同前）。
 
 ## 2026-12-23 三身份審計 18 項全修（Shen 授權；架構/UI/玩法不動、收集仍 OFF）
 
