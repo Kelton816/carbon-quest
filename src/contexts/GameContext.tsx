@@ -13,6 +13,17 @@ import { validateSurveyEntry } from '../engine/validation/surveyValidator';
 import { flushEvents, logEvent } from '../services/eventLogger';
 import { auditFullInventory, auditZone } from '../engine/inventoryAudit/inventoryAuditor';
 import { calculateSourceEmission } from '../engine/calculations/sourceCalculator';
+import { requestHint } from '../services/hintProvider';
+import { buildFixedHintText, buildHintIssues } from '../services/aiTutorContext';
+import { EF_BY_ID } from '../data/emission_factors/factors';
+
+export interface AiTutorState {
+  sceneId: SceneId;
+  sourceId: string;
+  text: string;
+  label: string;
+  loading: boolean;
+}
 
 function createEmptySceneState(): SceneState {
   return {
@@ -147,6 +158,10 @@ interface GameContextValue {
   openSurvey: (sourceId: string) => void;
   closeSurvey: () => void;
 
+  // AI 助教（左欄面板與抽屜共用同一狀態，針對錯的題目逐項引導）
+  aiTutor: AiTutorState | null;
+  askAiTutor: (scene: SceneId, source: EmissionSourceDefinition) => Promise<void>;
+
   // Source registry modal
   activeFactorSourceId: string | null;
   openSourceModal: (factorOrSourceId: string) => void;
@@ -161,6 +176,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [guideMode, setGuideMode] = useState<boolean>(saved?.guideMode ?? true);
   const [activeSurveySourceId, setActiveSurveySourceId] = useState<string | null>(null);
   const [activeFactorSourceId, setActiveFactorSourceId] = useState<string | null>(null);
+  const [aiTutor, setAiTutor] = useState<AiTutorState | null>(null);
 
   const [theoryState, setTheoryState] = useState<TheoryMemoryState>(saved?.theoryState ?? {
     ch1QuizAnswers: {},
@@ -373,6 +389,58 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setActiveSurveySourceId(null);
   }, []);
 
+  const askAiTutor = useCallback(
+    async (scene: SceneId, source: EmissionSourceDefinition) => {
+      const entry = sceneStates[scene].entries[source.id] ?? getEmptyEntry(source.id);
+      const attemptLevel = entry.feedback?.attemptLevel ?? entry.attempts;
+      const hintIssues = buildHintIssues(
+        entry,
+        entry.feedback?.issues ?? [],
+        EF_BY_ID[entry.selectedFactorId]?.name,
+      );
+      // 分層固定提示：未提交或第一次答錯只給方向，第三次起才附 hintLevel1/2。
+      const layeredHint =
+        attemptLevel >= 4
+          ? source.hintLevel2
+          : attemptLevel === 3
+            ? source.hintLevel1
+            : '先想三件事：排放發生在哪裡、由誰控制、是買進來的能源還是價值鏈活動？把你的想法說出來，再對照題目資料。';
+      const guideStep = !entry.selectedSourceCategory ? 1 : !entry.selectedScope ? 2 : !entry.selectedTaiwanCategory ? 3 : !entry.activityInput ? 4 : !entry.selectedFactorId ? 5 : 6;
+      setAiTutor({ sceneId: scene, sourceId: source.id, text: '', label: '', loading: true });
+      try {
+        const result = await requestHint({
+          sourceName: source.name,
+          equipmentName: source.equipmentName,
+          purpose: source.purpose,
+          teachingObservation: source.teachingObservation,
+          guideStep,
+          attemptLevel,
+          issues: hintIssues,
+          fixedHint: buildFixedHintText(hintIssues, layeredHint, attemptLevel),
+        });
+        logEvent('ai_hint', {
+          scene,
+          sourceId: source.id,
+          attemptLevel,
+          hintSource: result.source,
+          hintText: result.text,
+          model: result.model ?? null,
+          promptVersion: result.promptVersion ?? null,
+        });
+        setAiTutor({ sceneId: scene, sourceId: source.id, text: result.text, label: result.label, loading: false });
+      } catch {
+        setAiTutor({
+          sceneId: scene,
+          sourceId: source.id,
+          text: buildFixedHintText(hintIssues, layeredHint, attemptLevel),
+          label: '固定提示',
+          loading: false,
+        });
+      }
+    },
+    [sceneStates]
+  );
+
   return (
     <GameContext.Provider
       value={{
@@ -395,6 +463,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         activeSurveySourceId,
         openSurvey: (id) => setActiveSurveySourceId(id),
         closeSurvey: () => setActiveSurveySourceId(null),
+        aiTutor,
+        askAiTutor,
         activeFactorSourceId,
         openSourceModal: (id) => setActiveFactorSourceId(id),
         closeSourceModal: () => setActiveFactorSourceId(null),

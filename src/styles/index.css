@@ -980,3 +980,17 @@ textarea {
   .area-source-option { min-height: 50px; }
   .area-heading h3 { font-size: 19px; }
 }
+
+/* AI 助教左欄面板：填左欄空白、右欄專心填表；回覆完整顯示可捲動 */
+.ai-tutor-panel { position: sticky; top: 12px; display: grid; gap: 9px; padding: 13px 14px; border: 1px solid #eadba8; border-radius: 12px; background: var(--amber-light, #fff8e8); }
+.ai-tutor-header { display: flex; align-items: center; gap: 7px; color: #92400e; }
+.ai-tutor-header h4 { margin: 0; font-size: 14px; }
+.ai-tutor-badge { margin-left: auto; padding: 2px 8px; border-radius: 999px; background: #fff; border: 1px solid #eadba8; color: #92400e; font-size: 11px; font-weight: 650; }
+.ai-tutor-intro { margin: 0; color: #765628; font-size: 12px; line-height: 1.55; }
+.ai-tutor-ask { justify-content: center; }
+.ai-tutor-reply { max-height: 46vh; overflow-y: auto; padding: 10px 11px; border-radius: 9px; background: rgba(255,255,255,.82); color: #5f4517; font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+.drawer-body .ai-tutor-panel { position: static; }
+@media (max-width: 760px) {
+  .area-reference-column .ai-tutor-panel { grid-column: 1 / -1; position: static; }
+  .ai-tutor-reply { max-height: none; }
+}

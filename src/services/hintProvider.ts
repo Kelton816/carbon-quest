@@ -18,7 +18,15 @@
 export interface HintIssue {
   dimension: string;
   field?: string;
+  /** 調查表第幾題（1–6），讓 AI 逐項對應學生錯的那一題 */
+  step?: number;
+  /** 題目名稱，如「排放活動 Scope 分類」 */
+  question?: string;
+  /** 學生目前選/填的內容（錯誤選項），不含正確答案 */
+  studentAnswer?: string;
   message: string;
+  /** 畫面上已顯示給學生的原因說明（不洩答案） */
+  reason?: string;
 }
 
 export interface HintContext {

@@ -6,6 +6,7 @@ import { SCHOOL_ORG_INFO, SCHOOL_ZONES } from '../../data/scenarios/schoolScenar
 import { SCOPE3_CATEGORIES } from '../../data/theory/theoryData';
 import { ZoneIllustration } from '../../components/map/ZoneIllustration';
 import { SurveyDrawer } from '../../components/survey/SurveyDrawer';
+import { AiTutorPanel } from '../../components/survey/AiTutorPanel';
 import { CommuteView } from '../../components/survey/CommuteView';
 import { Scope3View } from '../../components/survey/Scope3View';
 import { InventoryView } from '../../components/inventory/InventoryView';
@@ -135,6 +136,7 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
               <details><summary>能源契約與盤查邊界</summary><p>{org.tariffNote}</p><p>{org.reportingBoundary}</p></details>
               {guideMode && <div className="area-observation-note"><Info size={15} /><span>{selectedZone.teachingTip}</span></div>}
             </section>
+            {selectedSource && <AiTutorPanel sceneId={sceneId} source={selectedSource} />}
           </aside>
           <section className="area-task-column" aria-label="本區調查操作">
             {areaSources.length === 0 ? <div className="area-empty-state"><strong>本區沒有實體調查項目</strong><span>請於單據判讀階段處理本區相關憑證。</span></div> : <>

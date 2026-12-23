@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -8,8 +8,8 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { getHintMode, requestHint } from '../../services/hintProvider';
-import { logEvent } from '../../services/eventLogger';
+import { getHintMode } from '../../services/hintProvider';
+import { AiTutorPanel } from './AiTutorPanel';
 import { useGame } from '../../contexts/GameContext';
 import { EF_BY_ID } from '../../data/emission_factors/factors';
 import { SCOPE3_CATEGORIES, TAIWAN_CATEGORIES } from '../../data/theory/theoryData';
@@ -35,10 +35,9 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
     submitEntry,
     guideMode,
     openSourceModal,
+    aiTutor,
+    askAiTutor,
   } = useGame();
-
-  const [aiHint, setAiHint] = useState<{ forSourceId: string; text: string; label: string } | null>(null);
-  const [aiHintLoading, setAiHintLoading] = useState(false);
 
   const inline = presentation === 'inline';
   const sourceId = inline ? inlineSourceId : activeSurveySourceId;
@@ -61,46 +60,6 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
   const commuteReady = Boolean(source.commuteMode);
   const guideStep = !entry.selectedSourceCategory ? 1 : !entry.selectedScope ? 2 : !entry.selectedTaiwanCategory ? 3 : (!commuteReady && !entry.activityInput) || (commuteReady && (!entry.commuteHeadcountInput || !entry.commuteOneWayKmInput || !entry.commuteDaysPerYearInput)) ? 4 : !entry.selectedFactorId ? 5 : 6;
 
-  const askAiTutor = async () => {
-    setAiHintLoading(true);
-    try {
-      const attemptLevel = entry.feedback?.attemptLevel ?? entry.attempts;
-      // 固定提示也要分層：未提交或第一次答錯只給方向性提示，
-      // 第二次才給第一層、第三次以上給第二層，避免按一下就拿到答案型提示。
-      const fixedHint =
-        attemptLevel >= 4
-          ? source.hintLevel2
-          : attemptLevel === 3
-            ? source.hintLevel1
-            : '先想三件事：排放發生在哪裡、由誰控制、是買進來的能源還是價值鏈活動？把你的想法說出來，再對照題目資料。';
-      const result = await requestHint({
-        sourceName: source.name,
-        equipmentName: source.equipmentName,
-        purpose: source.purpose,
-        teachingObservation: source.teachingObservation,
-        guideStep,
-        attemptLevel,
-        issues: (entry.feedback?.issues ?? []).map((iss) => ({
-          dimension: iss.dimension,
-          field: iss.field,
-          message: iss.message,
-        })),
-        fixedHint,
-      });
-      logEvent('ai_hint', {
-        scene: sceneId,
-        sourceId: source.id,
-        attemptLevel,
-        hintSource: result.source,
-        hintText: result.text,
-        model: result.model ?? null,
-        promptVersion: result.promptVersion ?? null,
-      });
-      setAiHint({ forSourceId: source.id, text: result.text, label: result.label });
-    } finally {
-      setAiHintLoading(false);
-    }
-  };
 
   return (
     <div className={inline ? 'survey-inline' : 'drawer-backdrop'}>
@@ -349,19 +308,16 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
             </div>
           )}
 
-          {aiHint && aiHint.forSourceId === source.id && (
-            <div style={{ marginTop: 8, padding: '8px 10px', borderRadius: 6, background: 'var(--amber-light)', color: '#92400e', display: 'flex', gap: 6, fontSize: 13 }}>
-              <Sparkles size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-              <div style={{ whiteSpace: 'pre-line' }}><strong>{aiHint.label}：</strong>{aiHint.text}</div>
-            </div>
-          )}
+          {!inline && <AiTutorPanel sceneId={sceneId} source={source} />}
         </div>
 
         <div className="drawer-footer">
-          <button type="button" className="btn" onClick={askAiTutor} disabled={aiHintLoading}>
+{!inline && (
+          <button type="button" className="btn" onClick={() => void askAiTutor(sceneId, source)} disabled={aiTutor?.loading && aiTutor.sourceId === source.id}>
             <Sparkles size={15} />
-            {aiHintLoading ? '思考中…' : getHintMode() === 'ai' ? 'AI 助教' : '固定提示'}
+            {aiTutor?.loading && aiTutor.sourceId === source.id ? '思考中…' : getHintMode() === 'ai' ? 'AI 助教' : '固定提示'}
           </button>
+          )}
           <button type="button" className="btn" onClick={closeSurvey}>
             暫存並關閉
           </button>

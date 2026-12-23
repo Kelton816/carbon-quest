@@ -3,7 +3,23 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-23（Muse，新增台灣類別 1–6 判斷）
+最後更新：2026-12-23（Muse，AI 助教對症下藥＋左欄面板）
+
+## 2026-12-23 AI 助教對症下藥＋左欄面板（Shen 授權）
+
+- AI 助教針對學生實際錯的每一題逐項講，不再泛泛而談：payload issues 新增
+  step（第幾題）/question（題目名）/studentAnswer（學生選/填的錯誤選項）/reason，
+  由 `src/services/aiTutorContext.ts` 組裝；不含正確答案。
+- Worker prompt 升級 `ai-hint-v3-2026-12-23`：逐項對應、每項點名第幾題與
+  學生選了什麼、蘇格拉底提問、不給答案；maxOutputTokens 300→700。
+  已部署，secret 保留（/health aiConfigured true、collectEnabled false），
+  /ai-hint 實測逐項回覆。
+- 固定提示 fallback 同步逐項列出錯題引導（分層提示第三次起才附）。
+- 版面：AI 助教面板移到調查表左欄（已知調查資料/背景資料下方，sticky），
+  右欄專心填表；回覆完整顯示可捲動；手機版上下排列（面板全寬）。
+  狀態提升至 GameContext（aiTutor/askAiTutor），抽屜模式共用同一面板。
+- 驗證：`npm run verify` 700 項全過（新增 payload 逐項/不含答案/固定提示逐項/
+  左欄位置/Worker v3 檢查）、tsc、build 通過。
 
 ## 2026-12-23 新增台灣類別 1–6 判斷（老師要求，Shen 授權）
 

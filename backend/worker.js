@@ -9,7 +9,7 @@
 // 計數在 Worker 記憶體（單一 isolate），是防濫用的第一道閘門，
 // 不是精確帳務；金鑰只存在 secret，絕不寫進程式碼。
 
-const PROMPT_VERSION = "ai-hint-v2-2026-12-23";
+const PROMPT_VERSION = "ai-hint-v3-2026-12-23";
 const AI_LIMITS = { perIpPerMinute: 20, perIpPerDay: 300, globalPerDay: 3000 };
 const aiUsage = { day: "", global: 0, byIp: new Map() };
 
@@ -76,20 +76,24 @@ async function handleAiHint(request, env) {
   let ctx;
   try { ctx = await request.json(); } catch { return json({ ok: false, error: "bad json" }, 400); }
   const issues = Array.isArray(ctx.issues) ? ctx.issues.slice(0, 6) : [];
-  const issueText = issues.map((i) => `- [${i.dimension || ""}] ${i.message || ""}`).join("\n") || "（學生尚未提交檢查）";
+  const issueText = issues.map((i, idx) => {
+    const where = i.step ? `第 ${i.step} 題「${String(i.question || i.field || i.dimension || "").slice(0, 40)}」` : `「${String(i.question || i.field || i.dimension || "").slice(0, 40)}」`;
+    return `${idx + 1}. ${where}學生目前選/填的是「${String(i.studentAnswer || "尚未填寫").slice(0, 80)}」。檢查訊息：${String(i.message || "").slice(0, 160)}${i.reason ? ` 原因提示：${String(i.reason).slice(0, 200)}` : ""}`;
+  }).join("\n") || "（學生尚未提交檢查）";
   const prompt = [
-    "你是溫室氣體盤查互動教材的 AI 助教。學生正在做一個排放源盤查題目，答錯了，請給提示。",
+    "你是溫室氣體盤查互動教材的 AI 助教。學生正在做一個排放源盤查題目，答錯了，請對症下藥給提示。",
     "規則（嚴格遵守）：",
-    "1. 只給提示與引導思考，絕對不直接說出正確答案（不要說正確的 Scope 分類、正確係數或正確排放量數字）。",
-    "2. 只根據下面提供的題目資訊與教材觀察重點回答，不要編造教材沒有的數據。",
-    "3. 用繁體中文，語氣友善簡短，2 到 4 句話，最後用一個引導問題收尾。",
-    "4. 嘗試次數越多，提示可以越具體，但仍不可給答案。",
+    "1. 逐項對應：下面列了幾項錯誤，就依序講幾項，每項先點名第幾題、學生選/填了什麼，再針對那一題引導；不要合併成泛泛而談，不要漏項，也不要講清單以外的題目。",
+    "2. 只給提示與引導思考，絕對不直接說出正確答案（不要說正確的 Scope 分類、正確的台灣類別、正確係數或正確排放量數字）。用蘇格拉底式提問，讓學生自己想通。",
+    "3. 只根據下面提供的題目資訊、教材觀察重點與每項的原因提示回答，不要編造教材沒有的數據。",
+    "4. 用繁體中文，語氣友善。每項 1 到 2 句話，以「第 X 題」開頭；最後用一句話鼓勵學生逐項修正後再提交。",
+    "5. 嘗試次數越多，提示可以越具體，但仍不可給答案；學生尚未填寫的欄位，提醒他先填並說明該看哪裡判斷。",
     "",
     `題目：${String(ctx.sourceName || "").slice(0, 100)}（${String(ctx.equipmentName || "").slice(0, 100)}）`,
     `用途：${String(ctx.purpose || "").slice(0, 200)}`,
     `教材觀察重點：${String(ctx.teachingObservation || "").slice(0, 300)}`,
     `學生已嘗試次數：${Number(ctx.attemptLevel) || 0}`,
-    "本次檢查發現的問題：",
+    "本次檢查發現的問題（逐項對應回答）：",
     issueText,
   ].join("\n");
 
@@ -101,7 +105,7 @@ async function handleAiHint(request, env) {
       headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.4, maxOutputTokens: 300 },
+        generationConfig: { temperature: 0.4, maxOutputTokens: 700 },
       }),
     }
   );

@@ -1,0 +1,54 @@
+import React from 'react';
+import { Sparkles } from 'lucide-react';
+import { useGame } from '../../contexts/GameContext';
+import { getHintMode } from '../../services/hintProvider';
+import type { EmissionSourceDefinition, SceneId } from '../../types';
+
+interface Props {
+  sceneId: SceneId;
+  source: EmissionSourceDefinition | null;
+}
+
+/**
+ * AI 助教面板：放在調查表左欄（已知調查資料下方），右欄專心填表。
+ * 回覆針對學生實際錯的每一題逐項引導，內容完整顯示、可捲動。
+ */
+export const AiTutorPanel: React.FC<Props> = ({ sceneId, source }) => {
+  const { aiTutor, askAiTutor, getEntry } = useGame();
+  if (!source) return null;
+  const entry = getEntry(sceneId, source.id);
+  const issueCount = entry.feedback && !entry.feedback.passed ? entry.feedback.issues.length : 0;
+  const mine = aiTutor && aiTutor.sceneId === sceneId && aiTutor.sourceId === source.id ? aiTutor : null;
+  const aiOn = getHintMode() === 'ai';
+
+  return (
+    <section className="ai-tutor-panel" aria-label="AI 助教">
+      <div className="ai-tutor-header">
+        <Sparkles size={16} />
+        <h4>{aiOn ? 'AI 助教' : '固定提示'}</h4>
+        {issueCount > 0 && <span className="ai-tutor-badge">這次有 {issueCount} 項要修正</span>}
+      </div>
+      <p className="ai-tutor-intro">
+        {issueCount > 0
+          ? '按下方按鈕，助教會針對你這次錯的每一題逐項引導，不直接給答案。'
+          : '卡住時按下方按鈕，助教會依你目前的作答給引導提示，不直接給答案。'}
+      </p>
+      <button
+        type="button"
+        className="btn btn-primary ai-tutor-ask"
+        onClick={() => void askAiTutor(sceneId, source)}
+        disabled={mine?.loading}
+      >
+        <Sparkles size={15} />
+        {mine?.loading ? '思考中…' : issueCount > 0 ? `針對這 ${issueCount} 項問${aiOn ? ' AI 助教' : '提示'}` : `問${aiOn ? ' AI 助教' : '提示'}`}
+      </button>
+      {mine && !mine.loading && mine.text && (
+        <div className="ai-tutor-reply" aria-live="polite">
+          <strong>{mine.label}：</strong>
+          <div style={{ whiteSpace: 'pre-line' }}>{mine.text}</div>
+        </div>
+      )}
+      {mine?.loading && <div className="ai-tutor-reply" aria-live="polite">助教思考中…</div>}
+    </section>
+  );
+};

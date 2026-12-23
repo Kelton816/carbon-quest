@@ -19,6 +19,7 @@ import { auditFullInventory, getSourceAuditStatus } from '../src/engine/inventor
 import { calculateSourceEmission } from '../src/engine/calculations/sourceCalculator';
 import { getUnitConversion, ALL_ACTIVITY_UNITS, unitOptionsForSource } from '../src/engine/unitConversion/unitConverter';
 import type { EmissionSourceDefinition, SceneState, SurveyEntryState } from '../src/types';
+import { buildFixedHintText, buildHintIssues } from '../src/services/aiTutorContext';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail = '') {
@@ -304,6 +305,40 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   const drawer = await import('node:fs').then(fs=>fs.readFileSync(process.cwd() + '/src/components/survey/SurveyDrawer.tsx','utf8'));
   const labels = ['1. 辨識排放源','2. 排放活動 Scope 分類','3. 排放類別（台灣類別 1–6）','4. 活動數據','5. 選擇適用排放係數','6. 系統計算結果'];
   check('步驟編號 1-6 順序正確', labels.every((l,i)=> drawer.indexOf(l) > (i===0?-1:drawer.indexOf(labels[i-1]))) && drawer.includes('步 / 6'));
+}
+
+// 11. AI 助教對症下藥：payload 逐項含題號/欄位/學生錯誤選項，不含正確答案；
+//     固定提示 fallback 逐項列出錯的題目；左欄面板版面存在。
+{
+  const dorm = ALL.find((x) => x.id === 's_dorm_elec')!;
+  const wrong: SurveyEntryState = {
+    ...correctEntry(dorm),
+    selectedSourceCategory: '固定燃燒',
+    selectedScope: 'Scope 1',
+    selectedTaiwanCategory: 1,
+    activityInput: '',
+    activityUnitInput: '',
+    selectedFactorId: '',
+    isIncluded: false,
+  };
+  const fb = validateSurveyEntry(dorm, wrong);
+  const hintIssues = buildHintIssues(wrong, fb.issues, undefined);
+  check('AI payload 逐項數量與檢查一致', hintIssues.length === fb.issues.length && hintIssues.length >= 4, `${hintIssues.length} 項`);
+  check('AI payload 每項含題號與題目名', hintIssues.every((i) => (i.step ?? 0) >= 1 && Boolean(i.question)));
+  check('AI payload 含學生錯誤選項', hintIssues.some((i) => i.studentAnswer === '固定燃燒') && hintIssues.some((i) => i.studentAnswer === 'Scope 1') && hintIssues.some((i) => i.studentAnswer === '類別 1'));
+  const payloadText = JSON.stringify(hintIssues);
+  check('AI payload 不含正確答案', !payloadText.includes(dorm.expectedScope) && !payloadText.includes(dorm.expectedFactorId) && !payloadText.includes(String(dorm.expectedAnswerTCO2e)), payloadText.slice(0, 120));
+  const fixed = buildFixedHintText(hintIssues, '方向提示', 1);
+  check('固定提示逐項列出錯題', fixed.includes('第 1 題') && fixed.includes('固定燃燒') && fixed.includes('第 3 題') && fixed.includes('類別 1'), fixed.slice(0, 120));
+  check('固定提示第一次不附分層提示', !fixed.includes('方向提示'));
+  const fixed3 = buildFixedHintText(hintIssues, '方向提示', 3);
+  check('固定提示第三次附分層提示', fixed3.includes('方向提示'));
+  const fs = await import('node:fs');
+  const scene = fs.readFileSync(process.cwd() + '/src/pages/Scene/ScenePage.tsx', 'utf8');
+  const leftCol = scene.slice(scene.indexOf('area-reference-column'), scene.indexOf('area-task-column'));
+  check('AI 助教面板在左欄', leftCol.includes('AiTutorPanel'));
+  const worker = fs.readFileSync(process.cwd() + '/backend/worker.js', 'utf8');
+  check('Worker prompt 逐項對應 v3', worker.includes('ai-hint-v3') && worker.includes('逐項對應') && worker.includes('studentAnswer'));
 }
 
 console.log(failures === 0 ? '\n全部通過' : `\n${failures} 項失敗`);
