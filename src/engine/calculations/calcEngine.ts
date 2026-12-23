@@ -1,5 +1,5 @@
 import { EmissionFactorRecord, FuelCalcBreakdown } from '../../types';
-import { getUnitConversion } from '../unitConversion/unitConverter';
+import { formatUnitLabel, getUnitConversion } from '../unitConversion/unitConverter';
 
 // 1 kcal = 4.1868 kJ = 4.1868 × 10^-9 TJ
 export const KCAL_TO_TJ = 4.1868e-9;
@@ -18,8 +18,10 @@ export function roundStatutoryTCO2e(val: number): number {
 }
 
 /**
- * 燃料燃燒低位熱值 (NCV) 計算法：
- * 排放量 = 燃料使用量 × 低位熱值 (kcal/單位) × 4.1868×10^-9 (TJ/kcal) × [CO2係數×1 + CH4係數×28 + N2O係數×265] / 1000
+ * 燃料燃燒低位熱值 (NCV) 計算法（公式分兩行呈現：先算排放量，再單獨單位換算）：
+ * 計算排放量：燃料使用量 (單位) × 低位熱值 (kcal/單位) × 4.1868×10⁻⁹ TJ/kcal
+ *   × [CO₂係數 (kg/TJ) × 1 (GWP) + CH₄係數 (kg/TJ) × 28 (GWP) + N₂O係數 (kg/TJ) × 265 (GWP)] = 排放量 (kgCO₂e)
+ * 單位換算：排放量 (kgCO₂e) ÷ 1,000 kg/t = 排放量 (tCO₂e)
  */
 export function calculateFuelNCV(
   fuelAmount: number,
@@ -53,11 +55,12 @@ export function calculateFuelNCV(
     totalKgCO2e,
     totalTCO2e: roundStatutoryTCO2e(totalTCO2e),
     formulaSteps: [
-      `能量換算：${fuelAmount.toLocaleString()} ${fuelUnit} × ${ncv.toLocaleString()} ${factor.ncvUnit} × 4.1868×10⁻⁹ TJ/kcal = ${energyTJ.toFixed(6)} TJ`,
-      `CO₂ 排放：${energyTJ.toFixed(6)} TJ × ${co2F.toLocaleString()} kg/TJ × 1 = ${co2Kg.toFixed(2)} kgCO₂e`,
-      `CH₄ 排放：${energyTJ.toFixed(6)} TJ × ${ch4F} kg/TJ × ${AR5_GWP_CH4_NON_FOSSIL} (AR5非石化) = ${(ch4Kg * AR5_GWP_CH4_NON_FOSSIL).toFixed(2)} kgCO₂e`,
-      `N₂O 排放：${energyTJ.toFixed(6)} TJ × ${n2oF} kg/TJ × ${AR5_GWP_N2O} (AR5) = ${(n2oKg * AR5_GWP_N2O).toFixed(2)} kgCO₂e`,
-      `加總並換算公噸：${totalKgCO2e.toFixed(2)} kgCO₂e ÷ 1,000 = ${roundStatutoryTCO2e(totalTCO2e).toFixed(3)} tCO₂e`,
+      `能量換算：${fuelAmount.toLocaleString()} ${formatUnitLabel(fuelUnit)} × ${ncv.toLocaleString()} ${(factor.ncvUnit ?? '').replace('m3', 'm³')} × 4.1868×10⁻⁹ TJ/kcal = ${energyTJ.toFixed(6)} TJ`,
+      `CO₂ 排放：${energyTJ.toFixed(6)} TJ × ${co2F.toLocaleString()} kg/TJ × 1 (GWP) = ${(co2Kg * AR5_GWP_CO2).toFixed(2)} kgCO₂e`,
+      `CH₄ 排放：${energyTJ.toFixed(6)} TJ × ${ch4F} kg/TJ × ${AR5_GWP_CH4_NON_FOSSIL} (GWP，AR5非石化) = ${(ch4Kg * AR5_GWP_CH4_NON_FOSSIL).toFixed(2)} kgCO₂e`,
+      `N₂O 排放：${energyTJ.toFixed(6)} TJ × ${n2oF} kg/TJ × ${AR5_GWP_N2O} (GWP，AR5) = ${(n2oKg * AR5_GWP_N2O).toFixed(2)} kgCO₂e`,
+      `加總：${(co2Kg * AR5_GWP_CO2).toFixed(2)} kgCO₂e + ${(ch4Kg * AR5_GWP_CH4_NON_FOSSIL).toFixed(2)} kgCO₂e + ${(n2oKg * AR5_GWP_N2O).toFixed(2)} kgCO₂e ≈ ${totalKgCO2e.toFixed(2)} kgCO₂e`,
+      `單位換算：${totalKgCO2e.toFixed(2)} kgCO₂e ÷ 1,000 kg/t = ${roundStatutoryTCO2e(totalTCO2e).toFixed(3)} tCO₂e`,
     ],
   };
 }
@@ -88,9 +91,9 @@ export function calculateDirectEmission(
     steps.push(`單位換算：${conv.explanation}`);
   }
   steps.push(
-    `套用排放係數：${conv.convertedValue.toLocaleString()} ${calcActivityUnit} × ${factor.value} ${factor.unit} = ${kgCO2e.toFixed(2)} kgCO₂e`
+    `計算排放量：${conv.convertedValue.toLocaleString()} ${formatUnitLabel(calcActivityUnit)} × ${factor.value} ${factor.unit.replace('CO2', 'CO₂').replace('TWD1000', '千元')} = ${kgCO2e.toFixed(2)} kgCO₂e`
   );
-  steps.push(`換算為公噸：${kgCO2e.toFixed(2)} kgCO₂e ÷ 1,000 = ${tCO2e.toFixed(3)} tCO₂e`);
+  steps.push(`單位換算：${kgCO2e.toFixed(2)} kgCO₂e ÷ 1,000 kg/t = ${tCO2e.toFixed(3)} tCO₂e`);
 
   return { convertedValue: conv.convertedValue, kgCO2e, tCO2e, steps };
 }

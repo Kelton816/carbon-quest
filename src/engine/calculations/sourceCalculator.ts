@@ -64,8 +64,10 @@ export function calculateSourceEmission(source: EmissionSourceDefinition, entry:
   const result = calculateDirectEmission(conversion.convertedValue, denominator, denominator, factor);
   if (!Number.isFinite(result.tCO2e) || !Number.isFinite(result.kgCO2e)) return null;
   if (conversion.needsConversion) formula.push(`單位換算：${conversion.explanation}`);
-  if (source.commuteMode) formula.push(`排放量 = ${activityValue.toLocaleString()} p-km × ${factor.value} ${factor.unit} ÷ 1,000`);
-  else formula.push(`排放量 = ${conversion.convertedValue.toLocaleString()} ${formatUnitLabel(denominator)} × ${factor.value} ${factor.unit} ÷ 1,000`);
-  formula.push(`= ${result.kgCO2e.toLocaleString(undefined, { maximumFractionDigits: 4 })} kgCO₂e = ${result.tCO2e.toFixed(3)} tCO₂e`);
+  const factorUnitLabel = factor.unit.replace('CO2', 'CO₂').replace('TWD1000', '千元');
+  const kgLabel = result.kgCO2e.toLocaleString(undefined, { maximumFractionDigits: 4 });
+  if (source.commuteMode) formula.push(`計算排放量：${activityValue.toLocaleString()} p-km × ${factor.value} ${factorUnitLabel} = ${kgLabel} kgCO₂e`);
+  else formula.push(`計算排放量：${conversion.convertedValue.toLocaleString()} ${formatUnitLabel(denominator)} × ${factor.value} ${factorUnitLabel} = ${kgLabel} kgCO₂e`);
+  formula.push(`單位換算：${kgLabel} kgCO₂e ÷ 1,000 kg/t = ${result.tCO2e.toFixed(3)} tCO₂e`);
   return { activityValue: conversion.convertedValue, activityUnit: denominator, factor, kgCO2e: result.kgCO2e, tCO2e: result.tCO2e, formula, supported: true };
 }

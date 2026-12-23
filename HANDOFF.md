@@ -3,7 +3,22 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-23（Muse，場景改名）
+最後更新：2026-12-23（Muse，公式兩行式呈現）
+
+## 2026-12-23 公式兩行式呈現（楊教授要求，Shen 授權）
+
+- 規則：每公式第一行算排放量 A(單位) × B(單位) = C kgCO₂e，第二行單獨
+  「單位換算：C kgCO₂e ÷ 1,000 kg/t = D tCO₂e」；每數字帶單位，GWP 標 (GWP)。
+  數字、答案、提示分層洩露不變（hintLevel1 未給結果者用 ? kgCO₂e / ? tCO₂e）。
+- 範圍：兩場景全部 hintLevel1/2 與 solutionSteps（hint 以換行分兩行，提示區
+  加 whiteSpace: pre-line；步驟拆成兩個條目）、calcEngine formulaSteps
+  （加總與單位換算分行、CO₂/CH₄/N₂O 補 TJ、kg/TJ、(GWP)）、sourceCalculator
+  系統公式、unitConverter 換算說明補除數/乘數單位（kg/t、g/kg、mL/L、m/km、
+  g/t、元/千元）、通勤延人公里式補單位、係數備註公式補單位。
+- 驗證：`npm run verify` 461 項全過（新增公式兩行式檢查 53 項：43 題掃描
+  不得一行同時含 × 與 ÷ 1,000 或 kgCO₂e = … tCO₂e 連等、kg/t 換算行抽查、
+  hint1 不洩露、系統公式與換算說明抽查）；`npx tsc --noEmit`、`npm run build` 通過。
+  未推 GitHub（由主 agent 處理）。
 
 ## 2026-12-23 場景改名（Shen 指示）
 

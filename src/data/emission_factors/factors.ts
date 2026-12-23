@@ -28,7 +28,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '已核實',
     applicableScopes: ['Scope 2'],
-    note: '注意：自114年度起已分流為整體平均(0.467)、產業盤查(0.466)與表燈非營業/包燈(0.471)。',
+    note: '注意：自114年度起已分流為整體平均 (0.467 kgCO₂e/kWh)、產業盤查 (0.466 kgCO₂e/kWh) 與表燈非營業/包燈 (0.471 kgCO₂e/kWh)。',
   },
   {
     id: 'ef_elec_ind_114',
@@ -103,7 +103,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '待核實',
     applicableScopes: ['Scope 1'],
-    note: '公式：體積(m³) × 低位熱值(8,067 kcal/m³) × 4.1868×10⁻⁹ (TJ/kcal) × 排放係數(kg/TJ) × AR5 GWP。1 m³ ≈ 1.8944 kgCO2e。CH4(固定燃燒)=非石化甲烷(GWP=28)。',
+    note: '公式：計算排放量 (kgCO₂e) = 體積 (m³) × 低位熱值 (8,067 kcal/m³) × 4.1868×10⁻⁹ TJ/kcal × [56,100 kg/TJ × 1 (GWP) + 1 kg/TJ × 28 (GWP) + 0.1 kg/TJ × 265 (GWP)]。1 m³ ≈ 1.8944 kgCO₂e。CH₄（固定燃燒）= 非石化甲烷 (GWP = 28)。',
   },
   {
     id: 'ef_fuel_diesel_stat',
@@ -130,7 +130,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '待核實',
     applicableScopes: ['Scope 1'],
-    note: '公式：體積(L) × 8,636 kcal/L × 4.1868×10⁻⁹ (TJ/kcal) × [74,100×1 + 3×28 + 0.6×265] ≈ 2.6881 kgCO2e/L（固定燃燒 CH4=3、N2O=0.6，與移動燃燒不同）。',
+    note: '公式：計算排放量 (kgCO₂e) = 體積 (L) × 8,636 kcal/L × 4.1868×10⁻⁹ TJ/kcal × [74,100 kg/TJ × 1 (GWP) + 3 kg/TJ × 28 (GWP) + 0.6 kg/TJ × 265 (GWP)]，每 1 L ≈ 2.6881 kgCO₂e/L（固定燃燒 CH₄ = 3 kg/TJ、N₂O = 0.6 kg/TJ，與移動燃燒不同）。',
   },
   {
     id: 'ef_fuel_diesel_mobile',
@@ -157,7 +157,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '待核實',
     applicableScopes: ['Scope 1'],
-    note: '移動燃燒柴油係數（CH4=3.9, N2O=3.9 kg/TJ, AR5）。',
+    note: '移動燃燒柴油係數（CH₄ = 3.9 kg/TJ、N₂O = 3.9 kg/TJ，AR5 GWP）。',
   },
   {
     id: 'ef_fuel_gasoline_mobile',
@@ -184,7 +184,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '待核實',
     applicableScopes: ['Scope 1', 'Scope 3'],
-    note: '公式：體積(L) × 7,586 kcal/L × 4.1868×10⁻⁹ (TJ/kcal) × [69,300×1 + 33×28 + 3.2×265] ≈ 2.2572 kgCO2e/L。實際車輛可依控制技術（氧化觸媒等）調整。',
+    note: '公式：計算排放量 (kgCO₂e) = 體積 (L) × 7,586 kcal/L × 4.1868×10⁻⁹ TJ/kcal × [69,300 kg/TJ × 1 (GWP) + 33 kg/TJ × 28 (GWP) + 3.2 kg/TJ × 265 (GWP)]，每 1 L ≈ 2.2572 kgCO₂e/L。實際車輛可依控制技術（氧化觸媒等）調整。',
   },
   {
     id: 'ef_fuel_lpg_teaching',
@@ -230,7 +230,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '已核實',
     applicableScopes: ['Scope 1'],
-    note: '填充/逸散 1 kg R-410A 相當於排放 1,924 kgCO2e (= 1.924 tCO2e)。',
+    note: '填充/逸散 1 kg R-410A 相當於排放 1,924 kgCO₂e；單位換算：1,924 kgCO₂e ÷ 1,000 kg/t = 1.924 tCO₂e。',
   },
   {
     id: 'ef_ref_r134a',
@@ -252,7 +252,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '已核實',
     applicableScopes: ['Scope 1'],
-    note: '填充/逸散 1 kg R-134a 相當於排放 1,300 kgCO2e (= 1.300 tCO2e)。',
+    note: '填充/逸散 1 kg R-134a 相當於排放 1,300 kgCO₂e；單位換算：1,300 kgCO₂e ÷ 1,000 kg/t = 1.300 tCO₂e。',
   },
   {
     id: 'ef_ref_r32',
@@ -274,7 +274,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '已核實',
     applicableScopes: ['Scope 1'],
-    note: '填充/逸散 1 kg R-32 相當於排放 677 kgCO2e (= 0.677 tCO2e)。',
+    note: '填充/逸散 1 kg R-32 相當於排放 677 kgCO₂e；單位換算：677 kgCO₂e ÷ 1,000 kg/t = 0.677 tCO₂e。',
   },
 
   // === Scope 3 教學示例係數 ===
@@ -342,7 +342,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '教學示例',
     applicableScopes: ['Scope 3'],
-    note: '延噸公里 (t-km) = 貨物重量(公噸) × 運輸距離(公里)。',
+    note: '延噸公里 (t-km) = 貨物重量 (t) × 運輸距離 (km)。',
   },
   {
     id: 'ef_s3_waste_incin',
@@ -430,7 +430,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '教學示例',
     applicableScopes: ['Scope 3'],
-    note: '延人公里 (p-km) = 搭乘人數 × 往返距離(公里)。',
+    note: '延人公里 (p-km) = 搭乘人數 (人) × 往返距離 (km)。',
   },
 
   // === 通勤（教學示例：每延人公里）===
@@ -476,7 +476,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-19',
     status: '教學示例',
     applicableScopes: ['Scope 3'],
-    note: '年度延人公里 = 通勤人數 × 單程距離(km) × 2（來回） × 年度通勤天數。',
+    note: '年度延人公里 (p-km) = 通勤人數 (人) × 單程距離 (km/單程) × 2（來回） × 年度通勤天數 (天)。',
   },
   {
     id: 'ef_commute_car',

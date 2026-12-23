@@ -6,6 +6,8 @@
  * 4. 取消勾選納入清冊：不通過、不計入總量。
  * 5. Scope 3 類別 3 兩場景皆為「適用」。
  * 6. 初始狀態進度為 0（空區域不算完成）。
+ * 7. 對抗測試回歸。
+ * 8. 公式呈現：排放量與單位換算分兩行、每數字帶單位（楊教授要求）。
  */
 import { FACTORY_SOURCES, FACTORY_ZONES } from '../src/data/scenarios/factoryScenario';
 import { SCHOOL_SOURCES, SCHOOL_ZONES } from '../src/data/scenarios/schoolScenario';
@@ -13,6 +15,7 @@ import { SCOPE3_CATEGORIES } from '../src/data/theory/theoryData';
 import { validateSurveyEntry } from '../src/engine/validation/surveyValidator';
 import { auditFullInventory, getSourceAuditStatus } from '../src/engine/inventoryAudit/inventoryAuditor';
 import { calculateSourceEmission } from '../src/engine/calculations/sourceCalculator';
+import { getUnitConversion } from '../src/engine/unitConversion/unitConverter';
 import type { EmissionSourceDefinition, SceneState, SurveyEntryState } from '../src/types';
 
 let failures = 0;
@@ -201,6 +204,37 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     if (sorted[0] === src.expectedFactorId) firstCount += 1;
   }
   check('係數正確項不在永遠第一位', firstCount < ALL.length / 2, `第一位 ${firstCount}/${ALL.length}`);
+}
+
+// 8. 公式呈現（楊教授要求）：第一行算排放量 A(單位)×B(單位)=C kgCO₂e，
+//    第二行單獨單位換算 C kgCO₂e ÷ 1,000 kg/t = D tCO₂e；不得一行合併。
+{
+  const merged = (line: string) =>
+    (line.includes('×') && /÷\s*1,000/.test(line)) || /kgCO₂e\s*=\s*[\d,.]+\s*tCO₂e/.test(line);
+  for (const source of ALL) {
+    const lines = [source.hintLevel1, source.hintLevel2, ...source.solutionSteps]
+      .flatMap((text) => text.split('\n'));
+    check(`公式兩行式 ${source.id}`, !lines.some(merged), lines.filter(merged).join('；'));
+  }
+  // 抽查：hint 與解題步驟含 kg/t 換算行
+  const hvac = FACTORY_SOURCES.find((s) => s.id === 'f_hvac_chiller_elec')!;
+  check('抽查 hint 含 kg/t 換算行', hvac.hintLevel2.includes('÷ 1,000 kg/t = 18.640 tCO₂e'), hvac.hintLevel2);
+  check('抽查步驟含 kg/t 換算行', hvac.solutionSteps.some((s) => s.includes('單位換算：18,640 kgCO₂e ÷ 1,000 kg/t')), hvac.solutionSteps.join('；'));
+  // hintLevel1 未給結果者：兩行式但不洩露結果數值
+  const empBus = SCHOOL_SOURCES.find((s) => s.id === 's_emp_bus')!;
+  check('抽查 hint1 不洩露結果', empBus.hintLevel1.includes('= ? kgCO₂e') && empBus.hintLevel1.includes('? kgCO₂e ÷ 1,000 kg/t = ? tCO₂e') && !empBus.hintLevel1.includes('2,164.8') && !empBus.hintLevel1.includes('2.165'), empBus.hintLevel1);
+  // 系統計算公式（sourceCalculator / calcEngine）同樣兩行式
+  for (const source of [hvac, gen]) {
+    const calc = calculateSourceEmission(source, correctEntry(source))!;
+    check(`系統公式兩行式 ${source.id}`, !calc.formula.some(merged) && calc.formula.some((l) => l.includes('÷ 1,000 kg/t')), calc.formula.join('；'));
+  }
+  const genCalc = calculateSourceEmission(gen, correctEntry(gen))!;
+  check('燃料法加總與單位換算分行', genCalc.formula.some((l) => l.startsWith('加總：')) && genCalc.formula.some((l) => l.startsWith('單位換算：') && l.includes('kg/t')), genCalc.formula.join('；'));
+  check('燃料法 GWP 標示', genCalc.formula.filter((l) => /CO₂ 排放|CH₄ 排放|N₂O 排放/.test(l)).every((l) => l.includes('(GWP')), genCalc.formula.join('；'));
+  // 單位換算說明補除數/乘數單位
+  check('換算說明 kg->t', getUnitConversion(500, 'kg', 't').explanation === '500 kg ÷ 1,000 kg/t = 0.5 t', getUnitConversion(500, 'kg', 't').explanation);
+  check('換算說明 g->t', getUnitConversion(500000, 'g', 't').explanation === '500,000 g ÷ 1,000,000 g/t = 0.5 t', getUnitConversion(500000, 'g', 't').explanation);
+  check('換算說明 元->千元', getUnitConversion(2000000, 'TWD', 'TWD1000').explanation === '2,000,000 元 ÷ 1,000 元/千元 = 2,000 千元', getUnitConversion(2000000, 'TWD', 'TWD1000').explanation);
 }
 
 console.log(failures === 0 ? '\n全部通過' : `\n${failures} 項失敗`);

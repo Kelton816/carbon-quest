@@ -6,43 +6,43 @@ import { UnitConversionSpec } from '../../types';
 const CONVERSION_MAP: Record<string, { factor: number; explanation: (raw: number, res: number) => string }> = {
   'kg->t': {
     factor: 0.001,
-    explanation: (raw, res) => `${raw.toLocaleString()} kg ÷ 1,000 = ${res} t`,
+    explanation: (raw, res) => `${raw.toLocaleString()} kg ÷ 1,000 kg/t = ${res.toLocaleString(undefined, { maximumFractionDigits: 6 })} t`,
   },
   't->kg': {
     factor: 1000,
-    explanation: (raw, res) => `${raw.toLocaleString()} t × 1,000 = ${res.toLocaleString()} kg`,
+    explanation: (raw, res) => `${raw.toLocaleString()} t × 1,000 kg/t = ${res.toLocaleString()} kg`,
   },
   'g->kg': {
     factor: 0.001,
-    explanation: (raw, res) => `${raw.toLocaleString()} g ÷ 1,000 = ${res} kg`,
+    explanation: (raw, res) => `${raw.toLocaleString()} g ÷ 1,000 g/kg = ${res.toLocaleString(undefined, { maximumFractionDigits: 6 })} kg`,
   },
   'mL->L': {
     factor: 0.001,
-    explanation: (raw, res) => `${raw.toLocaleString()} mL ÷ 1,000 = ${res} L`,
+    explanation: (raw, res) => `${raw.toLocaleString()} mL ÷ 1,000 mL/L = ${res.toLocaleString(undefined, { maximumFractionDigits: 6 })} L`,
   },
   'L->mL': {
     factor: 1000,
-    explanation: (raw, res) => `${raw.toLocaleString()} L × 1,000 = ${res.toLocaleString()} mL`,
+    explanation: (raw, res) => `${raw.toLocaleString()} L × 1,000 mL/L = ${res.toLocaleString()} mL`,
   },
   'm->km': {
     factor: 0.001,
-    explanation: (raw, res) => `${raw.toLocaleString()} m ÷ 1,000 = ${res} km`,
+    explanation: (raw, res) => `${raw.toLocaleString()} m ÷ 1,000 m/km = ${res.toLocaleString(undefined, { maximumFractionDigits: 6 })} km`,
   },
   'g->t': {
     factor: 0.000001,
-    explanation: (raw, res) => `${raw.toLocaleString()} g ÷ 1,000,000 = ${res} t`,
+    explanation: (raw, res) => `${raw.toLocaleString()} g ÷ 1,000,000 g/t = ${res.toLocaleString(undefined, { maximumFractionDigits: 6 })} t`,
   },
   't->g': {
     factor: 1000000,
-    explanation: (raw, res) => `${raw.toLocaleString()} t × 1,000,000 = ${res.toLocaleString()} g`,
+    explanation: (raw, res) => `${raw.toLocaleString()} t × 1,000,000 g/t = ${res.toLocaleString()} g`,
   },
   'TWD1000->TWD': {
     factor: 1000,
-    explanation: (raw, res) => `${raw.toLocaleString()} 千元 × 1,000 = ${res.toLocaleString()} 元`,
+    explanation: (raw, res) => `${raw.toLocaleString()} 千元 × 1,000 元/千元 = ${res.toLocaleString()} 元`,
   },
   'TWD->TWD1000': {
     factor: 0.001,
-    explanation: (raw, res) => `${raw.toLocaleString()} 元 ÷ 1,000 = ${res} 千元`,
+    explanation: (raw, res) => `${raw.toLocaleString()} 元 ÷ 1,000 元/千元 = ${res.toLocaleString(undefined, { maximumFractionDigits: 6 })} 千元`,
   },
 };
 

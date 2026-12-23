@@ -212,7 +212,7 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
               <label>年度通勤天數<input type="number" min="0" className="form-control" value={entry.commuteDaysPerYearInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteDaysPerYearInput: e.target.value })} /><small>模擬資料：{source.commuteMeta?.daysPerYear ?? 0} 天</small></label>
               {source.commuteMeta?.vehicleCount !== undefined && <label>車輛數<input type="number" min="0" className="form-control" value={entry.commuteVehicleCountInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { commuteVehicleCountInput: e.target.value })} /><small>模擬資料：{source.commuteMeta.vehicleCount} 輛</small></label>}
             </div>
-            <div className="calculation-data-note">年度延人公里由系統計算：人數 × 單程距離 × 2（來回）× 通勤天數。</div>
+            <div className="calculation-data-note">年度延人公里 (p-km) 由系統計算：人數 (人) × 單程距離 (km/單程) × 2（來回） × 通勤天數 (天)。</div>
           </div> : <div className="form-row">
             <div className="form-group"><label>3. 活動數據</label><input type="number" step="any" className="form-control" placeholder="輸入數值" value={entry.activityInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityInput: e.target.value })} /></div>
             <div className="form-group"><label>活動數據單位</label><select className="form-control" value={entry.activityUnitInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityUnitInput: e.target.value })}><option value="">-- 選擇單位 --</option>{unitOptions.map((u) => <option key={u} value={u}>{formatUnitLabel(u)}</option>)}</select></div>
@@ -310,7 +310,7 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
               {!entry.feedback.passed && entry.feedback.hint && entry.feedback.attemptLevel >= 2 && (
                 <div style={{ marginTop: 8, padding: '8px 10px', borderRadius: 6, background: 'var(--amber-light)', color: '#92400e', display: 'flex', gap: 6 }}>
                   <HelpCircle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-                  <div><strong>提示（第 {entry.feedback.attemptLevel} 次）：</strong>{entry.feedback.hint}</div>
+                  <div style={{ whiteSpace: 'pre-line' }}><strong>提示（第 {entry.feedback.attemptLevel} 次）：</strong>{entry.feedback.hint}</div>
                 </div>
               )}
 
@@ -330,7 +330,7 @@ export const SurveyDrawer: React.FC<Props> = ({ sceneId, presentation = 'drawer'
           {aiHint && aiHint.forSourceId === source.id && (
             <div style={{ marginTop: 8, padding: '8px 10px', borderRadius: 6, background: 'var(--amber-light)', color: '#92400e', display: 'flex', gap: 6, fontSize: 13 }}>
               <Sparkles size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-              <div><strong>{aiHint.label}：</strong>{aiHint.text}</div>
+              <div style={{ whiteSpace: 'pre-line' }}><strong>{aiHint.label}：</strong>{aiHint.text}</div>
             </div>
           )}
         </div>
