@@ -1,4 +1,4 @@
-import { Scope3CategoryInfo, ScopeType } from '../../types';
+import { Scope3CategoryInfo, ScopeType, TaiwanCategory } from '../../types';
 
 export interface GreenhouseGasCard {
   id: string;
@@ -273,6 +273,19 @@ export const SCOPE3_CATEGORIES: Scope3CategoryInfo[] = [
     schoolStatus: '不適用',
     schoolReason: '模擬學校無大型股權投資事業須認列融資排放。',
   },
+];
+
+
+/** ISO 14064-1 台灣類別 1–6：與 GHG Protocol Scope 並行，學生兩種都要判斷。
+ * 類別 1 對應 Scope 1、類別 2 對應 Scope 2；Scope 3 依性質分入類別 3（運輸）、
+ * 類別 4（組織使用產品）、類別 5（產品使用）、類別 6（其他）。 */
+export const TAIWAN_CATEGORIES: { number: TaiwanCategory; nameZh: string; desc: string }[] = [
+  { number: 1, nameZh: '直接排放', desc: '組織擁有或控制之排放源的直接排放（燃燒、製程、逸散）。' },
+  { number: 2, nameZh: '輸入能源間接排放', desc: '外購電力、蒸汽、熱能、冷能等輸入能源的間接排放。' },
+  { number: 3, nameZh: '運輸間接排放', desc: '運輸造成的間接排放：貨運、商務旅行、員工與學生通勤等。' },
+  { number: 4, nameZh: '組織使用產品間接排放', desc: '組織使用之產品與服務的間接排放：採購、資本財、廢棄物處理等。' },
+  { number: 5, nameZh: '產品使用間接排放', desc: '組織產品在下游被使用時產生的間接排放。' },
+  { number: 6, nameZh: '其他間接排放', desc: '不屬於類別 2–5 的其他間接排放。' },
 ];
 
 export interface Chapter1QuizQuestion {

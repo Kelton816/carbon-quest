@@ -29,6 +29,7 @@ function getEmptyEntry(sourceId: string): SurveyEntryState {
     sourceId,
     selectedSourceCategory: '',
     selectedScope: '',
+    selectedTaiwanCategory: '',
     selectedScope3Category: '',
     activityInput: '',
     activityUnitInput: '',
@@ -80,6 +81,7 @@ function loadProgress(): SavedProgress | null {
           if (typeof e[k] !== 'string') e[k] = '';
         }
         if (!(typeof e.selectedScope3Category === 'number' || e.selectedScope3Category === '')) e.selectedScope3Category = '';
+        if (!(Number.isInteger(e.selectedTaiwanCategory) && (e.selectedTaiwanCategory as number) >= 1 && (e.selectedTaiwanCategory as number) <= 6)) e.selectedTaiwanCategory = '';
         e.isIncluded = e.isIncluded === true;
         e.attempts = Number.isInteger(e.attempts) && (e.attempts as number) >= 0 ? e.attempts : 0;
         if (!['pending','draft','error','passed'].includes(e.status as string)) e.status = 'draft';
@@ -259,7 +261,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const candidate = { ...existing, answerInput: answer };
         const feedback = validateSurveyEntry(source, candidate);
         // 全空白送出或已通過重複送出不累計嘗試次數（防刷提示層級與研究數據污染）。
-        const isBlank = !existing.selectedSourceCategory && !existing.selectedScope && !existing.selectedFactorId &&
+        const isBlank = !existing.selectedSourceCategory && !existing.selectedScope && !existing.selectedTaiwanCategory && !existing.selectedFactorId &&
           !existing.activityInput && !existing.commuteHeadcountInput;
         const countAttempt = !isBlank && existing.status !== 'passed';
         logEvent('submit_attempt', {
@@ -268,6 +270,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           passed: feedback.passed,
           attempt: existing.attempts + (countAttempt ? 1 : 0),
           issueDimensions: feedback.issues.map((i) => i.dimension),
+          errorDimensions: feedback.issues.map((i) => ({ '排放源辨識': 'source', 'Scope 分類': 'scope', '台灣類別分類': 'category', '活動數據完整性': 'activity', '單位一致性': 'unit', '排放係數適用性': 'factor', '計算結果正確性': 'calculation' } as Record<string, string>)[i.dimension] ?? i.dimension),
         });
         const updated: SurveyEntryState = {
           ...candidate,

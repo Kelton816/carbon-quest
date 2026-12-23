@@ -117,6 +117,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     quantity: 12,
     quantityUnit: '台',
     expectedScope: 'Scope 2',
+    expectedTaiwanCategory: 2, // ISO 14064-1 台灣類別
     isApplicable: true,
     rawActivityValue: 180000,
     rawActivityUnit: 'kWh',
@@ -163,6 +164,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     quantity: 1,
     quantityUnit: '座',
     expectedScope: 'Scope 1',
+    expectedTaiwanCategory: 1, // ISO 14064-1 台灣類別
     isApplicable: true,
     rawActivityValue: 10000,
     rawActivityUnit: 'm3',
@@ -209,6 +211,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     quantity: 1,
     quantityUnit: '台',
     expectedScope: 'Scope 1',
+    expectedTaiwanCategory: 1, // ISO 14064-1 台灣類別
     isApplicable: true,
     rawActivityValue: 1000,
     rawActivityUnit: 'L',
@@ -256,6 +259,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     quantity: 2,
     quantityUnit: '台',
     expectedScope: 'Scope 2',
+    expectedTaiwanCategory: 2, // ISO 14064-1 台灣類別
     isApplicable: true,
     rawActivityValue: 40000,
     rawActivityUnit: 'kWh',
@@ -299,6 +303,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     quantity: 2,
     quantityUnit: '台',
     expectedScope: 'Scope 1',
+    expectedTaiwanCategory: 1, // ISO 14064-1 台灣類別
     isApplicable: true,
     rawActivityValue: 5,
     rawActivityUnit: 'kg',
@@ -346,6 +351,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     quantity: 2,
     quantityUnit: '台',
     expectedScope: 'Scope 1',
+    expectedTaiwanCategory: 1, // ISO 14064-1 台灣類別
     isApplicable: true,
     rawActivityValue: 2000,
     rawActivityUnit: 'L',
@@ -391,6 +397,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     quantity: 1,
     quantityUnit: '批',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 4, // ISO 14064-1 台灣類別
     expectedScope3Category: 1,
     isApplicable: true,
     rawActivityValue: 500,
@@ -445,6 +452,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     quantity: 1,
     quantityUnit: '批',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 4, // ISO 14064-1 台灣類別
     expectedScope3Category: 2,
     isApplicable: true,
     rawActivityValue: 2000000,
@@ -498,6 +506,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     quantity: 1,
     quantityUnit: '式',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 4,
     isApplicable: true,
     rawActivityValue: 10000,
@@ -552,6 +561,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     quantity: 1,
     quantityUnit: '棟',
     expectedScope: 'Scope 2',
+    expectedTaiwanCategory: 2, // ISO 14064-1 台灣類別
     isApplicable: true,
     rawActivityValue: 30000,
     rawActivityUnit: 'kWh',
@@ -595,6 +605,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     quantity: 1,
     quantityUnit: '式',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 4, // ISO 14064-1 台灣類別
     expectedScope3Category: 1,
     isApplicable: true,
     rawActivityValue: 400,
@@ -647,6 +658,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     quantity: 1,
     quantityUnit: '式',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 6,
     isApplicable: true,
     rawActivityValue: 25000,
@@ -700,6 +712,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     quantity: 3,
     quantityUnit: '輛',
     expectedScope: 'Scope 1',
+    expectedTaiwanCategory: 1, // ISO 14064-1 台灣類別
     isApplicable: true,
     rawActivityValue: 1500,
     rawActivityUnit: 'L',
@@ -747,6 +760,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     quantity: 1,
     quantityUnit: '處',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 4, // ISO 14064-1 台灣類別
     expectedScope3Category: 5,
     isApplicable: true,
     rawActivityValue: 800,
@@ -806,6 +820,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     quantity: 8,
     quantityUnit: '人',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
     isApplicable: false,
     notApplicableReason: '步行屬人力移動，不消耗燃料或外購電力，記錄人數與里程供完整性統計，排放係數為 0。',
@@ -843,6 +858,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     quantity: 12,
     quantityUnit: '人',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
     isApplicable: false,
     notApplicableReason: '傳統自行車屬人力移動，不產生燃燒排放，排放係數為 0。',
@@ -880,6 +896,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     quantity: 30,
     quantityUnit: '輛',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
     isApplicable: true,
     rawActivityValue: 86400, // 30 * 6 * 2 * 240
@@ -920,6 +937,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     quantity: 10,
     quantityUnit: '輛',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
     isApplicable: true,
     rawActivityValue: 48000, // 10 * 10 * 2 * 240
@@ -960,6 +978,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     quantity: 15,
     quantityUnit: '人',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
     isApplicable: true,
     rawActivityValue: 57600, // 15 * 8 * 2 * 240
@@ -1000,6 +1019,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     quantity: 20,
     quantityUnit: '人',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
     isApplicable: true,
     rawActivityValue: 96000, // 20 * 10 * 2 * 240

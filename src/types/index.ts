@@ -1,5 +1,7 @@
 export type SceneId = 'factory' | 'school';
 export type ScopeType = 'Scope 1' | 'Scope 2' | 'Scope 3';
+/** ISO 14064-1 台灣類別 1–6（與 GHG Protocol Scope 並行判斷） */
+export type TaiwanCategory = 1 | 2 | 3 | 4 | 5 | 6;
 export type VerificationStatus = '已核實' | '待核實' | '待更新' | '不適用' | '教學示例';
 export type CalculationMethod = '排放係數法' | '質量平衡法' | '直接監測法' | '其他經認可方法';
 
@@ -116,6 +118,7 @@ export interface EmissionSourceDefinition {
   quantity: number;
   quantityUnit: string;
   expectedScope: ScopeType;
+  expectedTaiwanCategory: TaiwanCategory;
   expectedScope3Category?: number;
   isApplicable: boolean;
   notApplicableReason?: string;
@@ -199,6 +202,7 @@ export interface SurveyEntryState {
   sourceId: string;
   selectedSourceCategory: EmissionSourceDefinition['sourceCategory'] | '';
   selectedScope: ScopeType | '';
+  selectedTaiwanCategory: TaiwanCategory | '';
   selectedScope3Category: number | '';
   activityInput: string;
   activityUnitInput: string;
@@ -229,6 +233,7 @@ export interface AuditIssue {
   dimension:
     | '排放源辨識'
     | 'Scope 分類'
+    | '台灣類別分類'
     | '活動數據完整性'
     | '單位一致性'
     | '排放係數適用性'

@@ -128,6 +128,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 45,
     quantityUnit: '間',
     expectedScope: 'Scope 2',
+    expectedTaiwanCategory: 2, // ISO 14064-1 台灣類別
     isApplicable: true,
     rawActivityValue: 120000,
     rawActivityUnit: 'kWh',
@@ -173,6 +174,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 1,
     quantityUnit: '棟',
     expectedScope: 'Scope 2',
+    expectedTaiwanCategory: 2, // ISO 14064-1 台灣類別
     isApplicable: true,
     rawActivityValue: 45000,
     rawActivityUnit: 'kWh',
@@ -213,6 +215,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 1,
     quantityUnit: '式',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 4, // ISO 14064-1 台灣類別
     expectedScope3Category: 1,
     isApplicable: true,
     rawActivityValue: 600,
@@ -261,6 +264,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 1,
     quantityUnit: '棟',
     expectedScope: 'Scope 2',
+    expectedTaiwanCategory: 2, // ISO 14064-1 台灣類別
     isApplicable: true,
     rawActivityValue: 60000,
     rawActivityUnit: 'kWh',
@@ -303,6 +307,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 1,
     quantityUnit: '棟',
     expectedScope: 'Scope 2',
+    expectedTaiwanCategory: 2, // ISO 14064-1 台灣類別
     isApplicable: true,
     rawActivityValue: 100000,
     rawActivityUnit: 'kWh',
@@ -348,6 +353,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 1,
     quantityUnit: '處',
     expectedScope: 'Scope 1',
+    expectedTaiwanCategory: 1, // ISO 14064-1 台灣類別
     isApplicable: true,
     rawActivityValue: 2000,
     rawActivityUnit: 'kg',
@@ -388,6 +394,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 1,
     quantityUnit: '式',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 4, // ISO 14064-1 台灣類別
     expectedScope3Category: 1,
     isApplicable: true,
     rawActivityValue: 5000,
@@ -436,6 +443,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 1,
     quantityUnit: '套',
     expectedScope: 'Scope 2',
+    expectedTaiwanCategory: 2, // ISO 14064-1 台灣類別
     isApplicable: true,
     rawActivityValue: 50000,
     rawActivityUnit: 'kWh',
@@ -475,6 +483,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 1,
     quantityUnit: '套',
     expectedScope: 'Scope 1',
+    expectedTaiwanCategory: 1, // ISO 14064-1 台灣類別
     isApplicable: true,
     rawActivityValue: 4,
     rawActivityUnit: 'kg',
@@ -518,6 +527,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 2,
     quantityUnit: '輛',
     expectedScope: 'Scope 1',
+    expectedTaiwanCategory: 1, // ISO 14064-1 台灣類別
     isApplicable: true,
     rawActivityValue: 800,
     rawActivityUnit: 'L',
@@ -563,6 +573,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 1,
     quantityUnit: '處',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 4, // ISO 14064-1 台灣類別
     expectedScope3Category: 5,
     isApplicable: true,
     rawActivityValue: 1200,
@@ -615,6 +626,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 10,
     quantityUnit: '人',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
     isApplicable: false,
     notApplicableReason: '步行不產生燃料燃燒排放，係數為 0。',
@@ -652,6 +664,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 8,
     quantityUnit: '人',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
     isApplicable: false,
     notApplicableReason: '自行車不產生燃料燃燒排放，係數為 0。',
@@ -689,6 +702,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 20,
     quantityUnit: '輛',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
     isApplicable: true,
     rawActivityValue: 44000, // 20 * 5 * 2 * 220
@@ -728,6 +742,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 12,
     quantityUnit: '輛',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
     isApplicable: true,
     rawActivityValue: 42240, // 12 * 8 * 2 * 220
@@ -767,6 +782,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 10,
     quantityUnit: '人',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
     isApplicable: true,
     rawActivityValue: 26400, // 10 * 6 * 2 * 220
@@ -806,6 +822,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 15,
     quantityUnit: '人',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
     isApplicable: true,
     rawActivityValue: 52800, // 15 * 8 * 2 * 220
@@ -847,6 +864,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 120,
     quantityUnit: '人',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
     isApplicable: false,
     notApplicableReason: '步行屬人力移動，不產生燃燒排放，係數為 0。',
@@ -884,6 +902,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 80,
     quantityUnit: '人',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
     isApplicable: false,
     notApplicableReason: '自行車不產生燃燒排放，係數為 0。',
@@ -921,6 +940,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 60,
     quantityUnit: '輛',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
     isApplicable: true,
     rawActivityValue: 108000, // 60 * 5 * 2 * 180
@@ -960,6 +980,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 5,
     quantityUnit: '輛',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
     isApplicable: true,
     rawActivityValue: 18000, // 5 * 10 * 2 * 180
@@ -999,6 +1020,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 50,
     quantityUnit: '人',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
     isApplicable: true,
     rawActivityValue: 108000, // 50 * 6 * 2 * 180
@@ -1038,6 +1060,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     quantity: 40,
     quantityUnit: '人',
     expectedScope: 'Scope 3',
+    expectedTaiwanCategory: 3, // ISO 14064-1 台灣類別
     expectedScope3Category: 7,
     isApplicable: true,
     rawActivityValue: 115200, // 40 * 8 * 2 * 180

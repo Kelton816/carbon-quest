@@ -81,6 +81,7 @@ export function validateSurveyEntry(
     if (source.expectedScope3Category && Number(entry.selectedScope3Category) !== source.expectedScope3Category) {
       issues.push({ dimension: 'Scope 分類', severity: 'error', sourceId: source.id, sourceName: source.name, field: 'Scope 3 類別', message: '尚未正確選擇對應的價值鏈類別。', reason: '想想這項活動在價值鏈的哪個位置。', suggestion: '對照各類別定義重新判斷。' });
     }
+    issues.push(...taiwanCategoryIssues(source, entry));
     issues.push(...commuteFieldIssues(source, entry));
     const result = calculateSourceEmission(source, entry);
     if (result && Math.abs(result.tCO2e) > source.tolerance) issues.push({ dimension: '計算結果正確性', severity: 'error', sourceId: source.id, sourceName: source.name, field: '計算結果', message: '系統計算結果與這種移動方式不相符。', reason: '先想這種移動方式有沒有燃料燃燒或能源使用排放。', suggestion: '確認此項目是否仍被錯誤納入排放計算。' });
@@ -143,6 +144,9 @@ export function validateSurveyEntry(
       });
     }
   }
+
+  // 台灣類別 1–6 檢查（與 Scope 並行）
+  issues.push(...taiwanCategoryIssues(source, entry));
 
   // 2. 活動數據完整性與單位一致性檢查
   const conv = getUnitConversion(
@@ -277,6 +281,19 @@ export function validateSurveyEntry(
   return buildFeedback(source, issues, nextAttempt);
 }
 
+
+/** 台灣 ISO 14064-1 類別 1–6 判斷（與 Scope 並行；回饋不洩正確類別）。 */
+function taiwanCategoryIssues(source: EmissionSourceDefinition, entry: SurveyEntryState): AuditIssue[] {
+  const chosen = Number(entry.selectedTaiwanCategory);
+  if (!entry.selectedTaiwanCategory || !Number.isInteger(chosen) || chosen < 1 || chosen > 6) {
+    return [{ dimension: '台灣類別分類', severity: 'error', sourceId: source.id, sourceName: source.name, field: '台灣類別', message: '尚未選擇台灣 ISO 14064-1 類別（類別 1–6）。', reason: '台灣盤查除了 Scope，還要依 ISO 14064-1 分類別：直接、輸入能源、運輸、使用產品、產品使用、其他。', suggestion: '想想這項排放是組織自己產生的、買能源的、運輸的，還是使用產品造成的，再選類別。' }];
+  }
+  if (chosen !== source.expectedTaiwanCategory) {
+    return [{ dimension: '台灣類別分類', severity: 'error', sourceId: source.id, sourceName: source.name, field: '台灣類別', message: `台灣類別判斷有誤：您選擇了類別 ${chosen}。`, reason: '先分清楚：排放是組織自己直接產生的、輸入能源的、運輸造成的，還是組織使用產品／服務造成的？', suggestion: '對照六種類別的定義重新判斷；Scope 3 活動要再依性質分運輸、使用產品、產品使用或其他。' }];
+  }
+  return [];
+}
+
 function buildFeedback(
   source: EmissionSourceDefinition,
   issues: AuditIssue[],
@@ -286,7 +303,7 @@ function buildFeedback(
     return {
       passed: true,
       issues: [],
-      message: '檢查通過！此排放源之 Scope 分類、活動數據、單位換算、排放係數與計算結果皆正確。',
+      message: '檢查通過！此排放源之 Scope 分類、台灣類別、活動數據、單位換算、排放係數與計算結果皆正確。',
       solutionSteps: source.solutionSteps,
       attemptLevel,
     };

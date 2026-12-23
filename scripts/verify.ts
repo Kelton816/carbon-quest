@@ -8,11 +8,12 @@
  * 6. 初始狀態進度為 0（空區域不算完成）。
  * 7. 對抗測試回歸。
  * 9. 單位下拉列全部單位、等值通過、錯單位判錯並顯示倍數差。
+ * 10. 台灣類別 1–6：43 題正確類別通過、選錯/未選判錯、步驟編號 1–6。
  * 8. 公式呈現：排放量與單位換算分兩行、每數字帶單位（楊教授要求）。
  */
 import { FACTORY_SOURCES, FACTORY_ZONES } from '../src/data/scenarios/factoryScenario';
 import { SCHOOL_SOURCES, SCHOOL_ZONES } from '../src/data/scenarios/schoolScenario';
-import { SCOPE3_CATEGORIES } from '../src/data/theory/theoryData';
+import { SCOPE3_CATEGORIES, TAIWAN_CATEGORIES } from '../src/data/theory/theoryData';
 import { validateSurveyEntry } from '../src/engine/validation/surveyValidator';
 import { auditFullInventory, getSourceAuditStatus } from '../src/engine/inventoryAudit/inventoryAuditor';
 import { calculateSourceEmission } from '../src/engine/calculations/sourceCalculator';
@@ -30,6 +31,7 @@ function correctEntry(source: EmissionSourceDefinition): SurveyEntryState {
     sourceId: source.id,
     selectedSourceCategory: source.sourceCategory,
     selectedScope: source.expectedScope,
+    selectedTaiwanCategory: source.expectedTaiwanCategory,
     selectedScope3Category: source.expectedScope3Category ?? '',
     activityInput: String(source.rawActivityValue),
     activityUnitInput: source.rawActivityUnit,
@@ -270,6 +272,38 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   const wrongCalc = calculateSourceEmission(elec, { ...correctEntry(elec), activityUnitInput: 'MWh' })!;
   check('選錯單位結果差1000倍', wrongCalc.supported && Math.abs(wrongCalc.tCO2e / rightCalc.tCO2e - 1000) < 0.01, `${wrongCalc.tCO2e} vs ${rightCalc.tCO2e}`);
   check('等值單位 kL 通過', validateSurveyEntry(fuel, { ...correctEntry(fuel), activityInput: String(fuel.rawActivityValue/1000), activityUnitInput: 'kL' }).passed);
+}
+
+
+// 10. 台灣 ISO 14064-1 類別 1–6（老師要求與 Scope 並行判斷，插入第 3 步）
+{
+  check('台灣類別定義 6 類', TAIWAN_CATEGORIES.length === 6 && TAIWAN_CATEGORIES.map(c=>c.number).join(',') === '1,2,3,4,5,6');
+  for (const source of ALL) {
+    // Scope 與台灣類別對應一致性：Scope1→類別1、Scope2→類別2、Scope3→類別3-6
+    const consistent = (source.expectedScope === 'Scope 1' && source.expectedTaiwanCategory === 1) ||
+      (source.expectedScope === 'Scope 2' && source.expectedTaiwanCategory === 2) ||
+      (source.expectedScope === 'Scope 3' && source.expectedTaiwanCategory >= 3);
+    check(`台灣類別與Scope對應 ${source.id}`, consistent, `Scope=${source.expectedScope} 類別=${source.expectedTaiwanCategory}`);
+    const e = correctEntry(source);
+    const calc = calculateSourceEmission(source, e);
+    if (source.commuteMode && calc?.supported) { e.activityInput = String(calc.activityValue); e.activityUnitInput = calc.activityUnit; }
+    const wrongCat = (source.expectedTaiwanCategory % 6) + 1;
+    const fbWrong = validateSurveyEntry(source, { ...e, selectedTaiwanCategory: wrongCat as never });
+    check(`選錯台灣類別判錯 ${source.id}`, !fbWrong.passed && fbWrong.issues.some(i=>i.dimension==='台灣類別分類'));
+    const fbBlank = validateSurveyEntry(source, { ...e, selectedTaiwanCategory: '' });
+    check(`未選台灣類別判錯 ${source.id}`, !fbBlank.passed && fbBlank.issues.some(i=>i.dimension==='台灣類別分類'));
+    // 第一次答錯回饋不洩正確類別
+    const text = fbWrong.issues.filter(i=>i.dimension==='台灣類別分類').map(i=>`${i.message} ${i.reason} ${i.suggestion}`).join(' ');
+    check(`台灣類別回饋不洩答案 ${source.id}`, !text.includes(`類別 ${source.expectedTaiwanCategory}`) && !text.includes(`類別${source.expectedTaiwanCategory}`), text.slice(0,60));
+  }
+  // 類別分佈抽查：運輸/通勤/出差→3、採購/資本財/廢棄物→4
+  const catOf = (id:string)=>ALL.find(x=>x.id===id)!.expectedTaiwanCategory;
+  check('貨運/出差/通勤為類別3', catOf('f_s3_freight')===3 && catOf('f_s3_travel')===3 && catOf('f_com_moto')===3 && catOf('s_stu_bus')===3);
+  check('採購/資本財/廢棄物為類別4', catOf('f_s3_steel')===4 && catOf('f_s3_capital')===4 && catOf('f_waste_incin')===4 && catOf('s_cafe_food')===4 && catOf('s_waste_incin')===4);
+  // 步驟編號：讀 SurveyDrawer 原始碼確認 1-6 順序與總步數
+  const drawer = await import('node:fs').then(fs=>fs.readFileSync(process.cwd() + '/src/components/survey/SurveyDrawer.tsx','utf8'));
+  const labels = ['1. 辨識排放源','2. 排放活動 Scope 分類','3. 排放類別（台灣類別 1–6）','4. 活動數據','5. 選擇適用排放係數','6. 系統計算結果'];
+  check('步驟編號 1-6 順序正確', labels.every((l,i)=> drawer.indexOf(l) > (i===0?-1:drawer.indexOf(labels[i-1]))) && drawer.includes('步 / 6'));
 }
 
 console.log(failures === 0 ? '\n全部通過' : `\n${failures} 項失敗`);
