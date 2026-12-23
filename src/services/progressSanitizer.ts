@@ -209,7 +209,17 @@ function sanitizeScope3Submission(
     }
     if (SCOPE3_CATEGORIES.some((cat) => !snapshot![cat.number])) snapshot = null;
   }
-  if (!snapshot) return empty;
+  if (!snapshot) {
+    // 重置場景後快照為 null，但首次成績必須保留（刷新不可抹除）：
+    // 只保留 firstScore/firstSubmittedAt/submissionCount，送出狀態回到未送出，
+    // 重做後 submitScope3Assessments 以 firstScore 非 null 認定非首次、不覆寫。
+    return {
+      ...empty,
+      firstScore: cleanInt(raw.firstScore, 0, 15),
+      firstSubmittedAt: typeof raw.firstSubmittedAt === 'string' ? raw.firstSubmittedAt.slice(0, 64) : undefined,
+      submissionCount: cleanInt(raw.submissionCount, 0, 10000) ?? 0,
+    };
+  }
   const expected = (cat: (typeof SCOPE3_CATEGORIES)[number]) =>
     scene === 'school' ? cat.schoolStatus : cat.factoryStatus;
   const snapshotScore = SCOPE3_CATEGORIES.filter((cat) => snapshot![cat.number] === expected(cat)).length;
@@ -239,7 +249,8 @@ function sanitizeSceneState(
   const zones = scene === 'factory' ? FACTORY_ZONES : SCHOOL_ZONES;
   const state = createEmptySceneState();
   if (!isRecord(raw)) {
-    return { state, scope3Submission: createEmptyScope3Submission() };
+    // 場景存檔損壞也不抹除 Scope3 首次成績（與重置保留同一原則）。
+    return { state, scope3Submission: sanitizeScope3Submission(scope3SubmissionRaw, scene, {}) };
   }
 
   const rawEntries = isRecord(raw.entries) ? raw.entries : {};
@@ -252,11 +263,18 @@ function sanitizeSceneState(
       if (entry.isIncluded === true && fb.passed) {
         entry.feedback = fb;
       } else {
-        entry.status = 'error';
+        // 降級不留「幽靈錯誤」：沒有檢查回饋卻標待修正，通勤卡/調查表
+        // 只見紅色待修正、點開卻沒有任何錯誤說明。改回草稿，重新提交才判分。
+        entry.status = 'draft';
         entry.feedback = undefined;
       }
     } else if (entry.status === 'error') {
-      if (entry.feedback?.passed) entry.feedback = undefined;
+      // error 必須有帶問題的檢查回饋支撐；回饋遺失/已通過/無問題一律回草稿，
+      // 不留無說明可看的幽靈錯誤狀態。
+      if (!entry.feedback || entry.feedback.passed || entry.feedback.issues.length === 0) {
+        entry.status = 'draft';
+        entry.feedback = undefined;
+      }
     } else {
       // draft/pending 是改過未再提交，舊檢查結果不得殘留。
       entry.feedback = undefined;

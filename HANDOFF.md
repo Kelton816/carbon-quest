@@ -3,7 +3,55 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-23（Muse，第三輪 10 項 bug 全修）
+最後更新：2026-12-23（Muse，第四輪 10 項 bug 全修＋教授清單全量回歸）
+
+## 2026-12-23 第四輪十項 bug 全修＋教授清單回歸（Shen 授權）
+
+1 重置 firstScore 刷新抹除：sanitizer 快照為 null 時仍保留
+firstScore/firstSubmittedAt/submissionCount（場景存檔損壞亦同），重做不覆寫首次成績。
+2 區域通過自動跳題：移除換區清 selectedSourceId=null 的第二個 effect（它讓選題
+永遠停在 null、走第一個未通過 fallback），改 pinnedZoneRef 釘住目前題目。
+3 通勤幽靈錯誤：error 無帶問題的 feedback、或 passed 降級，一律回草稿，
+不再只見紅色待修正卻無錯誤說明可看。
+4 /events 截斷破壞 JSON：超長 payload 改存合法 JSON 包裝
+（truncated/originalLength/payloadPreview），不再 slice 成無法解析的字串。
+5 事件 flush 無逾時：AbortController 15 秒逾時中止並排退避重試，
+flushing 不再因網路卡住永遠卡死。
+6 雙分頁換學生串人：監聽 session 代碼 storage 事件，另一分頁輪換代碼時
+本分頁清舊待送事件/AI 回覆/暫態（adoptExternalSessionRotation），舊事件不用新代碼送出。
+7 AI 再問確認繞過：確認改以純答案指紋判定＋每題最近 AI 回覆紀錄
+（lastAiReplyRef），同答案重送 attempts 改變、切題再回來都不能繞過確認默默扣次；
+面板回覆以純答案指紋顯示。
+8 全站上限訊息誤導：Worker 全站/IP 每日上限改專屬錯誤碼
+ai_global/ip_daily_limit_exceeded，前端明示全站額度用完（非個人次數、非連不上），
+不同步個人計數。
+9 清冊總計標示：整本稽核未通過時清冊頁改稱「目前已通過項目小計」
+（Scope 各列亦加小計），通過才稱總計。
+10 通勤卡 hover 裁切：commute-row 移除 overflow-x:auto（連帶裁切上方提示），
+欄寬改 minmax(0,1fr) 可縮；邊緣卡片提示靠邊對齊不超出畫面。
+另修 Scope 3 檢核標題工廠名稱「一般工廠」→「精密製造股份有限公司」。
+驗證：`npm run verify` 992 項全過（新增第 20 節：10 項防回歸＋教授清單逐項回歸，
+本地 stub 未調 Gemini）、tsc、build 通過。收集開關仍 OFF。
+教授清單回歸（verify 第 20 節逐項）：陳文盛 13 項（答案不在畫面/答錯先 AI 固定延後/
+Scope3 類別 3 適用/取消勾選判錯不計/廢棄物不預設/AI 開關/fallback 標示/事件來源全文
+模型版本/即時送重試換學生/後端無金鑰用量上限/README 與 DATA_GOVERNANCE/發電機
+2.688t/43 題通過）、楊悠娟 4 項（單位自己選沒選列未完成選錯照跑/公式兩行帶單位/
+台灣類別/數字湊整）、Shen 6 項（下拉無千元千公升公里延人延噸公里/AI 左欄大框逐項/
+提交後才能問/空白列未完成/每人 10 次成功才扣/國立X大學與精密製造股份有限公司）
+全數通過。理論/工廠/學校各加測試未實作，列待辦不算 bug。
+
+### 第四輪新找到的 bug（只列不修，下一輪處理）
+1 成果頁追溯表公式以「；」併成一行（ResultsView formula.join），違反公式兩行式；
+清冊頁是逐行顯示，兩處不一致。
+2 設定頁匿名代碼跨分頁 stale：另一分頁換學生後，本分頁設定頁顯示的代碼
+（useState 初值）不更新，老師可能誤認代碼。
+3 通勤卡 hover 提示只有滑鼠：鍵盤 focus 卡片時不顯示問卷摘要（無 onFocus）。
+4 /events 超過 500 筆直接 slice 丟棄且回應不計 skipped；且 request.json()
+無 body 大小上限，超大 body 可吃 Worker 記憶體。
+5 AI 冪等快取鍵只含 session+requestId：同鍵不同題目（前端 bug 或竄改）
+會回上一題的快取回覆。
+6 前端 AI 每日計數用本地時區日期、後端用台灣日期：學生裝置時區非台灣時
+跨日時點不一致，前端可能提早/延後放行（後端仍把關）。
 
 ## 2026-12-23 第三輪十項 bug 全修（Shen 授權）
 

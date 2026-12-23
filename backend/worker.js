@@ -92,6 +92,21 @@ function json(body, status = 200) {
   });
 }
 
+// 事件 payload 上限 4000 字元：超長不可直接 slice 截斷——截斷後的字串
+// 不是合法 JSON，研究資料下載後無法解析。改存合法 JSON 包裝：保留
+// type/at 與截斷標記及原文預覽，解析端一眼看出這筆被截斷。
+function serializeEventPayload(e) {
+  const raw = JSON.stringify(e);
+  if (raw.length <= 4000) return raw;
+  return JSON.stringify({
+    type: String(e.type || "unknown").slice(0, 64),
+    at: typeof e.at === "string" ? e.at.slice(0, 64) : null,
+    truncated: true,
+    originalLength: raw.length,
+    payloadPreview: raw.slice(0, 3400),
+  });
+}
+
 async function handleEvents(request, env) {
   if (env.COLLECT_ENABLED !== "true") {
     return json({ ok: false, error: "collection disabled" }, 403);
@@ -120,7 +135,7 @@ async function handleEvents(request, env) {
     );
     const now = new Date().toISOString();
     await env.DB.batch(validEvents.map((e) =>
-      stmt.bind(sessionCode, String(e.type || "unknown").slice(0, 64), JSON.stringify(e).slice(0, 4000), now)
+      stmt.bind(sessionCode, String(e.type || "unknown").slice(0, 64), serializeEventPayload(e), now)
     ));
   } catch {
     // D1 失敗（未綁定/額度/暫時故障）回 JSON 502，前端佇列保留重試，
@@ -323,9 +338,13 @@ async function processAiHint(request, env, clean) {
   if ((aiUsage.bySessionSource.get(sourceKey) || 0) + (aiPending.bySessionSource.get(sourceKey) || 0) >= AI_LIMITS.perSessionSourcePerDay) {
     return { status: 429, body: { ok: false, error: "ai_source_daily_limit_exceeded", limit: AI_LIMITS.perSessionSourcePerDay, used: aiUsage.bySessionSource.get(sourceKey) || 0 } };
   }
-  if (ipDayCount(request) + (aiPending.byIp.get(ip) || 0) >= AI_LIMITS.perIpPerDay ||
-      aiUsage.global + aiPending.global >= AI_LIMITS.globalPerDay) {
-    return { status: 429, body: { ok: false, error: "rate limited (daily)", retryAfterMs: 60000 } };
+  // 全站/IP 每日上限用專屬錯誤碼：前端據此明示「全站今日次數已達上限」，
+  // 不可混在一般 rate limited 裡讓前端誤報「AI 連不上」或無謂重試。
+  if (aiUsage.global + aiPending.global >= AI_LIMITS.globalPerDay) {
+    return { status: 429, body: { ok: false, error: "ai_global_daily_limit_exceeded", limit: AI_LIMITS.globalPerDay } };
+  }
+  if (ipDayCount(request) + (aiPending.byIp.get(ip) || 0) >= AI_LIMITS.perIpPerDay) {
+    return { status: 429, body: { ok: false, error: "ai_ip_daily_limit_exceeded", limit: AI_LIMITS.perIpPerDay } };
   }
   if (!env.GEMINI_API_KEY) {
     return { status: 503, body: { ok: false, error: "ai not configured" } };

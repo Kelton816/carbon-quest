@@ -53,7 +53,7 @@ export const CommuteView: React.FC<Props> = ({ sceneId }) => {
         <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{desc}</span>
       </div>
       <div className="commute-row">
-        {MODE_ORDER.map(({ mode, label, Icon }) => {
+        {MODE_ORDER.map(({ mode, label, Icon }, modeIndex) => {
           const item = items.find((i) => i.commuteMode === mode);
           if (!item) return null;
           const entry = getEntry(sceneId, item.id);
@@ -103,9 +103,14 @@ export const CommuteView: React.FC<Props> = ({ sceneId }) => {
                   style={{
                     position: 'absolute',
                     bottom: 'calc(100% + 6px)',
-                    left: '50%',
-                    transform: 'translateX(-50%)',
+                    // 邊緣卡片提示靠邊對齊，不超出畫面被裁切；中間卡片置中。
+                    ...(modeIndex === 0
+                      ? { left: 0, transform: 'none' }
+                      : modeIndex === MODE_ORDER.length - 1
+                        ? { right: 0, transform: 'none' }
+                        : { left: '50%', transform: 'translateX(-50%)' }),
                     width: 210,
+                    maxWidth: 'calc(100vw - 48px)',
                     background: 'rgba(18,32,26,0.94)',
                     color: '#fff',
                     padding: '8px 10px',

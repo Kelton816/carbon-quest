@@ -10,7 +10,7 @@ import { FACTORY_SOURCES, FACTORY_ZONES } from '../data/scenarios/factoryScenari
 import { SCHOOL_SOURCES, SCHOOL_ZONES } from '../data/scenarios/schoolScenario';
 import { validateSurveyEntry } from '../engine/validation/surveyValidator';
 import { formatIncompleteAlert, getIncompleteFields } from '../engine/validation/incompleteFields';
-import { flushEvents, logEvent } from '../services/eventLogger';
+import { SESSION_STORAGE_KEY, adoptExternalSessionRotation, flushEvents, logEvent } from '../services/eventLogger';
 import { auditFullInventory, auditZone, isEntryPassed, regionalSourcesForZone } from '../engine/inventoryAudit/inventoryAuditor';
 import { calculateSourceEmission, fixedUnitForSource } from '../engine/calculations/sourceCalculator';
 import { requestHint } from '../services/hintProvider';
@@ -40,6 +40,9 @@ export interface AiTutorState {
   loading: boolean;
   /** 提問當下答案的指紋：改答案後指紋不同，舊回覆不再顯示/寫入。 */
   fingerprint: string;
+  /** 純答案指紋（不含 attempts/feedback）：同答案重送 attempts 會變，
+   * 再問確認必須以此判定，否則重送一次就繞過確認、默默再扣 1 次。 */
+  answerFingerprint?: string;
   /** 請求序號：只有最新一次請求可以寫入面板，慢的舊回覆不覆寫新的。 */
   requestId: number;
 }
@@ -87,9 +90,10 @@ export function isNewerSavedVersion(
 export function shouldConfirmAiReask(
   aiTutor: AiTutorState | null, sceneId: SceneId, sourceId: string, fingerprint: string,
 ): boolean {
+  // fingerprint 傳入純答案指紋；舊狀態沒有 answerFingerprint 時退回 fingerprint 比對。
   return !!aiTutor && !aiTutor.loading && !!aiTutor.text && aiTutor.label === 'AI 助教' &&
     aiTutor.sceneId === sceneId && aiTutor.sourceId === sourceId &&
-    aiTutor.fingerprint === fingerprint;
+    (aiTutor.answerFingerprint ?? aiTutor.fingerprint) === fingerprint;
 }
 
 const NUMERIC_ENTRY_FIELDS = [
@@ -252,6 +256,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const lastSubmitRef = useRef<{ key: string; fingerprint: string; at: number } | null>(null);
   // AI 進行中同答案防重按（按鈕 disabled 之外再加一層，防雙入口同時按）。
   const aiInFlightRef = useRef<string | null>(null);
+  // 每題最近一次 AI 成功回覆的純答案指紋：切去別題再回來、或同答案重送
+  // 讓 attempts 改變，都不能繞過「再問再扣 1 次」確認。
+  const lastAiReplyRef = useRef<Map<string, string>>(new Map());
   // 整本稽核連點防護：同場景同狀態指紋 1 秒內只跑一次、只記一筆事件。
   const lastFullAuditRef = useRef<{ key: string; at: number } | null>(null);
   const lastProgressSerializedRef = useRef<string | null>(null);
@@ -303,6 +310,18 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // 不讓舊分頁之後的任何寫入把新進度整包覆寫回去。
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
+      // 雙分頁換學生：另一分頁輪換了 session 代碼，本分頁立刻清舊學生
+      // 待送事件/AI 回覆/暫態，避免舊事件用新代碼送出串人、舊回覆留給新學生。
+      if (event.key === SESSION_STORAGE_KEY) {
+        adoptExternalSessionRotation();
+        aiRequestSeqRef.current += 1;
+        aiInFlightRef.current = null;
+        lastAiReplyRef.current.clear();
+        lastSubmitRef.current = null;
+        lastFullAuditRef.current = null;
+        setAiTutor(null);
+        return;
+      }
       if (event.key !== STORAGE_KEY || !event.newValue) return;
       let incoming: SavedProgress | null = null;
       try { incoming = sanitizeSavedProgress(JSON.parse(event.newValue)); } catch { incoming = null; }
@@ -688,6 +707,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // 變成重做成績、研究紀錄失真），並記一筆 scene_reset 事件。
     // 換一位學生走 resetForNewStudent 全清，不經這裡。
     aiRequestSeqRef.current += 1;
+    for (const key of [...lastAiReplyRef.current.keys()]) {
+      if (key.startsWith(`${scene}:`)) lastAiReplyRef.current.delete(key);
+    }
     setAiTutor((prev) => (prev?.sceneId === scene ? null : prev));
     const curSubmission = scope3Submissions[scene];
     logEvent('scene_reset', {
@@ -718,6 +740,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // 上一位的回覆、理論答案與暫態不留給下一位（匿名代碼由設定頁輪換）。
     aiRequestSeqRef.current += 1;
     aiInFlightRef.current = null;
+    lastAiReplyRef.current.clear();
     lastSubmitRef.current = null;
     lastFullAuditRef.current = null;
     setAiTutor(null);
@@ -761,11 +784,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 競態防護：序號確保只有最新請求寫入；指紋確保回覆對應提問當下的答案，
       // 切題後再問、改答案後舊回覆回來，都不會覆寫或顯示在新答案上。
       const fingerprint = entryFingerprint(entry, source);
+      const pureAnswerFingerprint = answerFingerprint(entry, source);
       // 同一答案重複按：進行中直接擋；已有 AI 回覆先確認（再問再扣 1 次），
       // 固定提示 fallback 不扣次可直接重問（AI 連不上時重試不被擋）。
       const inFlightKey = `${scene}:${source.id}:${fingerprint}`;
       if (aiInFlightRef.current === inFlightKey) return;
-      if (shouldConfirmAiReask(aiTutor, scene, source.id, fingerprint) &&
+      const alreadyAnsweredSameAnswer =
+        shouldConfirmAiReask(aiTutor, scene, source.id, pureAnswerFingerprint) ||
+        lastAiReplyRef.current.get(`${scene}:${source.id}`) === pureAnswerFingerprint;
+      if (alreadyAnsweredSameAnswer &&
           !window.confirm('同一答案已有 AI 助教回覆，再問一次會再扣 1 次今日次數。確定要再問嗎？')) {
         return;
       }
@@ -776,7 +803,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const nowEntry = sceneStatesRef.current[scene].entries[source.id];
         return !!nowEntry && entryFingerprint(nowEntry, source) === fingerprint;
       };
-      setAiTutor({ sceneId: scene, sourceId: source.id, text: '', label: '', loading: true, fingerprint, requestId });
+      setAiTutor({ sceneId: scene, sourceId: source.id, text: '', label: '', loading: true, fingerprint, answerFingerprint: pureAnswerFingerprint, requestId });
       try {
         const result = await requestHint({
           sourceId: source.id,
@@ -805,7 +832,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
           return;
         }
-        setAiTutor({ sceneId: scene, sourceId: source.id, text: result.text, label: result.label, loading: false, fingerprint, requestId });
+        if (result.source === 'ai') {
+          lastAiReplyRef.current.set(`${scene}:${source.id}`, pureAnswerFingerprint);
+        }
+        setAiTutor({ sceneId: scene, sourceId: source.id, text: result.text, label: result.label, loading: false, fingerprint, answerFingerprint: pureAnswerFingerprint, requestId });
       } catch {
         if (!isCurrent()) {
           if (aiRequestSeqRef.current === requestId) {
@@ -820,6 +850,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           label: '固定提示',
           loading: false,
           fingerprint,
+          answerFingerprint: pureAnswerFingerprint,
           requestId,
         });
       } finally {

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Sparkles } from 'lucide-react';
-import { entryFingerprint, useGame } from '../../contexts/GameContext';
+import { answerFingerprint, useGame } from '../../contexts/GameContext';
 import { getHintMode } from '../../services/hintProvider';
 import type { EmissionSourceDefinition, SceneId } from '../../types';
 
@@ -19,8 +19,10 @@ export const AiTutorPanel: React.FC<Props> = ({ sceneId, source }) => {
   const entry = getEntry(sceneId, source.id);
   const issueCount = entry.feedback && !entry.feedback.passed ? entry.feedback.issues.length : 0;
   // 只顯示對應目前答案的回覆：改答案或切題後，舊回覆不顯示在新答案上。
+  // 以純答案指紋比對：同答案重送（attempts 改變）回覆仍顯示、按鈕仍標
+  // 再問扣次，不讓學生以為沒問過而被默默再扣。
   const mine = aiTutor && aiTutor.sceneId === sceneId && aiTutor.sourceId === source.id &&
-    aiTutor.fingerprint === entryFingerprint(entry, source) ? aiTutor : null;
+    (aiTutor.answerFingerprint ?? aiTutor.fingerprint) === answerFingerprint(entry, source) ? aiTutor : null;
   const aiOn = getHintMode() === 'ai';
   const passed = entry.feedback?.passed === true || entry.status === 'passed';
 

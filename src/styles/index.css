@@ -759,9 +759,11 @@ textarea {
 /* Commute 6-mode horizontal layout */
 .commute-row {
   display: grid;
-  grid-template-columns: repeat(6, minmax(132px, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
-  overflow-x: auto;
+  /* 不用 overflow-x:auto：它會讓 overflow-y 變成 auto，卡片上方 hover
+     提示被裁切看不到。改欄寬可縮（minmax(0,1fr)），提示完整顯示。 */
+  overflow: visible;
   padding: 2px 2px 10px;
 }
 
@@ -832,7 +834,7 @@ textarea {
 
 @media (max-width: 1200px) {
   .commute-row {
-    grid-template-columns: repeat(6, minmax(132px, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
   .home-grid {
     grid-template-columns: 1fr;

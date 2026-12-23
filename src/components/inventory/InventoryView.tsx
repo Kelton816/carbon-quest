@@ -96,10 +96,10 @@ export const InventoryView: React.FC<Props> = ({ sceneId, onGoToResults }) => {
                   : `整本清冊尚有遺漏或待修正項目（完成 ${audit.completedCount} / ${audit.totalExpectedApplicable} 項，檢查時間：${audit.checkedAt}）`}
               </div>
               <div style={{ display: 'flex', gap: 8, fontSize: 13 }}>
-                <span className="badge badge-s1">Scope 1: {audit.scope1TCO2e.toFixed(3)} t</span>
-                <span className="badge badge-s2">Scope 2: {audit.scope2TCO2e.toFixed(3)} t</span>
-                <span className="badge badge-s3">Scope 3: {audit.scope3TCO2e.toFixed(3)} t</span>
-                <span className="badge badge-ok">總計: {audit.totalTCO2e.toFixed(3)} tCO₂e</span>
+                <span className="badge badge-s1">Scope 1{audit.passed ? '' : ' 小計'}: {audit.scope1TCO2e.toFixed(3)} t</span>
+                <span className="badge badge-s2">Scope 2{audit.passed ? '' : ' 小計'}: {audit.scope2TCO2e.toFixed(3)} t</span>
+                <span className="badge badge-s3">Scope 3{audit.passed ? '' : ' 小計'}: {audit.scope3TCO2e.toFixed(3)} t</span>
+                <span className="badge badge-ok">{audit.passed ? '總計' : '目前已通過項目小計'}: {audit.totalTCO2e.toFixed(3)} tCO₂e</span>
               </div>
             </div>
 

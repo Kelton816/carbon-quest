@@ -43,13 +43,24 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
     ?? null;
   // 釘住目前題目：通過後停留在該題看回饋/解題步驟，不自動跳下一題；
   // 學生按「下一題」才前進。只在尚未選題或換區後自動選第一個未通過。
+  // 注意：不可再用另一個 effect 在換區時把 selectedSourceId 清成 null——
+  // 兩個 effect 先後執行後選題永遠停在 null，selectedSource 改走
+  // 「第一個未通過」fallback，通過當下就自動跳題（幽靈跳題 bug）。
+  const pinnedZoneRef = React.useRef<string>('');
   React.useEffect(() => {
-    if (selectedSourceId === '' || areaSources.length === 0) return;
-    if (selectedSourceId && areaSources.some((source) => source.id === selectedSourceId)) return;
+    const zoneKey = `${sceneId}:${selectedZone.id}`;
+    const zoneChanged = pinnedZoneRef.current !== zoneKey;
+    pinnedZoneRef.current = zoneKey;
+    if (areaSources.length === 0) return;
+    // 同區內學生主動關閉表單（''）就保持關閉；換區/換場景才重新選題。
+    if (selectedSourceId === '' && !zoneChanged) return;
+    if (!zoneChanged && selectedSourceId && areaSources.some((source) => source.id === selectedSourceId)) return;
+    if (zoneChanged && selectedSourceId && selectedSourceId !== '' &&
+        areaSources.some((source) => source.id === selectedSourceId)) return;
     const firstOpen = areaSources.find((source) => state.entries[source.id]?.status !== 'passed') ?? areaSources[0];
     setSelectedSourceId(firstOpen.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedZone.id, sceneId]);
+  }, [selectedZone.id, sceneId, selectedSourceId]);
   const nextAreaSource = selectedSource
     ? areaSources.slice(areaSources.indexOf(selectedSource) + 1).find((source) => state.entries[source.id]?.status !== 'passed')
       ?? areaSources.find((source) => source.id !== selectedSource.id && state.entries[source.id]?.status !== 'passed')
@@ -71,12 +82,6 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
     // 補齊 zoneId 是修正目前頁，用 replace 才不會讓瀏覽器上一頁卡在同頁。
     if (route.zoneId !== selectedZone.id) navigate({ page: 'scene', scene: sceneId, tab: activeTab, zoneId: selectedZone.id }, { replace: true });
   }, [activeTab, navigate, route, sceneId, selectedZone]);
-
-  // 關閉表單（selectedSourceId=''）後換區／換場景，新區表單要重新出現，
-  // 不能沿用上一區的關閉狀態或選到的項目。
-  useEffect(() => {
-    setSelectedSourceId(null);
-  }, [sceneId, selectedZone.id]);
 
   const setStage = (tab: SceneStage) => {
     navigate({ page: 'scene', scene: sceneId, tab, zoneId: selectedZone.id });

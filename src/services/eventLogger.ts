@@ -89,9 +89,27 @@ export function rotateSessionCode(): RotateSessionResult {
   return { code: actual, persisted: false };
 }
 
+/**
+ * 雙分頁換學生：另一分頁已輪換 session 代碼時，本分頁跟著清掉舊學生
+ * 待送事件與重試（不產生新代碼、不寫 localStorage）。不清的話本分頁
+ * 記憶體裡的舊事件之後 flush 會用新代碼送出，舊學生事件串到新學生名下。
+ */
+export function adoptExternalSessionRotation(): void {
+  if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
+  queueGeneration += 1;
+  flushing = false;
+  retryDelayMs = 5000;
+  pending.length = 0;
+  try { localStorage.removeItem(PENDING_KEY); } catch { /* ignore */ }
+}
+
 /** 待送佇列上限（舊 500 太低，整班離線累積會靜默丟最舊事件）與單批送出筆數。 */
 export const MAX_PENDING_EVENTS = 2000;
 export const EVENT_BATCH_SIZE = 500;
+/** flush 單次送出逾時：網路卡住時中止並排重試，不讓 flushing 永遠卡死、佇列再也送不出去。 */
+export const EVENT_FLUSH_TIMEOUT_MS = 15000;
+/** session 代碼的 localStorage key（雙分頁同步監聽用）。 */
+export const SESSION_STORAGE_KEY = SESSION_KEY;
 
 const pending: LearningEvent[] = loadPending();
 let queueGeneration = 0;
@@ -142,12 +160,15 @@ export async function flushEvents(): Promise<boolean> {
   const generation = queueGeneration;
   const batch = pending.slice(0, EVENT_BATCH_SIZE);
   const batchSessionCode = getSessionCode();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), EVENT_FLUSH_TIMEOUT_MS);
   try {
     const res = await fetch(EVENT_ENDPOINT, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sessionCode: batchSessionCode, events: batch }),
       keepalive: true,
+      signal: controller.signal,
     });
     if (!res.ok) throw new Error(`events ${res.status}`);
     if (generation !== queueGeneration) return true; // 已換學生：新佇列不歸這批管
@@ -160,9 +181,11 @@ export async function flushEvents(): Promise<boolean> {
     retryDelayMs = 5000;
     return true;
   } catch {
+    // 逾時中止與連線失敗同路徑：事件保留、排退避重試。
     if (generation === queueGeneration) scheduleRetry();
     return false;
   } finally {
+    clearTimeout(timer);
     if (generation === queueGeneration) {
       flushing = false;
       if (pending.length > 0 && retryTimer === null) void flushEvents();

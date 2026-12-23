@@ -227,6 +227,17 @@ export async function requestHint(context: HintContext, options: RequestHintOpti
     if (data?.error === AI_SOURCE_LIMIT_ERROR) {
       return sourceQuotaExhaustedResult(context);
     }
+    // 全站/IP 每日上限：明示是全站額度用完，不是連不上、也不是學生自己的
+    // 10 次用完；不同步個人計數，明天（或換網路）仍可問。舊版錯誤碼一併認。
+    if (data?.error === 'ai_global_daily_limit_exceeded' ||
+        data?.error === 'ai_ip_daily_limit_exceeded' ||
+        data?.error === 'rate limited (daily)') {
+      return {
+        text: `全站今日 AI 助教次數已達上限（全班共用額度），不是你的個人次數用完，也不是連線問題；以下改給固定提示，明天可再問 AI 助教：\n${context.fixedHint}`,
+        source: 'fixed',
+        label: '固定提示（全站今日 AI 次數已達上限）',
+      };
+    }
     const rateLimited =
       res.status === 429 && typeof data?.error === 'string' && data.error.startsWith('rate limited') && !data.error.includes('daily');
     const upstreamRateLimited = res.status === 502 && (data as { status?: number } | null)?.status === 429;

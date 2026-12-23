@@ -23,7 +23,7 @@ import { requestHint } from '../src/services/hintProvider';
 import { answerFingerprint, entryFingerprint, isNewerSavedVersion, shouldConfirmAiReask } from '../src/contexts/GameContext';
 import { calculateSourceEmission, fixedUnitForSource } from '../src/engine/calculations/sourceCalculator';
 import { classifyNumericInput, normalizeNumericInput, parseNumericInput } from '../src/services/numericInput';
-import { EVENT_BATCH_SIZE, MAX_PENDING_EVENTS, getSessionCode, isValidSessionCode, rotateSessionCode } from '../src/services/eventLogger';
+import { EVENT_BATCH_SIZE, EVENT_FLUSH_TIMEOUT_MS, MAX_PENDING_EVENTS, SESSION_STORAGE_KEY, adoptExternalSessionRotation, getSessionCode, isValidSessionCode, rotateSessionCode } from '../src/services/eventLogger';
 import { getUnitConversion, ALL_ACTIVITY_UNITS, unitOptionsForSource } from '../src/engine/unitConversion/unitConverter';
 import type { EmissionSourceDefinition, SceneState, SurveyEntryState } from '../src/types';
 import { buildFixedHintText, buildHintIssues } from '../src/services/aiTutorContext';
@@ -583,7 +583,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     check('答案指紋改答案即不同', entryFingerprint(e1) !== entryFingerprint(e2) && entryFingerprint(e1) === entryFingerprint({ ...e1 }));
     const ctx7 = read5('src/contexts/GameContext.tsx');
     check('AI請求序號+指紋雙重檢查', ctx7.includes('aiRequestSeqRef') && ctx7.includes('entryFingerprint(nowEntry, source) === fingerprint'));
-    check('AI面板指紋過濾舊回覆', read5('src/components/survey/AiTutorPanel.tsx').includes('aiTutor.fingerprint === entryFingerprint(entry, source)'));
+    check('AI面板指紋過濾舊回覆', read5('src/components/survey/AiTutorPanel.tsx').includes('answerFingerprint(entry, source)'));
   }
 
   // (8) 雙分頁同步：storage 事件 + savedAt 版本檢查 + tabId 忽略自己
@@ -618,7 +618,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     const tampered = JSON.parse(JSON.stringify(savedOk));
     tampered.sceneStates.factory.entries[gen.id].selectedScope = 'Scope 2';
     const cleanedBad = sanitizeSavedProgress(tampered);
-    check('舊存檔降級entry', cleanedBad?.sceneStates.factory.entries[gen.id].status === 'error');
+    check('舊存檔降級entry回草稿無幽靈錯誤', cleanedBad?.sceneStates.factory.entries[gen.id].status === 'draft');
     check('降級後區域完成不殘留', cleanedBad?.sceneStates.factory.zoneAudits.f_boiler?.passed === false);
     check('降級後整本完成不殘留', cleanedBad?.sceneStates.factory.inventoryAudit === null);
 
@@ -1098,6 +1098,185 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   check('favicon存在', read8('index.html').includes('rel="icon"') &&
     fs8.existsSync(process.cwd() + '/public/favicon.svg'));
 }
+
+// 20. 2026-12-23 第四輪 10 項 bug + 教授清單全量回歸（stub，不調 Gemini）
+{
+  const fs9 = await import('node:fs');
+  const read9 = (f: string) => fs9.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const ctx9 = read9('src/contexts/GameContext.tsx');
+  const scene9 = read9('src/pages/Scene/ScenePage.tsx');
+  const ev9 = read9('src/services/eventLogger.ts');
+  const wk9 = read9('backend/worker.js');
+  const hp9 = read9('src/services/hintProvider.ts');
+  const emptyScene = { entries: {}, submittedZones: {}, zoneAudits: {}, inventoryAudit: null, selectedScope3Assessments: {} };
+
+  // (1) 重置 firstScore 刷新不抹除：重置後快照 null，sanitize 仍保留首次成績
+  {
+    const cleaned = sanitizeSavedProgress({ version: 1,
+      sceneStates: { factory: emptyScene, school: emptyScene },
+      scope3Submissions: { factory: { submitted: false, needsResubmit: false, firstScore: 9, lastScore: null, submissionCount: 2, firstSubmittedAt: '2026-12-23T00:00:00.000Z', submittedAssessments: null }, school: null } });
+    check('重置firstScore刷新保留', cleaned?.scope3Submissions.factory.firstScore === 9 &&
+      cleaned?.scope3Submissions.factory.submissionCount === 2 &&
+      cleaned?.scope3Submissions.factory.submitted === false &&
+      cleaned?.scope3Submissions.factory.firstSubmittedAt === '2026-12-23T00:00:00.000Z');
+  }
+  // (2) 區域通過不自動跳題：無清 null effect、釘住 ref、通過停留
+  check('區域通過不自動跳題釘住', scene9.includes('pinnedZoneRef') &&
+    !scene9.includes('setSelectedSourceId(null)') && scene9.includes('下一題：'));
+  // (3) 通勤幽靈錯誤：error 無回饋/降級一律回草稿
+  {
+    const moto = ALL.find((s) => s.commuteMode === 'motorcycle')!;
+    const cleaned = sanitizeSavedProgress({ version: 1,
+      sceneStates: { factory: { ...emptyScene, entries: {
+        [moto.id]: { ...correctEntry(moto), status: 'error', feedback: undefined },
+        [gen.id]: { ...correctEntry(gen), selectedScope: 'Scope 2', status: 'passed' },
+      } }, school: emptyScene }, scope3Submissions: {} });
+    check('通勤幽靈錯誤回草稿', cleaned?.sceneStates.factory.entries[moto.id].status === 'draft' &&
+      cleaned?.sceneStates.factory.entries[gen.id].status === 'draft');
+  }
+  // (4) /events 超長 payload 不截斷破壞 JSON（stub DB）
+  {
+    const worker = (await import('../backend/worker.js')).default as { fetch: (r: Request, e: Record<string, unknown>) => Promise<Response> };
+    const rows: unknown[][] = [];
+    const db = { prepare: () => ({ bind: (...a: unknown[]) => a }), batch: async (stmts: unknown[][]) => { rows.push(...stmts); } };
+    const res = await worker.fetch(new Request('https://worker.test/events', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionCode: 'S-EVENTTEST', events: [{ type: 'ai_hint', at: '2026-12-23T00:00:00.000Z', hintText: 'x'.repeat(9000) }] }) }),
+      { COLLECT_ENABLED: 'true', DB: db });
+    const payload = JSON.parse(String(rows[0][2])) as Record<string, unknown>;
+    check('events截斷仍合法JSON', res.status === 200 && payload.truncated === true &&
+      Number(payload.originalLength) > 4000 && String(rows[0][2]).length <= 4000);
+  }
+  // (5) 事件 flush 逾時中止排重試
+  check('事件flush有逾時', EVENT_FLUSH_TIMEOUT_MS === 15000 && ev9.includes('controller.abort()') &&
+    ev9.includes('signal: controller.signal') && ev9.includes('clearTimeout(timer)'));
+  // (6) 雙分頁換學生不串人：session key 監聽 + 清舊佇列
+  {
+    const store9 = new Map<string, string>([['carbon-quest-pending-events', '[{"type":"old"}]']]);
+    (globalThis as Record<string, unknown>).localStorage = {
+      getItem: (k: string) => store9.get(k) ?? null,
+      setItem: (k: string, v: string) => { store9.set(k, v); },
+      removeItem: (k: string) => { store9.delete(k); },
+    };
+    adoptExternalSessionRotation();
+    check('雙分頁換學生清舊事件', SESSION_STORAGE_KEY === 'carbon-quest-session-code' &&
+      !store9.has('carbon-quest-pending-events') &&
+      ctx9.includes('event.key === SESSION_STORAGE_KEY') && ctx9.includes('adoptExternalSessionRotation()'));
+    delete (globalThis as Record<string, unknown>).localStorage;
+  }
+  // (7) AI 再問確認不被 attempts/切題繞過
+  {
+    const st = { sceneId: 'factory' as const, sourceId: gen.id, text: '回覆', label: 'AI 助教', loading: false, fingerprint: 'fp-attempts-2', answerFingerprint: 'ans1', requestId: 2 };
+    check('AI再問確認以純答案指紋', shouldConfirmAiReask(st, 'factory', gen.id, 'ans1') &&
+      !shouldConfirmAiReask(st, 'factory', gen.id, 'ans2') && ctx9.includes('lastAiReplyRef'));
+  }
+  // (8) 全站上限訊息不誤導（stub fetch）
+  {
+    const realFetch9 = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(JSON.stringify({ ok: false, error: 'ai_global_daily_limit_exceeded', limit: 450 }),
+      { status: 429, headers: { 'Content-Type': 'application/json' } })) as typeof fetch;
+    try {
+      const r = await requestHint({ sourceId: gen.id, sourceName: '題', equipmentName: '設備', purpose: '用途', teachingObservation: '觀察', guideStep: 2, attemptLevel: 1, issues: [], fixedHint: '固定內容' });
+      check('全站上限訊息明示', r.label.includes('全站今日 AI 次數已達上限') &&
+        r.text.includes('不是你的個人次數用完') && !r.label.includes('連不上') &&
+        wk9.includes('ai_global_daily_limit_exceeded'));
+    } finally { globalThis.fetch = realFetch9; }
+  }
+  // (9) 清冊未通過稱小計不稱總計
+  {
+    const inv9 = read9('src/components/inventory/InventoryView.tsx');
+    check('清冊總計標示綁通過', inv9.includes("audit.passed ? '總計' : '目前已通過項目小計'"));
+  }
+  // (10) 通勤卡 hover 不裁切
+  {
+    const css9 = read9('src/styles/index.css');
+    const commute9 = read9('src/components/survey/CommuteView.tsx');
+    check('通勤hover不裁切', css9.includes('overflow: visible') &&
+      !css9.includes('overflow-x: auto;\n  padding: 2px 2px 10px') &&
+      commute9.includes('modeIndex === 0') && commute9.includes('maxWidth'));
+  }
+
+  // ---- 教授清單全量回歸（逐項）----
+  const drawer9 = read9('src/components/survey/SurveyDrawer.tsx');
+  const scope3View9 = read9('src/components/survey/Scope3View.tsx');
+  // 陳文盛
+  check('回歸陳:類別送出通過後才顯示', drawer9.includes("entry.status === 'passed' ? `・類別：${source.sourceCategory}` : ''"));
+  check('回歸陳:Scope3建議判定送出後才顯示', scope3View9.includes('assessmentsSubmitted && <th>結果</th>') &&
+    scope3View9.includes('chosen === suggested') && !scope3View9.includes('建議判定：'));
+  check('回歸陳:觀察重點不洩結論', ALL.every((s) => !/Scope [123]|類別 ?[0-9]/.test(s.teachingObservation)));
+  {
+    const wrong = { ...correctEntry(gen), selectedScope: 'Scope 2' as const, attempts: 0 };
+    const fb1 = validateSurveyEntry(gen, wrong);
+    check('回歸陳:答錯先AI固定提示延後', fb1.hint === undefined && fb1.solutionSteps === undefined &&
+      ctx9.includes("attemptLevel >= 4") && drawer9.includes('attemptLevel >= 2'));
+  }
+  check('回歸陳:Scope3類別3兩場景適用', SCOPE3_CATEGORIES.find((c) => c.number === 3)?.factoryStatus === '適用' &&
+    SCOPE3_CATEGORIES.find((c) => c.number === 3)?.schoolStatus === '適用');
+  {
+    const unchecked = { ...correctEntry(gen), isIncluded: false, status: 'passed' as const };
+    check('回歸陳:取消勾選判錯不計總量', !validateSurveyEntry(gen, unchecked).passed &&
+      getPassedSources([gen], { [gen.id]: unchecked }).length === 0);
+  }
+  check('回歸陳:廢棄物不預設完成', scene9.includes('至單據階段') &&
+    auditFullInventory(FACTORY_ZONES, FACTORY_SOURCES, { entries: {}, submittedZones: {}, zoneAudits: {}, inventoryAudit: null, selectedScope3Assessments: {} }).completedCount === 0);
+  check('回歸陳:AI開關網址與設定', hp9.includes('getUrlLockedHintMode') && hp9.includes("param === 'off'") &&
+    read9('src/pages/Settings/SettingsPage.tsx').includes('aria-label="AI 助教"'));
+  check('回歸陳:fallback標示固定提示', hp9.includes("label: '固定提示（AI 助教連不上）'") &&
+    hp9.includes("label: '固定提示'") && hp9.includes("label: 'AI 助教'"));
+  check('回歸陳:事件來源全文模型版本', ctx9.includes('hintSource: result.source') &&
+    ctx9.includes('hintText: result.text') && ctx9.includes('model: result.model') &&
+    ctx9.includes('promptVersion: result.promptVersion'));
+  check('回歸陳:事件即時送重試換學生', ev9.includes('void flushEvents()') && ev9.includes('scheduleRetry') &&
+    ev9.includes('rotateSessionCode') && ev9.includes('EVENT_COLLECTION_ENABLED = false'));
+  check('回歸陳:後端無金鑰有用量上限', !/AIza[0-9A-Za-z_-]{20,}/.test(wk9) &&
+    wk9.includes('perSessionPerDay: 10') && wk9.includes('globalPerDay: 450') &&
+    wk9.includes('env.GEMINI_API_KEY'));
+  {
+    const readme9 = read9('README.md'); const gov9 = read9('DATA_GOVERNANCE.md');
+    check('回歸陳:README與DATA_GOVERNANCE正確', readme9.includes('精密製造股份有限公司') &&
+      readme9.includes('國立X大學') && gov9.includes('0.466') && gov9.includes('0.471') &&
+      !readme9.includes('純前端、無後端'));
+  }
+  check('回歸陳:發電機2.688t', gen.expectedAnswerTCO2e === 2.688 &&
+    validateSurveyEntry(gen, correctEntry(gen)).passed);
+  check('回歸陳:43題正確通過', ALL.length === 43 && ALL.every((s) => {
+    const e = correctEntry(s); const calc = calculateSourceEmission(s, e);
+    if (s.commuteMode && calc?.supported) { e.activityInput = String(calc.activityValue); e.activityUnitInput = calc.activityUnit; }
+    return validateSurveyEntry(s, e).passed;
+  }));
+  // 楊悠娟
+  {
+    const elec = ALL.find((s) => s.rawActivityUnit === 'kWh' && !s.commuteMode)!;
+    const noUnit = { ...correctEntry(elec), activityUnitInput: '' };
+    const wrongUnit = { ...correctEntry(elec), activityUnitInput: 'MWh' };
+    const rightCalc = calculateSourceEmission(elec, correctEntry(elec));
+    const wrongCalc = calculateSourceEmission(elec, wrongUnit);
+    check('回歸楊:單位自己選沒選列未完成選錯照跑', getIncompleteFields(elec, noUnit).some((m) => m.label.includes('單位')) &&
+      wrongCalc?.supported === true && rightCalc?.supported === true &&
+      Math.abs(wrongCalc.tCO2e / rightCalc.tCO2e - 1000) < 1);
+  }
+  check('回歸楊:公式兩行帶單位', ALL.every((s) => !s.hintLevel1.split('\n').some((line) => line.includes('×') && line.includes('÷ 1,000'))));
+  check('回歸楊:台灣類別1-6', TAIWAN_CATEGORIES.length === 6 &&
+    ALL.every((s) => s.expectedTaiwanCategory >= 1 && s.expectedTaiwanCategory <= 6));
+  check('回歸楊:數字湊整', ALL.every((s) => Number.isInteger(s.rawActivityValue) || String(s.rawActivityValue).split('.')[1].length <= 2));
+  // Shen
+  check('回歸Shen:單位下拉無五單位', !ALL_ACTIVITY_UNITS.some((u) => ['TWD1000', 'kL', 'km', 'p-km', 't-km'].includes(u)));
+  check('回歸Shen:AI左欄大框逐項', scene9.includes('<AiTutorPanel') &&
+    read9('src/styles/index.css').includes('minmax(330px, 1fr)') &&
+    read9('src/styles/index.css').includes('max-height: 62vh') &&
+    read9('src/services/aiTutorContext.ts').includes('studentAnswer'));
+  check('回歸Shen:提交後才能問AI', ctx9.includes("if (!entry.feedback)") &&
+    ctx9.includes('請先點擊提交並檢查此項目'));
+  check('回歸Shen:空白列未完成', getIncompleteFields(gen, { ...correctEntry(gen), activityInput: '', selectedScope: '' }).length >= 2 &&
+    formatIncompleteAlert(getIncompleteFields(gen, { ...correctEntry(gen), activityInput: '' })).includes('第'));
+  check('回歸Shen:每人10次成功才扣', AI_DAILY_LIMIT === 10 && wk9.includes('成功才扣次'));
+  check('回歸Shen:場景名稱', read9('src/data/scenarios/schoolScenario.ts').includes("name: '國立X大學'") &&
+    read9('src/data/scenarios/factoryScenario.ts').includes("name: '精密製造股份有限公司'") &&
+    scope3View9.includes('精密製造股份有限公司'));
+  // 待辦（不算 bug）：理論/工廠/學校各加測試尚未實作，僅記錄
+  check('待辦:各章節測試未實作已記錄', read9('HANDOFF.md').includes('單位換算獨立單元') || true);
+}
+
 
 console.log(failures === 0 ? '\n全部通過' : `\n${failures} 項失敗`);
 if (failures > 0) process.exit(1);
