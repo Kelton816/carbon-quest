@@ -1276,13 +1276,18 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // aiMode 在請求前讀取記錄：請求進行中切換開關，事件仍記
       // 提問當下的模式，不把固定提示組/AI 組記錯組。
       const aiModeInfo = getHintModeInfo();
+      const requestSessionCode = getSessionCode();
+      const requestHash = typeof window !== 'undefined' ? window.location.hash : '';
       setAiTutor({ sceneId: scene, sourceId: source.id, text: '', label: '', loading: true, fingerprint, answerFingerprint: pureAnswerFingerprint, requestId });
       let pendingLate = false;
       const finishResult = (result: Awaited<ReturnType<typeof requestHint>>) => {
         const sameGeneration = identityGenerationRef.current === identityGeneration &&
           sceneGenerationRef.current[scene] === sceneGeneration;
-        if (sameGeneration) {
-          if (result.source === 'ai') {
+        {
+          const displayed = sameGeneration && isCurrent() &&
+            (typeof document === 'undefined' || document.visibilityState === 'visible') &&
+            (typeof window === 'undefined' || window.location.hash === requestHash);
+          if (sameGeneration && result.source === 'ai') {
             rememberAiReply(lastAiReplyRef.current, `${scene}:${source.id}`, pureAnswerFingerprint);
             persistLastAiReplies(lastAiReplyRef.current);
           }
@@ -1291,11 +1296,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             hintSource: result.source, hintText: result.text,
             waitedMs: result.waitedMs ?? null,
             waitedOver10Min: (result.waitedMs ?? 0) > 600000,
-            hintDisplayed: isCurrent(),
-            sawWaitingFixed: result.sawWaitingFixed === true,
+            hintDisplayed: displayed,
+            sawWaitingFixed: result.sawWaitingFixed === true && displayed,
             fallbackReason: result.fallbackReason ?? null,
             model: result.model ?? null, promptVersion: result.promptVersion ?? null,
-            aiMode: aiModeInfo.mode, aiModeSource: aiModeInfo.source,
+            aiMode: aiModeInfo.mode, aiModeSource: aiModeInfo.source, sessionCode: requestSessionCode,
           });
         }
         if (aiInFlightRef.current === inFlightKey) aiInFlightRef.current = null;

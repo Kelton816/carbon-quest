@@ -61,7 +61,7 @@ export function formatNumberForDisplay(value: number, maximumFractionDigits = 4)
  * 數值指紋正規化：1000／1000.0／1e3／+1000／01000／1,000 都是同一個數，
  * 指紋必須相同，否則改寫法重送就能繞過同答案連送防護、刷提示層級。
  * 格式錯誤原樣保留（與正確寫法不同指紋，學生改對格式可再送）；
- * 空白回空字串。toPrecision(12) 吸收等值單位換算的浮點誤差
+ * 空白回空字串。toPrecision(17) 吸收等值單位換算的浮點誤差
  * （如 0.5 t 與 500 kg 換算到基準單位後指紋一致）。
  */
 export function canonicalNumericString(raw: unknown): string {
@@ -71,13 +71,13 @@ export function canonicalNumericString(raw: unknown): string {
   if (classifyNumericInput(raw) !== 'valid') return normalized;
   const value = Number(normalized);
   if (value === 0) return '0';
-  return Number(value.toPrecision(12)).toString();
+  return Number(value.toPrecision(17)).toString();
 }
 
 /**
  * 精確十進位字串（整數欄位指紋用）：以字串運算正規化，不經浮點，
  * 人數/天數/車輛數是精確核對欄位，指紋也必須精確——
- * 1234567890123 與 1234567890124 不可因 toPrecision(12)/浮點捨入碰撞，
+ * 1234567890123 與 1234567890124 不可因 toPrecision(17)/浮點捨入碰撞，
  * 否則改了答案卻被誤擋同答案重送。等值寫法仍同字串
  * （1000／1000.0／1e3／+1000／01000／1,000 皆為 '1000'）；
  * 空白回 ''、格式錯誤回原始正規化字串（與正確寫法不同指紋）。
@@ -120,5 +120,5 @@ export function exactDecimalString(raw: unknown): string {
 export function canonicalNumberValue(value: number): string {
   if (!Number.isFinite(value)) return String(value);
   if (value === 0) return '0';
-  return Number(value.toPrecision(12)).toString();
+  return Number(value.toPrecision(17)).toString();
 }

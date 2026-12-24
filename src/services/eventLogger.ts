@@ -257,7 +257,7 @@ export function logEvent(type: string, detail: Record<string, unknown> = {}): vo
     : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   // 建立當下綁定代碼，且 detail 不可覆寫：之後換學生 flush 時
   // 仍依此代碼分組送出，不用送出當下的目前代碼。
-  pending.push({ type, at: new Date().toISOString(), eventId, materialVersion: MATERIAL_VERSION, ...detail, sessionCode: getSessionCode() });
+  pending.push({ type, at: new Date().toISOString(), eventId, materialVersion: MATERIAL_VERSION, ...detail, sessionCode: isValidSessionCode(detail.sessionCode) ? detail.sessionCode : getSessionCode() });
   if (pending.length > MAX_PENDING_EVENTS) {
     pending.splice(0, pending.length - MAX_PENDING_EVENTS);
   }

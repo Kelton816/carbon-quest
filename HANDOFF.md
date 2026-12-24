@@ -3,9 +3,13 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-24（Muse，陳文盛 21:24 回信全改）
+最後更新：2026-12-24（Muse，反覆核對信件+不同角度自查）
 規則（沈董定）：GitHub 只保留最新版，每輪推新版時把被取代的舊檔刪掉。
 
+## 2026-12-24 反覆核對+不同角度自查（收集OFF、AI未測）
+漏項修：hintDisplayed真看到（切頁/隱藏/換學生晚到記false且綁原學生代碼、sawWaitingFixed未顯示不記true）；
+duration/waited上限放寬照收照實記不整筆退；段測曝光threshold0+切段清零；通勤舊存檔重算延人公里。
+verify 1217項全過；另修Scope3送出101次首次成績抹除、指紋精度、段測草稿舊key/seed、係數第一位42%→30%、機車控制權、頁尾日期、tsc、build通過。deploy.yml仍權限推不上（沈董定自律）；開收集2-3人查DB未做（正式實驗前）。
 ## 2026-12-24 陳文盛 21:24 回信全改（收集仍 OFF、AI API 未測）
 正式三件：1 durationMs>24h/waitedMs>10分照收照實記+durationOver24h/waitedOver10Min旗標（前後端+README）；
 2 ai_hint加hintDisplayed（回覆到達時答案已改=未顯示）；3 Worker重新部署保留secret，

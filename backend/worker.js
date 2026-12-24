@@ -352,7 +352,7 @@ function sanitizeEvent(e) {
     }
     if (e.waitedMs !== undefined) {
       // 超過 10 分鐘照收照實記，只加旗標，不整筆退回（陳文盛 2026-12-24）。
-      if (e.waitedMs !== null && cleanEventInt(e.waitedMs, 0, 86400000) === undefined) return null;
+      if (e.waitedMs !== null && cleanEventInt(e.waitedMs, 0, Number.MAX_SAFE_INTEGER) === undefined) return null;
       clean.waitedMs = e.waitedMs;
       clean.waitedOver10Min = typeof e.waitedMs === "number" && e.waitedMs > 600000;
     }
@@ -513,7 +513,7 @@ function sanitizeEvent(e) {
     }
     if (e.durationMs !== undefined) {
       // 超過 24 小時照收照實記，只加旗標，不整筆退回（陳文盛 2026-12-24）。
-      if (e.durationMs !== null && cleanEventInt(e.durationMs, 0, 31536000000) === undefined) return null;
+      if (e.durationMs !== null && cleanEventInt(e.durationMs, 0, Number.MAX_SAFE_INTEGER) === undefined) return null;
       clean.durationMs = e.durationMs;
       clean.durationOver24h = typeof e.durationMs === "number" && e.durationMs > 86400000;
     }

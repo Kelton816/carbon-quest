@@ -55,7 +55,7 @@ function loadDraft(section: SectionTestSection, sessionCode: string): SectionTes
     const raw = localStorage.getItem(draftKey(section, sessionCode));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<SectionTestDraft>;
-    if (!Number.isInteger(parsed.seed) || !parsed.answers || typeof parsed.answers !== 'object') return null;
+    if (!Number.isInteger(parsed.seed) || (parsed.seed as number) < 0 || (parsed.seed as number) > 2147483647 || !parsed.answers || typeof parsed.answers !== 'object') return null;
     const answers: Record<string, number> = {};
     for (const [k, v] of Object.entries(parsed.answers)) {
       if (/^[A-Za-z0-9_-]{1,64}$/.test(k) && Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 3) answers[k] = v as number;
@@ -189,7 +189,7 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
   // 送出後清除草稿。存檔失敗顯示警告（不靜默遺失）。
   useEffect(() => {
     if (submitted) return;
-    if (!saveDraft(section, sessionCode, { seed, answers })) setSaveWarning(true);
+    if (!saveDraft(section, sessionCode, { seed, answers })) setSaveWarning(true); else setSaveWarning(false);
   }, [section, sessionCode, seed, answers, submitted]);
 
   useEffect(() => {
@@ -198,6 +198,7 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
     // 另一分頁送出同步 record 都不重記）；題卡捲入視窗才算曝光，
     // durationMs 自首次曝光起算（存 localStorage，重新整理不重置）。
     const key = `${sessionCode}:${section}:${seed}`;
+    if (viewedKeyRef.current !== key) viewedAtRef.current = null;
     const storageKey = `carbon-quest-section-test-view-${key}`;
     try {
       const stored = localStorage.getItem(storageKey);
@@ -230,7 +231,7 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
         aiModeSource: aiModeInfo.source,
         sessionCode,
       });
-    }, { threshold: 0.2 });
+    }, { threshold: 0 });
     observer.observe(el);
     return () => observer.disconnect();
   }, [locked, submitted, sessionCode, section, seed, record, questions]);
@@ -258,7 +259,7 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
       return;
     }
     submittedRef.current = true;
-    const frozenAnswers = { ...answers };
+    const frozenAnswers = Object.fromEntries(questions.filter((q) => answers[q.id] !== undefined).map((q) => [q.id, answers[q.id]]));
     const frozenScore = scoreSectionTest(questions, frozenAnswers);
     const total = questions.length;
     // 送出前重讀持久化紀錄：另一分頁已先送出首次成績時以較多

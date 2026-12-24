@@ -221,6 +221,14 @@ function sanitizeEntry(raw: unknown, sourceId: string): SurveyEntryState | null 
   for (const field of NUMERIC_ENTRY_FIELDS) {
     entry[field] = normalizeNumericInput(entry[field]);
   }
+  // 通勤舊存檔：延人公里永遠依目前四欄重算，不沿用修版前舊值。
+  const hc = Number(entry.commuteHeadcountInput);
+  const km = Number(entry.commuteOneWayKmInput);
+  const days = Number(entry.commuteDaysPerYearInput);
+  if (entry.commuteHeadcountInput && entry.commuteOneWayKmInput && entry.commuteDaysPerYearInput &&
+      [hc, km, days].every((n) => Number.isFinite(n) && n >= 0)) {
+    entry.activityInput = String(hc * km * 2 * days);
+  }
   return entry;
 }
 
@@ -243,11 +251,11 @@ function sanitizeScope3Submission(
   // 重置保留的獨立欄位核對：分數/次數/時間須與 firstScore 完全一致。
   const preservedRaw = isRecord(raw.resetPreserved) ? raw.resetPreserved : null;
   const preservedScore = preservedRaw ? cleanInt(preservedRaw.score, 0, 15) : null;
-  const preservedCount = preservedRaw ? cleanInt(preservedRaw.submissionCount, 1, 100) : null;
+  const preservedCount = preservedRaw ? cleanInt(preservedRaw.submissionCount, 1, 100000) : null;
   const preservedAt = preservedRaw && typeof preservedRaw.firstSubmittedAt === 'string'
     ? preservedRaw.firstSubmittedAt.slice(0, 64) : undefined;
   const rawFirstScore = cleanInt(raw.firstScore, 0, 15);
-  const rawCount = cleanInt(raw.submissionCount, 0, 100) ?? 0;
+  const rawCount = cleanInt(raw.submissionCount, 0, 100000) ?? 0;
   const rawFirstAt = typeof raw.firstSubmittedAt === 'string'
     ? raw.firstSubmittedAt.slice(0, 64) : undefined;
   const preservedMatches = preservedScore !== null && preservedCount !== null &&

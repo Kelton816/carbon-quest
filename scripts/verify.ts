@@ -966,7 +966,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   check('存檔失敗顯示警告', ctx7.includes('setStorageWarning(true)') && read7('src/App.tsx').includes('進度存檔失敗') && read7('src/App.tsx').includes('role="alert"'));
   // (5b)(5c) flush 對帳與連點防重複計數
   const ev7 = read7('src/services/eventLogger.ts');
-  check('flush批次對帳防刪新事件', ev7.includes('boundSessionCode') && ev7.includes('selectEventBatch(pending') && ev7.includes('sessionCode: getSessionCode()'));
+  check('flush批次對帳防刪新事件', ev7.includes('boundSessionCode') && ev7.includes('selectEventBatch(pending') && ev7.includes('isValidSessionCode(detail.sessionCode)'));
   check('Scope3送出連點不重複計數', ctx7.includes('已送出且判斷與送出快照完全相同'));
   check('整本稽核連點不重複計數', ctx7.includes('lastFullAuditRef') && ctx7.includes('連點去重：狀態指紋未變'));
   // (6) 已通過停用 AI
@@ -2924,12 +2924,12 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   const comp33 = read33('src/components/survey/SectionTest.tsx');
   const tests33 = read33('src/data/tests/sectionTests.ts');
   check('33-1 duration超24h照收加旗標', wk33.includes('clean.durationOver24h') &&
-    wk33.includes('31536000000') && comp33.includes('durationOver24h') &&
+    wk33.includes('Number.MAX_SAFE_INTEGER') && !wk33.includes('31536000000') && !wk33.includes('cleanEventInt(e.waitedMs, 0, 86400000)') && comp33.includes('durationOver24h') &&
     read33('README.md').includes('durationOver24h'));
   check('33-1 waited超10分照收加旗標', wk33.includes('clean.waitedOver10Min') &&
     ctx33.includes('waitedOver10Min') && read33('README.md').includes('waitedOver10Min'));
   check('33-2 hintDisplayed紀錄', wk33.includes('clean.hintDisplayed') &&
-    ctx33.includes('hintDisplayed: isCurrent()') && read33('README.md').includes('hintDisplayed'));
+    ctx33.includes('hintDisplayed: displayed') && ctx33.includes('visibilityState') && ctx33.includes('requestSessionCode') && read33('README.md').includes('hintDisplayed'));
   check('33-慢1類別4解析不窄', tests33.includes('工廠自己出錢請貨運把成品送給客戶，也算類別 4') &&
     !tests33.includes('原料進廠才是上游類別 4'));
   check('33-慢2冷氣控制權', tests33.includes('公司自己控制的辦公室冷氣冷媒逸散'));
@@ -2939,5 +2939,12 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     !read33('src/data/source_registry/sources.ts').includes('NewsList.aspx'));
 }
 
+{
+  const fs34 = await import('node:fs');
+  const read34 = (f: string) => fs34.readFileSync(process.cwd() + '/' + f, 'utf8');
+  check('34-段測曝光threshold0清零', read34('src/components/survey/SectionTest.tsx').includes('threshold: 0') && read34('src/components/survey/SectionTest.tsx').includes('viewedAtRef.current = null'));
+  check('34-通勤舊存檔重算', read34('src/services/progressSanitizer.ts').includes('hc * km * 2 * days'));
+  check('34-sawWaitingFixed未顯示不記', read34('src/contexts/GameContext.tsx').includes('sawWaitingFixed: result.sawWaitingFixed === true && displayed'));
+}
 console.log(failures === 0 ? '\n全部通過' : `\n${failures} 項失敗`);
 if (failures > 0) process.exit(1);
