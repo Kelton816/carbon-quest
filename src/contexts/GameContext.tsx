@@ -974,10 +974,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         exclusionTotal: scored.exclusionTotal,
         wrongExclusions: scored.wrongExclusions,
         missedExclusions: scored.missedExclusions,
-        // 四捨五入 4 位小數，避免浮點長尾進研究資料。
-        precision: Math.round(scored.precision * 10000) / 10000,
-        recall: Math.round(scored.recall * 10000) / 10000,
-        f1: Math.round(scored.f1 * 10000) / 10000,
+        precision: scored.precision,
+        recall: scored.recall,
+        f1: scored.f1,
         assessments: { ...assessments },
       });
       setScope3Submissions((prev) => ({

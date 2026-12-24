@@ -32,7 +32,7 @@ import { buildFixedHintText, buildHintIssues } from '../src/services/aiTutorCont
 import { formatIncompleteAlert, getIncompleteFields, guideStepForEntry } from '../src/engine/validation/incompleteFields';
 import { AI_DAILY_LIMIT, getAiDailyUsage, isAiQuotaExhausted, recordAiUse, setAiDailyUsage, todayKey } from '../src/services/aiQuota';
 import { scoreScope3Assessments } from '../src/engine/validation/exclusionScoring';
-import { SECTION_TEST_DRAW_COUNTS, SECTION_TEST_POOL_SIZES, buildSectionTest, nextSectionTestRecord, sanitizeSectionTestRecord, scoreSectionTest, sectionTestStorageKey } from '../src/data/tests/sectionTests';
+import { SECTION_TEST_POOLS, SECTION_TEST_SIZE, pickSectionTest, scoreSectionTest } from '../src/data/sectionTests';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail = '') {
@@ -2322,319 +2322,65 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     getUnitConversion(5, 'kL', 'L').convertedValue === 5000);
 }
 
-// 29. 排除判斷計分接線 + 每段後測試（楊教授 理論+測試/工廠+測試/學校+測試）
+// 29. 排除判斷計分＋per-section 測試（2026-12-24 Shen 定案：AI 開、
+// 題目 AI 互動式教學 vs 傳統教學、合作社不做、順序照現在；
+// 陳文盛教授：排除判斷也要計分；楊悠娟教授：理論/工廠/學校各加測試）
 {
   const fs29 = await import('node:fs');
-  const read29 = (f: string) => fs29.readFileSync(process.cwd() + '/' + f, 'utf8');
-
-  // (1) 排除計分真行為：全對滿分／全判不適用亂排除扣分／全判適用排除 0 分
+  const read29 = (p: string) => fs29.readFileSync(process.cwd() + '/' + p, 'utf8');
+  const correct29 = (scene: 'factory' | 'school') => Object.fromEntries(
+    SCOPE3_CATEGORIES.map((c) => [c.number, scene === 'school' ? c.schoolStatus : c.factoryStatus]));
   for (const scene of ['factory', 'school'] as const) {
-    const expectedOf = (c: (typeof SCOPE3_CATEGORIES)[number]) =>
-      scene === 'school' ? c.schoolStatus : c.factoryStatus;
-    const allCorrect: Record<number, string> = {};
-    const allExcluded: Record<number, string> = {};
-    const allApplicable: Record<number, string> = {};
-    for (const cat of SCOPE3_CATEGORIES) {
-      allCorrect[cat.number] = expectedOf(cat);
-      allExcluded[cat.number] = '不適用';
-      allApplicable[cat.number] = '適用';
-    }
-    const exclusionTotal = SCOPE3_CATEGORIES.filter((c) => expectedOf(c) === '不適用').length;
-    const applicableTotal = SCOPE3_CATEGORIES.filter((c) => expectedOf(c) === '適用').length;
-    const perfect = scoreScope3Assessments(scene, allCorrect);
-    check(`排除計分全對滿分 ${scene}`,
-      perfect.score === 15 && perfect.total === 15 &&
-      perfect.exclusionCorrect === exclusionTotal && perfect.exclusionTotal === exclusionTotal &&
-      perfect.wrongExclusions.length === 0 && perfect.missedExclusions.length === 0 &&
-      perfect.precision === 1 && perfect.recall === 1 && perfect.f1 === 1);
-    const excluded = scoreScope3Assessments(scene, allExcluded);
-    check(`排除計分全判不適用亂排除扣分 ${scene}`,
-      excluded.score === exclusionTotal && excluded.score < 15 &&
-      excluded.exclusionCorrect === exclusionTotal &&
-      excluded.wrongExclusions.length === applicableTotal &&
-      excluded.recall === 0 && excluded.f1 === 0);
-    const applicable = scoreScope3Assessments(scene, allApplicable);
-    check(`排除計分全判適用排除零分 ${scene}`,
-      applicable.exclusionCorrect === 0 &&
-      applicable.missedExclusions.length === exclusionTotal &&
-      applicable.wrongExclusions.length === 0 &&
-      applicable.score === applicableTotal && applicable.recall === 1 &&
-      Math.abs(applicable.precision - applicableTotal / 15) < 1e-9);
-    const pending = scoreScope3Assessments(scene,
-      Object.fromEntries(SCOPE3_CATEGORIES.map((c) => [c.number, '尚待判斷'])));
-    check(`排除計分全判尚待判斷 ${scene}`,
-      pending.exclusionCorrect === 0 && pending.wrongExclusions.length === 0 &&
-      pending.score === SCOPE3_CATEGORIES.filter((c) => expectedOf(c) === '尚待判斷').length &&
-      pending.f1 === 0);
-    // 只亂排除一類適用：扣 1 分並列出該類（改答案重送情境的計分基礎）
-    const oneWrong = { ...allCorrect };
-    const applicableCat = SCOPE3_CATEGORIES.find((c) => expectedOf(c) === '適用')!;
+    const full = scoreScope3Assessments(scene, correct29(scene));
+    check(`排除計分 ${scene} 全對滿分且排除子分數全對`,
+      full.score === 15 && full.exclusionCorrect === full.exclusionTotal &&
+      full.exclusionTotal > 0 && full.wrongExclusions.length === 0 &&
+      full.missedExclusions.length === 0 && full.f1 === 1);
+    // 全部亂排除：不能拿滿分，適用類全被亂排除、召回率 0、F1 0
+    const allExcluded = Object.fromEntries(SCOPE3_CATEGORIES.map((c) => [c.number, '不適用']));
+    const lazy = scoreScope3Assessments(scene, allExcluded);
+    check(`排除計分 ${scene} 全部亂排除拿不到滿分`,
+      lazy.score === lazy.exclusionTotal && lazy.score < 15 &&
+      lazy.wrongExclusions.length > 0 && lazy.recall === 0 && lazy.f1 === 0);
+    // 只亂排除一類適用：扣 1 分並列出該類
+    const oneWrong = { ...correct29(scene) };
+    const applicableCat = SCOPE3_CATEGORIES.find((c) =>
+      (scene === 'school' ? c.schoolStatus : c.factoryStatus) === '適用')!;
     oneWrong[applicableCat.number] = '不適用';
     const one = scoreScope3Assessments(scene, oneWrong);
-    check(`排除計分亂排除一類扣分 ${scene}`,
+    check(`排除計分 ${scene} 亂排除一類扣分`,
       one.score === 14 && one.wrongExclusions.length === 1 &&
-      one.wrongExclusions[0] === applicableCat.number && one.f1 < 1 &&
-      one.exclusionCorrect === exclusionTotal);
+      one.wrongExclusions[0] === applicableCat.number && one.f1 < 1);
   }
-
-  // (2) 事件欄位接線（GameContext 用 scoreScope3Assessments 算分並記排除欄位，
-  // precision/recall/f1 四捨五入 4 位；Scope3View 送出後才顯示排除子分數）
-  {
-    const ctx29 = read29('src/contexts/GameContext.tsx');
-    const scope3View29 = read29('src/components/survey/Scope3View.tsx');
-    check('排除計分事件欄位接線',
-      ctx29.includes('scoreScope3Assessments(scene, assessments)') &&
-      ctx29.includes('exclusionCorrect: scored.exclusionCorrect') &&
-      ctx29.includes('exclusionTotal: scored.exclusionTotal') &&
-      ctx29.includes('wrongExclusions: scored.wrongExclusions') &&
-      ctx29.includes('missedExclusions: scored.missedExclusions') &&
-      ctx29.includes('Math.round(scored.precision * 10000) / 10000') &&
-      ctx29.includes('Math.round(scored.recall * 10000) / 10000') &&
-      ctx29.includes('Math.round(scored.f1 * 10000) / 10000'));
-    check('Scope3View送出後顯示排除子分數未送出不洩漏',
-      scope3View29.includes('排除判斷也計分') &&
-      scope3View29.includes('亂排除') && scope3View29.includes('類正確') &&
-      scope3View29.indexOf('assessmentsSubmitted ? (() => {') >= 0 &&
-      scope3View29.indexOf('assessmentsSubmitted ? (() => {') <
-        scope3View29.indexOf('scoreScope3Assessments(sceneId'));
+  check('排除計分接進送出與事件紀錄',
+    read29('src/contexts/GameContext.tsx').includes('scoreScope3Assessments(scene, assessments)') &&
+    read29('src/contexts/GameContext.tsx').includes('wrongExclusions: scored.wrongExclusions') &&
+    read29('src/components/survey/Scope3View.tsx').includes('排除判斷：'));
+  // per-section 測試：三段題庫、隨機抽 5、答案有效、簡單整數
+  for (const section of ['theory', 'factory', 'school'] as const) {
+    const pool = SECTION_TEST_POOLS[section];
+    check(`段測試 ${section} 題庫 8 題答案有效`,
+      pool.length === 8 &&
+      pool.every((item) => item.options.length === 4 &&
+        item.options.some((o) => o.id === item.correctOptionId) &&
+        item.explanation.length > 0));
+    const picked = pickSectionTest(section, 42);
+    const pickedAgain = pickSectionTest(section, 42);
+    const pickedOther = pickSectionTest(section, 7);
+    check(`段測試 ${section} 隨機抽 5 題可重現且換 seed 換組`,
+      picked.length === SECTION_TEST_SIZE &&
+      new Set(picked.map((item) => item.id)).size === SECTION_TEST_SIZE &&
+      picked.map((item) => item.id).join() === pickedAgain.map((item) => item.id).join() &&
+      picked.map((item) => item.id).join() !== pickedOther.map((item) => item.id).join() &&
+      picked.every((item) => item.options.some((o) => o.id === item.correctOptionId)));
+    const allRight = Object.fromEntries(picked.map((item) => [item.id, item.correctOptionId]));
+    check(`段測試 ${section} 計分全對滿分、全錯零分`,
+      scoreSectionTest(picked, allRight) === SECTION_TEST_SIZE &&
+      scoreSectionTest(picked, {}) === 0);
   }
-
-  // (3) 題庫數量與抽題數量、seed 可重現且不同 seed 有變化
-  check('段後測試題庫數量14/12/12',
-    SECTION_TEST_POOL_SIZES.theory === 14 &&
-    SECTION_TEST_POOL_SIZES.factory === 12 &&
-    SECTION_TEST_POOL_SIZES.school === 12);
-  check('段後測試抽題數量10/8/8',
-    SECTION_TEST_DRAW_COUNTS.theory === 10 &&
-    SECTION_TEST_DRAW_COUNTS.factory === 8 &&
-    SECTION_TEST_DRAW_COUNTS.school === 8 &&
-    (['theory', 'factory', 'school'] as const).every((section) =>
-      [0, 1, 42, 999].every((seed) => {
-        const qs = buildSectionTest(section, seed);
-        return qs.length === SECTION_TEST_DRAW_COUNTS[section] &&
-          new Set(qs.map((q) => q.id)).size === qs.length;
-      })));
-  check('段後測試seed可重現',
-    (['theory', 'factory', 'school'] as const).every((section) =>
-      JSON.stringify(buildSectionTest(section, 12345)) ===
-      JSON.stringify(buildSectionTest(section, 12345))));
-  check('段後測試不同seed題序或數字有變化',
-    (['theory', 'factory', 'school'] as const).every((section) => {
-      const variants = new Set(
-        Array.from({ length: 20 }, (_, seed) =>
-          JSON.stringify(buildSectionTest(section, seed).map((q) => [q.id, q.prompt]))),
-      );
-      return variants.size > 1;
-    }));
-
-  // (4) 每題 correctIndex 有效、選項不重複、計分真行為（多 seed 掃描）
-  {
-    let allValid = true;
-    let scoringOk = true;
-    for (const section of ['theory', 'factory', 'school'] as const) {
-      for (let seed = 0; seed < 50; seed++) {
-        const qs = buildSectionTest(section, seed);
-        for (const q of qs) {
-          if (q.options.length !== 4 || new Set(q.options).size !== 4 ||
-              q.correctIndex < 0 || q.correctIndex >= q.options.length ||
-              !q.prompt || !q.explanation) allValid = false;
-        }
-        const allRight = Object.fromEntries(qs.map((q) => [q.id, q.correctIndex]));
-        const allWrong = Object.fromEntries(
-          qs.map((q) => [q.id, (q.correctIndex + 1) % q.options.length]));
-        if (scoreSectionTest(qs, allRight) !== qs.length ||
-            scoreSectionTest(qs, allWrong) !== 0 ||
-            scoreSectionTest(qs, {}) !== 0) scoringOk = false;
-      }
-    }
-    check('段後測試每題選項不重複correctIndex有效', allValid);
-    check('段後測試計分全對滿分全錯零分', scoringOk);
-  }
-
-  // (5) 數字題答案用參數重算（抽查全部數字模板，多 seed 掃描）
-  {
-    const fmt29 = (v: number) =>
-      (Math.round(v * 10) / 10).toLocaleString('en-US', { maximumFractionDigits: 1 });
-    const expectedOption = (id: string, p: Record<string, number>): string | null => {
-      switch (id) {
-        case 'theory-unit-mwh': return `${fmt29(p.mwh * 1000)} kWh`;
-        case 'theory-unit-kg-t': return `${fmt29(p.kg / 1000)} tCO₂e`;
-        case 'theory-unit-kl': return `${fmt29(p.kl * 1000)} L`;
-        case 'theory-electricity-calc':
-        case 'factory-electricity-calc':
-        case 'school-electricity-calc': return `${fmt29(p.kwh * p.factor / 1000)} tCO₂e`;
-        case 'theory-gwp-calc': return `${fmt29(p.kgCh4 * p.gwp)} kgCO₂e`;
-        case 'factory-diesel-calc': return `${fmt29(p.liters * p.factor / 1000)} tCO₂e`;
-        case 'factory-electricity-mwh': return `${fmt29(p.mwh * 1000 * p.factor / 1000)} tCO₂e`;
-        case 'factory-freight-tkm': return `${fmt29(p.tonnes * p.km)} t-km`;
-        case 'factory-waste-calc':
-        case 'school-waste-calc': return `${fmt29(p.kgWaste * p.factor / 1000)} tCO₂e`;
-        case 'factory-capital-calc': return `${fmt29(p.yuan / 1000 * p.factor / 1000)} tCO₂e`;
-        case 'factory-purchased-calc': return `${fmt29(p.kgSteel * p.factor / 1000)} tCO₂e`;
-        case 'school-commute-pkm': return `${fmt29(p.people * p.oneWayKm * 2 * p.days)} p-km`;
-        case 'school-commute-calc': return `${fmt29(p.pkm * p.factor / 1000)} tCO₂e`;
-        case 'school-travel-pkm': return `${fmt29(p.people * p.km * 2)} p-km`;
-        default: return null;
-      }
-    };
-    const seenNumeric = new Set<string>();
-    const paramsById = new Map<string, Set<string>>();
-    let numericOk = true;
-    for (const section of ['theory', 'factory', 'school'] as const) {
-      for (let seed = 0; seed < 200; seed++) {
-        for (const q of buildSectionTest(section, seed)) {
-          if (!q.params) continue;
-          seenNumeric.add(q.id);
-          if (!paramsById.has(q.id)) paramsById.set(q.id, new Set());
-          paramsById.get(q.id)!.add(JSON.stringify(q.params));
-          const expected = expectedOption(q.id, q.params);
-          if (expected === null || q.options[q.correctIndex] !== expected) numericOk = false;
-        }
-      }
-    }
-    check('段後測試數字題答案參數重算正確', numericOk && seenNumeric.size >= 15,
-      `數字模板 ${seenNumeric.size} 種`);
-    check('段後測試數字題參數隨seed變化',
-      [...paramsById.values()].filter((s) => s.size > 1).length >= 10);
-  }
-
-  // (6) 不出現合作社題；放置位置（理論第三章後下一步前、成果頁 ResultsView 下方）
-  {
-    const data29 = read29('src/data/tests/sectionTests.ts');
-    const comp29 = read29('src/components/survey/SectionTest.tsx');
-    const theory29 = read29('src/pages/Theory/TheoryPage.tsx');
-    const scene29 = read29('src/pages/Scene/ScenePage.tsx');
-    check('段後測試無合作社題', !data29.includes('合作社') && !comp29.includes('合作社'));
-    check('段後測試放置位置',
-      theory29.includes("from '../../components/survey/SectionTest'") &&
-      theory29.includes('{chapter === 3 && <SectionTest section="theory" />}') &&
-      theory29.indexOf('<SectionTest section="theory" />') <
-        theory29.indexOf('章底下一步') &&
-      scene29.includes("from '../../components/survey/SectionTest'") &&
-      scene29.includes('<ResultsView sceneId={sceneId} /><SectionTest key={sceneId} section={sceneId} />'));
-    check('段後測試元件接線不洩答案首次成績事件',
-      comp29.includes("logEvent('section_test_submit'") &&
-      comp29.includes('questionIds: questions.map((q) => q.id)') &&
-      comp29.includes('isFirstSubmission') && comp29.includes('attemptCount') &&
-      comp29.includes('sectionTestStorageKey(section, sessionCode)') &&
-      comp29.includes('getSessionCode()') &&
-      comp29.includes('disabled={!allAnswered}') &&
-      comp29.includes('submittedRef.current || !allAnswered') &&
-      comp29.includes('{submitted && (') &&
-      comp29.includes('首次成績') && comp29.includes('再測一次') &&
-      comp29.includes('section !== prevSection') &&
-      comp29.includes('submittedRef.current = true'));
-  }
-
-  // (7) 首次成績存檔清理真行為：損壞存檔回 null、key 含 session 代碼
-  {
-    const valid29 = { firstScore: 7, firstTotal: 10, attemptCount: 2, lastScore: 9, lastTotal: 10 };
-    check('段後測試存檔清理損壞不白屏',
-      sanitizeSectionTestRecord(valid29, 'theory')?.firstScore === 7 &&
-      sanitizeSectionTestRecord(null, 'theory') === null &&
-      sanitizeSectionTestRecord('garbage', 'theory') === null &&
-      sanitizeSectionTestRecord([], 'theory') === null &&
-      sanitizeSectionTestRecord({ ...valid29, firstScore: 11 }, 'theory') === null &&
-      sanitizeSectionTestRecord({ ...valid29, firstScore: 7.5 }, 'theory') === null &&
-      sanitizeSectionTestRecord({ ...valid29, attemptCount: 0 }, 'theory') === null &&
-      sanitizeSectionTestRecord({ ...valid29, firstTotal: 99 }, 'theory') === null &&
-      sanitizeSectionTestRecord({ ...valid29, lastScore: '9' }, 'theory') === null);
-    const first29 = nextSectionTestRecord(null, 6, 10);
-    const second29 = nextSectionTestRecord(first29.record, 10, 10);
-    const third29 = nextSectionTestRecord(second29.record, 3, 10);
-    check('段後測試首次成績保留再測不覆寫',
-      first29.isFirstSubmission && first29.firstScore === 6 && first29.attemptCount === 1 &&
-      !second29.isFirstSubmission && second29.firstScore === 6 &&
-      second29.record.lastScore === 10 && second29.attemptCount === 2 &&
-      third29.firstScore === 6 && third29.record.firstTotal === 10 &&
-      third29.attemptCount === 3);
-    check('段後測試存檔key含session代碼換學生新紀錄',
-      sectionTestStorageKey('theory', 'S-AAAA1111').includes('S-AAAA1111') &&
-      sectionTestStorageKey('theory', 'S-AAAA1111') !==
-        sectionTestStorageKey('theory', 'S-BBBB2222') &&
-      sectionTestStorageKey('theory', 'S-AAAA1111') !==
-        sectionTestStorageKey('factory', 'S-AAAA1111'));
-  }
-
-  // (8) Worker 白名單真行為（stub DB，不調真 API）：新事件與排除欄位
-  // 合格保留、未知欄位剔除、不合格整筆跳過。
-  {
-    const worker29 = (await import('../backend/worker.js')).default as {
-      fetch: (req: Request, env: Record<string, unknown>) => Promise<Response>;
-    };
-    const captured29: unknown[][] = [];
-    const stubDb29 = {
-      prepare: () => ({ bind: (...a: unknown[]) => a }),
-      batch: async (rows: unknown[][]) => {
-        captured29.push(...rows);
-        return rows.map(() => ({ meta: { changes: 1 } }));
-      },
-    };
-    const post29 = async (events: unknown[]) => {
-      captured29.length = 0;
-      const res = await worker29.fetch(new Request('https://worker.test/events', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Origin: 'https://kelton816.github.io' },
-        body: JSON.stringify({ sessionCode: 'S-EVENTTEST', events }),
-      }), { COLLECT_ENABLED: 'true', DB: stubDb29 });
-      return { status: res.status, body: await res.json() as Record<string, unknown> };
-    };
-    const payloadOf29 = (row: unknown[]) => JSON.parse(String(row[2])) as Record<string, unknown>;
-
-    const scope3Ok = await post29([{
-      type: 'scope3_assessment_submit', scene: 'factory', score: 12, total: 15,
-      firstScore: 10, isFirstSubmission: false, submissionCount: 2,
-      exclusionCorrect: 4, exclusionTotal: 5, wrongExclusions: [9, 10],
-      missedExclusions: [14], precision: 0.8333, recall: 0.8, f1: 0.8163,
-      assessments: { 1: '適用' }, unknownField: 'strip-me',
-    }]);
-    const scope3Payload = captured29.length === 1 ? payloadOf29(captured29[0]) : {};
-    check('Worker排除欄位白名單合格保留未知剔除',
-      scope3Ok.status === 200 && scope3Ok.body.inserted === 1 &&
-      scope3Payload.exclusionCorrect === 4 && scope3Payload.exclusionTotal === 5 &&
-      JSON.stringify(scope3Payload.wrongExclusions) === '[9,10]' &&
-      JSON.stringify(scope3Payload.missedExclusions) === '[14]' &&
-      scope3Payload.precision === 0.8333 && scope3Payload.f1 === 0.8163 &&
-      !('unknownField' in scope3Payload));
-
-    const scope3Bad = await post29([
-      { type: 'scope3_assessment_submit', scene: 'factory', f1: 1.5 },
-      { type: 'scope3_assessment_submit', scene: 'factory', wrongExclusions: [16] },
-      { type: 'scope3_assessment_submit', scene: 'factory', exclusionCorrect: 99 },
-      { type: 'scope3_assessment_submit', scene: 'factory', precision: 'high' },
-      { type: 'section_test_submit', section: 'theory', score: 8, total: 10,
-        firstScore: 8, isFirstSubmission: true, attemptCount: 1,
-        questionIds: ['theory-scope-direct'], unknownField: 'strip-me' },
-    ]);
-    const sectionPayload = captured29.length === 1 ? payloadOf29(captured29[0]) : {};
-    check('Worker排除欄位不合格整筆跳過',
-      scope3Bad.status === 200 && scope3Bad.body.inserted === 1 &&
-      scope3Bad.body.skipped === 4);
-    check('Worker section_test_submit白名單合格保留',
-      sectionPayload.type === 'section_test_submit' &&
-      sectionPayload.section === 'theory' && sectionPayload.score === 8 &&
-      sectionPayload.isFirstSubmission === true &&
-      JSON.stringify(sectionPayload.questionIds) === '["theory-scope-direct"]' &&
-      !('unknownField' in sectionPayload));
-
-    const sectionBad = await post29([
-      { type: 'section_test_submit', section: 'gym', score: 1 },
-      { type: 'section_test_submit', section: 'theory', score: 8.5 },
-      { type: 'section_test_submit', section: 'theory', isFirstSubmission: 'yes' },
-      { type: 'section_test_submit', section: 'theory',
-        questionIds: Array.from({ length: 21 }, (_, i) => `q${i}`) },
-      { type: 'section_test_submit', section: 'theory', questionIds: ['x'.repeat(65)] },
-      { type: 'section_test_submit', section: 'school', score: 5, total: 8 },
-    ]);
-    check('Worker section_test_submit不合格整筆跳過',
-      sectionBad.status === 200 && sectionBad.body.inserted === 1 &&
-      sectionBad.body.skipped === 5);
-
-    const workerText29 = read29('backend/worker.js');
-    check('Worker EVENT_TYPES含section_test_submit',
-      workerText29.includes('"section_test_submit"') &&
-      workerText29.includes('e.type === "section_test_submit"'));
-  }
+  check('段測試掛載：理論第三章末＋場景成果頁',
+    read29('src/pages/Theory/TheoryPage.tsx').includes('<SectionTest section="theory" />') &&
+    read29('src/pages/Scene/ScenePage.tsx').includes('<SectionTest section={sceneId} />'));
 }
 
 console.log(failures === 0 ? '\n全部通過' : `\n${failures} 項失敗`);

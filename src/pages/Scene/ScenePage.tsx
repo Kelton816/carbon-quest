@@ -11,7 +11,7 @@ import { CommuteView } from '../../components/survey/CommuteView';
 import { Scope3View } from '../../components/survey/Scope3View';
 import { InventoryView } from '../../components/inventory/InventoryView';
 import { ResultsView } from '../Results/ResultsView';
-import { SectionTest } from '../../components/survey/SectionTest';
+import { SectionTest } from '../../components/SectionTest';
 import { PageRoute, SceneId } from '../../types';
 import { isEntryPassed } from '../../engine/inventoryAudit/inventoryAuditor';
 import { formatUnitLabel } from '../../engine/unitConversion/unitConverter';
@@ -220,7 +220,7 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
       {activeTab === 'scope3' && <div className="workflow-panel"><div className="phase-intro"><h3>第二階段・單據判讀</h3><p>先從組織活動與憑證識別價值鏈排放，再判斷 GHG Protocol Scope 3（範疇三）類別；完整 15 類適用性需逐項記錄。</p><span className="badge badge-muted">單據 {docSources.filter((source) => isEntryPassed(source, state.entries[source.id])).length}/{docSources.length} ・ 類別判斷 {SCOPE3_CATEGORIES.filter((c) => state.selectedScope3Assessments[c.number]).length}/15{scope3Submission.submitted && scope3Submission.lastScore !== null ? ` ・ 已送出分數 ${scope3Submission.lastScore}/15` : ''}</span></div><Scope3View sceneId={sceneId} /></div>}
       {activeTab === 'commute' && <div className="workflow-panel"><div className="phase-intro"><h3>第三階段・通勤調查</h3><p>依模擬問卷記錄人數、單程距離和年度通勤天數，系統計算延人公里並即時計算排放。</p><span className="badge badge-muted">已完成 {commuteSources.filter((source) => isEntryPassed(source, state.entries[source.id])).length}/{commuteSources.length} 項</span></div><CommuteView sceneId={sceneId} /></div>}
       {activeTab === 'inventory' && <div className="workflow-panel"><div className="phase-intro"><h3>第四階段・完整性檢查</h3><p>檢查區域調查、15 類 Scope 3 評估和通勤紀錄，找出未辨識或未通過的項目。</p><button type="button" className="btn btn-primary" onClick={() => runFullAudit(sceneId)}><ClipboardCheck size={15} />執行整本清冊檢查</button></div><InventoryView sceneId={sceneId} onGoToResults={() => setStage('results')} /></div>}
-      {activeTab === 'results' && <div className="workflow-panel"><div className="phase-intro"><h3>第五階段・成果與圖表</h3><p>成果僅以系統計算並通過檢查的紀錄彙總。</p></div><ResultsView sceneId={sceneId} /><SectionTest key={sceneId} section={sceneId} /></div>}
+      {activeTab === 'results' && <div className="workflow-panel"><div className="phase-intro"><h3>第五階段・成果與圖表</h3><p>成果僅以系統計算並通過檢查的紀錄彙總。</p></div><ResultsView sceneId={sceneId} /><SectionTest section={sceneId} /></div>}
 
       {/* 階段／區域完成後給明確的下一步，不必自己找上方流程列 */}
       {activeTab === 'area' && (areaStatus[currentAreaIndex].done || areaStatus[currentAreaIndex].empty) && (() => {
