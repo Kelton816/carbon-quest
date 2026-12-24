@@ -128,6 +128,10 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
   const [prevSection, setPrevSection] = useState(section);
   const submittedRef = useRef(false);
   const sessionCodeRef = useRef(sessionCode);
+  // 段測曝光：題目第一次顯示就記 section_test_view（同學生同段同 seed
+  // 只記一次），研究可分辨「先看題查完才送」與正常作答、算作答時長。
+  const viewedKeyRef = useRef('');
+  const viewedAtRef = useRef<number | null>(null);
 
   // 工廠/學校成果頁共用同一位置的元件，切換場景時 React 不卸載：
   // section 變了必須重置作答/送出狀態並換該段紀錄，否則上一段的
@@ -189,6 +193,25 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
   }, [section, sessionCode, seed, answers, submitted]);
 
   useEffect(() => {
+    if (locked || submitted) return;
+    const key = `${sessionCode}:${section}:${seed}:${record?.attemptCount ?? 0}`;
+    if (viewedKeyRef.current === key) return;
+    viewedKeyRef.current = key;
+    viewedAtRef.current = Date.now();
+    const aiModeInfo = getHintModeInfo();
+    logEvent('section_test_view', {
+      section,
+      seed,
+      questionIds: questions.map((q) => q.id),
+      isFirstAttempt: record === null,
+      attemptCount: (record?.attemptCount ?? 0) + 1,
+      aiMode: aiModeInfo.mode,
+      aiModeSource: aiModeInfo.source,
+      sessionCode,
+    });
+  }, [locked, submitted, sessionCode, section, seed, record, questions]);
+
+  useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key === null || e.key === sectionTestStorageKey(section, sessionCodeRef.current) ||
           e.key?.startsWith('carbon-quest-session-code')) syncSession();
@@ -237,6 +260,7 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
       questionIds: questions.map((q) => q.id),
       answers: frozenAnswers,
       seed,
+      durationMs: viewedAtRef.current === null ? null : Math.max(0, Date.now() - viewedAtRef.current),
       aiMode: aiModeInfo.mode,
       aiModeSource: aiModeInfo.source,
       sessionCode,

@@ -90,10 +90,10 @@ const concept = (
 });
 
 const SCOPE_OPTIONS = {
-  s1: 'Scope 1（範疇一：直接排放）',
+  s1: 'Scope 1（範疇一：組織直接排放）',
   s2: 'Scope 2（範疇二：輸入能源間接排放）',
   s3: 'Scope 3（範疇三：其他間接排放）',
-  none: '不算排放，不用盤查',
+  none: '不算排放，不用盤查也不用記錄',
 } as const;
 
 const THEORY_TEMPLATES: SectionTestTemplate[] = [
@@ -271,8 +271,8 @@ const THEORY_TEMPLATES: SectionTestTemplate[] = [
       prompt: '「組織邊界」和「盤查邊界（報告邊界）」分別決定什麼？',
       correct: '組織邊界決定納入哪些公司／廠區／單位；盤查邊界決定這些單位內哪些排放活動納入',
       distractors: [
-        '組織邊界決定用哪一版 GWP；盤查邊界決定基準年',
-        '兩者意思相同，隨便用一個詞都可以',
+        '組織邊界決定用哪一版 GWP 數值；盤查邊界決定基準年與比較方式',
+        '兩者意思完全相同，寫報告時隨便用哪一個詞都可以互換',
         '組織邊界只看地理位置，圍牆內的都算、圍牆外的都不算',
       ],
       explanation: '先定組織邊界（哪些單位），再定盤查邊界（單位內哪些 Scope 1/2/3 活動）；判斷時先辨識排放活動，再判斷 Scope。',
@@ -280,7 +280,7 @@ const THEORY_TEMPLATES: SectionTestTemplate[] = [
     {
       prompt: '空調同時用電又漏冷媒，盤查時怎麼處理？',
       correct: '拆成兩種活動：用電算 Scope 2、冷媒逸散算 Scope 1',
-      distractors: ['整台算 Scope 1', '整台算 Scope 2', '兩種都算會重複，所以都不算'],
+      distractors: ['整台算 Scope 1，用電與冷媒都算直接排放', '整台算 Scope 2，冷媒逸散也算輸入能源', '兩種都算會重複，所以兩種活動都不算'],
       explanation: '先辨識排放活動再判斷 Scope：同一設備的兩種活動要分開認列，不可只看設備名稱。',
     },
   ]),
@@ -301,8 +301,8 @@ const THEORY_TEMPLATES: SectionTestTemplate[] = [
       prompt: '某個 Scope 3 類別的活動確實存在，只是還沒收集到數據，應該怎麼判斷？',
       correct: '判「適用」，之後補收集數據；不能因為沒資料就判不適用',
       distractors: [
-        '判「不適用」，沒資料的都不用算',
-        '直接從清冊刪掉，不用說明',
+        '判「不適用」，沒收集到資料的類別都不用算也不用說明',
+        '直接從清冊與報告中刪掉這一類，不用留下任何說明',
         '全部類別都判不適用最省事',
       ],
       explanation: '適用性看活動存不存在，與資料齊不齊是兩回事。排除判斷也要計分：該適用卻判不適用（亂排除）會扣分；判不適用前要逐項檢視活動與邊界並留下理由。',
@@ -311,8 +311,8 @@ const THEORY_TEMPLATES: SectionTestTemplate[] = [
       prompt: '關於重大性（materiality）與排除，下列哪個說法正確？',
       correct: '可用重大性門檻決定量化優先順序，但排除要有依據並揭露，不能把未檢視當不適用',
       distractors: [
-        '覺得不重要的都可以不看、不說明',
-        '排放量小的類別一律判不適用',
+        '覺得不重要的類別都可以不檢視、不量化，也不必在報告中說明理由',
+        '只要排放量看起來比較小，該類別就一律可以判為不適用',
         '重大性就是只算 Scope 1，其他都不用管',
       ],
       explanation: '重大性幫忙排優先順序，不等於可以任意排除；每一類都要檢視，排除理由要能說明。',
@@ -478,16 +478,16 @@ const FACTORY_TEMPLATES: SectionTestTemplate[] = [
       prompt: '工廠沒有加盟業務、也沒有金融投資組合，Scope 3 類別 14（特許經營）與 15（投資）怎麼判？',
       correct: '逐項檢視確認無此活動後，判「不適用」並留下理由',
       distractors: [
-        '判「適用」，全部都適用最安全',
+        '判「適用」，15 類全部都判適用最安全、不會被扣分',
         '不用檢視，沒聽過的類別直接跳過',
-        '判「尚待判斷」就好，不用確認',
+        '判「尚待判斷」就好，不用實際確認公司有沒有這些活動',
       ],
       explanation: '排除判斷也要計分：確認活動不存在才判不適用；反過來，該適用卻判不適用（亂排除）會扣分。',
     },
     {
       prompt: '廠房冷氣用電又漏冷媒，怎麼判斷？',
       correct: '用電 Scope 2、冷媒逸散 Scope 1，分開算',
-      distractors: ['整台算 Scope 1', '整台算 Scope 2', '都不算，冷氣是小排放'],
+      distractors: ['整台算 Scope 1，用電與冷媒都算直接排放', '整台算 Scope 2，冷媒逸散也算輸入能源間接排放', '都不算，冷氣排放量小可以整台忽略不盤查'],
       explanation: '先辨識活動再判斷 Scope：同一設備兩種活動拆開認列。',
     },
   ]),
@@ -527,10 +527,10 @@ const SCHOOL_TEMPLATES: SectionTestTemplate[] = [
   concept('school-student-commute', [
     {
       prompt: '學生騎機車通勤上學，在校園盤查中怎麼歸類？',
-      correct: 'Scope 3，比照類別 7 分列「學生通勤」（校園盤查延伸，非類別 7 原定義）',
+      correct: 'Scope 3，比照類別 7 分列學生通勤（校園延伸）',
       distractors: [
-        'Scope 1，機車進校園就算學校的',
-        '不用盤查，學生不是員工',
+        'Scope 1，機車只要進了校園停車場就算學校直接排放',
+        '不用盤查，學生不是學校員工，通勤排放完全不用記錄',
         'Scope 2，因為要加油買能源',
       ],
       explanation: 'GHG Protocol 類別 7 原定義是員工通勤；學生通勤是校園盤查的延伸作法，比照類別 7 但與教職員通勤分開列示。',
@@ -541,8 +541,8 @@ const SCHOOL_TEMPLATES: SectionTestTemplate[] = [
       prompt: '步行、自行車通勤排放係數為零，盤查時怎麼記錄？',
       correct: '照常記錄人數與延人公里，係數選零排放，排放量為 0',
       distractors: [
-        '不用記錄，反正是零',
-        '用機車係數估一個值',
+        '不用記錄人數與距離，反正排放量是零、寫了也沒用',
+        '用機車通勤的排放係數替步行與自行車估一個排放值',
         '算 Scope 1',
       ],
       explanation: '零排放也要記錄，才能證明有調查過、不是遺漏；教職員與學生通勤也要分開統計，不要混在一起。',
@@ -551,8 +551,8 @@ const SCHOOL_TEMPLATES: SectionTestTemplate[] = [
       prompt: '教職員通勤與學生通勤的問卷資料，彙整時怎麼處理？',
       correct: '分開統計、分開列示，不混成一組',
       distractors: [
-        '全部加在一起算總人數就好',
-        '只算教職員，學生不用',
+        '全部加在一起算總人數與總延人公里就好，不用分組',
+        '只算教職員通勤就好，學生通勤人數再多也不用統計',
         '只算人數多的那一組',
       ],
       explanation: '兩組對象不同、通勤天數也不同，分開列示才能看清來源；學生通勤屬校園盤查延伸。',
@@ -597,11 +597,11 @@ const SCHOOL_TEMPLATES: SectionTestTemplate[] = [
   concept('school-waste-category', [
     {
       prompt: '校園一般廢棄物與廚餘委外清運處理，屬於哪一類？',
-      correct: 'Scope 3 類別 5（營運產生的廢棄物），ISO 類別 4',
+      correct: 'Scope 3 類別 5，ISO 類別 4',
       distractors: [
-        'Scope 1，ISO 類別 1',
+        'Scope 1 直接排放，ISO 類別 1（直接排放與移除）',
         'Scope 3 類別 1（購買商品與服務），ISO 類別 4',
-        '不算排放，清運公司會處理',
+        '不算排放，清運公司載走處理就與學校無關不用盤查',
       ],
       explanation: '營運廢棄物由第三方處理屬 Scope 3 類別 5；採購食材、紙張才是類別 1。',
     },
@@ -637,10 +637,10 @@ const SCHOOL_TEMPLATES: SectionTestTemplate[] = [
   concept('school-travel-vs-commute', [
     {
       prompt: '老師搭高鐵去外地參加研討會，與每天騎機車上下班，分類上有何不同？',
-      correct: '研討會出差是類別 6 商務旅行；日常上下班是類別 7 員工通勤',
+      correct: '出差類別 6 商務旅行；上下班類別 7 通勤',
       distractors: [
-        '兩者都是類別 7 通勤',
-        '兩者都是類別 6 商務旅行',
+        '兩者都是類別 7 員工通勤，出差也算通勤的一種',
+        '兩者都是類別 6 商務旅行，上下班也算商務行程',
         '出差是 Scope 1，通勤是 Scope 3',
       ],
       explanation: '因公出差（非日常往返住家與工作場所）屬類別 6；日常通勤屬類別 7。先確認這趟是出差還是通勤。',
@@ -649,11 +649,11 @@ const SCHOOL_TEMPLATES: SectionTestTemplate[] = [
   concept('school-purchased-category', [
     {
       prompt: '學校採購影印紙、餐廳食材，這些商品生產階段的排放屬於哪一類？',
-      correct: 'Scope 3 類別 1（購買商品與服務），ISO 類別 4',
+      correct: 'Scope 3 類別 1，ISO 類別 4',
       distractors: [
-        'Scope 3 類別 2（資本財），ISO 類別 4',
-        'Scope 1，ISO 類別 1',
-        '不算排放，東西買回來就結束',
+        'Scope 3 類別 2（資本財長期資產），ISO 類別 4',
+        'Scope 1，ISO 類別 1（直接排放）',
+        '不算排放，東西買回學校使用就結束、生產階段不用算',
       ],
       explanation: '日常採購商品屬類別 1；長期設備等資本財才是類別 2。ISO 對照為類別 4 組織使用產品。',
     },
@@ -661,11 +661,11 @@ const SCHOOL_TEMPLATES: SectionTestTemplate[] = [
   concept('school-vehicle-scope', [
     {
       prompt: '學校自有公務車燒汽油，與學生自己騎機車通勤，Scope 有何不同？',
-      correct: '公務車 Scope 1（學校控制的車輛）；學生通勤 Scope 3',
+      correct: '公務車 Scope 1；學生通勤 Scope 3',
       distractors: [
-        '兩者都是 Scope 1，車都在校園裡',
-        '兩者都是 Scope 3，都是交通',
-        '公務車 Scope 3；學生通勤 Scope 1',
+        '兩者都是 Scope 1，因為車輛都會進到校園裡面停放',
+        '兩者都是 Scope 3，因為兩種都屬於交通運輸類活動',
+        '公務車 Scope 3；學生騎機車通勤反而算 Scope 1',
       ],
       explanation: '判準是車輛由誰擁有或控制：學校公務車直接燃燒屬 Scope 1 移動燃燒；學生私家車通勤屬 Scope 3。',
     },

@@ -182,10 +182,10 @@ function serializeEventPayload(e) {
   });
 }
 
-// 研究事件型別白名單：只收教材實際送出的六種事件，任意型別不進資料庫。
+// 研究事件型別白名單：只收教材實際送出的八種事件，任意型別不進資料庫。
 const EVENT_TYPES = new Set([
   "session_start", "submit_attempt", "ai_hint", "scope3_assessment_submit",
-  "full_audit", "scene_reset", "section_test_submit",
+  "full_audit", "scene_reset", "section_test_submit", "section_test_view",
 ]);
 // /events 每 IP 每分鐘「事件筆數」上限（不是請求數：一批 500 筆只算
 // 一次請求的舊算法可被單一 IP 每分鐘灌 300×500 筆）。整班 30 人共用
@@ -440,6 +440,33 @@ function sanitizeEvent(e) {
       clean.submissionCount = value;
     }
     if (!aiModeFields()) return null;
+  } else if (e.type === "section_test_view") {
+    // 段測曝光：題目第一次顯示（同學生同段同 seed 一次），供分辨
+    // 先看題查完才送與作答時長；欄位與 submit 對齊。
+    if (e.section !== undefined) {
+      if (!["theory", "factory", "school"].includes(e.section)) return null;
+      clean.section = e.section;
+    }
+    if (e.isFirstAttempt !== undefined) {
+      if (typeof e.isFirstAttempt !== "boolean") return null;
+      clean.isFirstAttempt = e.isFirstAttempt;
+    }
+    if (e.attemptCount !== undefined) {
+      const value = cleanEventInt(e.attemptCount, 1, 100000);
+      if (value === undefined) return null;
+      clean.attemptCount = value;
+    }
+    if (e.questionIds !== undefined) {
+      if (!Array.isArray(e.questionIds) || e.questionIds.length > 20 ||
+          !e.questionIds.every((v) => cleanEventString(v, 64) !== undefined)) return null;
+      clean.questionIds = [...e.questionIds];
+    }
+    if (e.seed !== undefined) {
+      const seed = cleanEventInt(e.seed, 0, 2147483647);
+      if (seed === undefined) return null;
+      clean.seed = seed;
+    }
+    if (!aiModeFields()) return null;
   } else if (e.type === "section_test_submit") {
     // 每段後測試（理論/工廠/學校）：段別列舉、分數與次數整數、
     // 抽到的題目 id 清單（上限 20、每項字串 <=64）。
@@ -477,6 +504,10 @@ function sanitizeEvent(e) {
       if (seed === undefined) return null;
       clean.seed = seed;
     }
+    if (e.durationMs !== undefined) {
+      if (e.durationMs !== null && cleanEventInt(e.durationMs, 0, 86400000) === undefined) return null;
+      clean.durationMs = e.durationMs;
+    }
     if (!aiModeFields()) return null;
   }
   // 必填與一致性（score<=total 等）：缺關鍵欄位或互相矛盾整筆跳過，
@@ -492,6 +523,7 @@ function sanitizeEvent(e) {
     scene_reset: ["scene", "submissionCount"],
     section_test_submit: ["section", "score", "total", "firstScore",
       "isFirstSubmission", "attemptCount", "questionIds", "answers", "seed"],
+    section_test_view: ["section", "seed", "questionIds", "isFirstAttempt", "attemptCount"],
   }[e.type] ?? [];
   for (const field of required) if (clean[field] === undefined) return null;
   if (clean.score !== undefined && clean.total !== undefined && clean.score > clean.total) return null;
@@ -506,6 +538,13 @@ function sanitizeEvent(e) {
     if (Object.keys(clean.assessments).length !== 15) return null;
     if (clean.isFirstSubmission && clean.firstScore !== clean.score) return null;
     if (clean.submissionCount < 1) return null;
+  }
+  if (e.type === "section_test_view") {
+    const expectedTotal = { theory: 10, factory: 8, school: 8 }[clean.section];
+    if (clean.questionIds.length !== expectedTotal) return null;
+    if (new Set(clean.questionIds).size !== clean.questionIds.length) return null;
+    if (clean.isFirstAttempt && clean.attemptCount !== 1) return null;
+    if (!clean.isFirstAttempt && clean.attemptCount < 2) return null;
   }
   if (e.type === "section_test_submit") {
     const expectedTotal = { theory: 10, factory: 8, school: 8 }[clean.section];

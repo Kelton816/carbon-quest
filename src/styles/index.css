@@ -1120,3 +1120,15 @@ svg g[tabindex]:focus-visible { outline: none; filter: drop-shadow(0 0 3px rgba(
   .data-table { min-width: 0; font-size: 12px; }
   body { background: #fff; }
 }
+
+/* 手機：理論 SVG 不縮到字看不清（橫向捲動看全圖）、捲頂不被 sticky
+   topbar 蓋住（scroll-padding/scroll-margin）、下拉觸控高度足夠。 */
+.theory-svg-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+select, .form-control { min-height: 44px; }
+.scope3-assessment-select { min-height: 44px; }
+.card { scroll-margin-top: 80px; }
+@media (max-width: 760px) {
+  html { scroll-padding-top: 128px; }
+  .card { scroll-margin-top: 128px; }
+  .theory-svg-scroll > svg { min-width: 560px; }
+}

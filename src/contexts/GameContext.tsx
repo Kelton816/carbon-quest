@@ -842,6 +842,40 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       lastSubmitRef.current = { key: submitKey, fingerprint, at: nowMs };
       const aiModeInfo = getHintModeInfo();
+      // 事件在 setState updater 外記一次：updater 必須是純函式，
+      // StrictMode/競態下可能被呼叫兩次，在裡面 logEvent 會重複記
+      // 研究資料。以提交當下狀態先算 feedback 記事件，updater 只套用狀態。
+      const preCalculated = calculateSourceEmission(source, current);
+      const preAnswer = preCalculated?.supported ? preCalculated.tCO2e.toFixed(3) : '';
+      const preFeedback = validateSurveyEntry(source, { ...current, answerInput: preAnswer });
+      const existing = current;
+      const feedback = preFeedback;
+      const answer = preAnswer;
+      const countAttempt = existing.status !== 'passed';
+      logEvent('submit_attempt', {
+        scene,
+        sourceId: source.id,
+        passed: feedback.passed,
+        attempt: existing.attempts + (countAttempt ? 1 : 0),
+        issueDimensions: feedback.issues.map((i) => i.dimension),
+        errorDimensions: feedback.issues.map((i) => ({ '排放源辨識': 'source', 'Scope 分類': 'scope', 'ISO 類別分類': 'category', '活動數據完整性': 'activity', '單位一致性': 'unit', '排放係數適用性': 'factor', '計算結果正確性': 'calculation' } as Record<string, string>)[i.dimension] ?? i.dimension),
+        // 學生實際選的分類/單位/係數（研究分析錯誤型態用；不記姓名學號等個資）。
+        selectedScope: existing.selectedScope || null,
+        selectedTaiwanCategory: existing.selectedTaiwanCategory || null,
+        selectedScope3Category: existing.selectedScope3Category || null,
+        selectedSourceCategory: existing.selectedSourceCategory || null,
+        activityInput: existing.activityInput || null,
+        activityUnit: existing.activityUnitInput || null,
+        commuteHeadcountInput: existing.commuteHeadcountInput || null,
+        commuteOneWayKmInput: existing.commuteOneWayKmInput || null,
+        commuteDaysPerYearInput: existing.commuteDaysPerYearInput || null,
+        commuteVehicleCountInput: existing.commuteVehicleCountInput || null,
+        answerInput: answer || null,
+        selectedFactorId: existing.selectedFactorId || null,
+        isIncluded: existing.isIncluded === true,
+        aiMode: aiModeInfo.mode,
+        aiModeSource: aiModeInfo.source,
+      });
       setSceneStates((prev) => {
         const curScene = prev[scene];
         const rawExisting = normalizeEntryNumerics(curScene.entries[source.id] ?? getEmptyEntry(source.id));
@@ -864,30 +898,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const feedback = validateSurveyEntry(source, candidate);
         // 必填未完成已在提交入口擋下；已通過重複送出不累計嘗試次數（防刷提示層級與研究數據污染）。
         const countAttempt = existing.status !== 'passed';
-        logEvent('submit_attempt', {
-          scene,
-          sourceId: source.id,
-          passed: feedback.passed,
-          attempt: existing.attempts + (countAttempt ? 1 : 0),
-          issueDimensions: feedback.issues.map((i) => i.dimension),
-          errorDimensions: feedback.issues.map((i) => ({ '排放源辨識': 'source', 'Scope 分類': 'scope', 'ISO 類別分類': 'category', '活動數據完整性': 'activity', '單位一致性': 'unit', '排放係數適用性': 'factor', '計算結果正確性': 'calculation' } as Record<string, string>)[i.dimension] ?? i.dimension),
-          // 學生實際選的分類/單位/係數（研究分析錯誤型態用；不記姓名學號等個資）。
-          selectedScope: existing.selectedScope || null,
-          selectedTaiwanCategory: existing.selectedTaiwanCategory || null,
-          selectedScope3Category: existing.selectedScope3Category || null,
-          selectedSourceCategory: existing.selectedSourceCategory || null,
-          activityInput: existing.activityInput || null,
-          activityUnit: existing.activityUnitInput || null,
-          commuteHeadcountInput: existing.commuteHeadcountInput || null,
-          commuteOneWayKmInput: existing.commuteOneWayKmInput || null,
-          commuteDaysPerYearInput: existing.commuteDaysPerYearInput || null,
-          commuteVehicleCountInput: existing.commuteVehicleCountInput || null,
-          answerInput: answer || null,
-          selectedFactorId: existing.selectedFactorId || null,
-          isIncluded: existing.isIncluded === true,
-          aiMode: aiModeInfo.mode,
-          aiModeSource: aiModeInfo.source,
-        });
         const updated: SurveyEntryState = {
           ...candidate,
           attempts: existing.attempts + (countAttempt ? 1 : 0),
@@ -970,12 +980,17 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (lastFullAuditRef.current?.key === auditKey) return;
       lastFullAuditRef.current = { key: auditKey, at: Date.now() };
       const aiModeInfo = getHintModeInfo();
+      // 同 submit_attempt：事件在 updater 外記一次，updater 保持純函式。
+      {
+        const { zones, sources } = getSceneData(scene);
+        const invPre = auditFullInventory(zones, sources, sceneStates[scene]);
+        logEvent('full_audit', { scene, passed: invPre.passed, completedCount: invPre.completedCount, total: invPre.totalExpectedApplicable, aiMode: aiModeInfo.mode, aiModeSource: aiModeInfo.source });
+        void flushEvents();
+      }
       setSceneStates((prev) => {
         const curScene = prev[scene];
         const { zones, sources } = getSceneData(scene);
         const inv = auditFullInventory(zones, sources, curScene);
-        logEvent('full_audit', { scene, passed: inv.passed, completedCount: inv.completedCount, total: inv.totalExpectedApplicable, aiMode: aiModeInfo.mode, aiModeSource: aiModeInfo.source });
-        void flushEvents();
         // 整本稽核的 zoneResults 與區域檢查同一範圍（實體項目），寫回不會倒退進度；
         // 無實體項目的區域（0/0）不寫入區域狀態，避免假完成。
         const regionalResults = inv.zoneResults.filter((z) => z.totalExpected > 0);

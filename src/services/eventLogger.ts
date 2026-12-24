@@ -15,7 +15,7 @@ export const EVENT_COLLECTION_ENABLED = false;
 
 /** 教材版本：每筆研究事件都帶，分析時可分辨教材改版前後資料。
  * 改教材內容/題目/判分時必須同步更新此版本（與 HANDOFF 記錄一致）。 */
-export const MATERIAL_VERSION = '2026-12-24-audit-fix';
+export const MATERIAL_VERSION = '2026-12-24-audit-fix2';
 
 const EVENT_ENDPOINT =
   "https://carbon-quest-events.1011139867aa.workers.dev/events";
@@ -266,16 +266,22 @@ export function logEvent(type: string, detail: Record<string, unknown> = {}): vo
 }
 
 /** session_start 事件：每位學生（session 代碼）每教材版本只記一次
- * （sessionStorage 標記，同分頁重新整理不重複；換學生新代碼再記）。
+ * （localStorage 標記跨分頁共用，重新整理/開新分頁不重複；換學生新代碼再記）。
  * 收集關閉時 logEvent 本身不送，此函式同樣無副作用。 */
+const sessionStartLogged = new Set<string>();
 export function logSessionStart(detail: Record<string, unknown> = {}): void {
   if (!EVENT_COLLECTION_ENABLED) return;
   const code = getSessionCode();
+  // 每位學生（代碼）每教材版本只記一次：標記存 localStorage 跨分頁共用，
+  // 開第二個分頁/重新整理都不重複；換學生新代碼才再記。
   const key = `carbon-quest-session-start-${MATERIAL_VERSION}-${code}`;
+  if (sessionStartLogged.has(key)) return;
   try {
-    if (sessionStorage.getItem(key)) return;
-    sessionStorage.setItem(key, '1');
-  } catch { /* sessionStorage 不可用就照記，後端 eventId 去重只擋重送 */ }
+    if (localStorage.getItem(key)) { sessionStartLogged.add(key); return; }
+    localStorage.setItem(key, '1');
+    if (localStorage.getItem(key) !== '1') return;
+  } catch { /* localStorage 不可用：本分頁記憶體標記仍擋重複 */ }
+  sessionStartLogged.add(key);
   logEvent('session_start', detail);
 }
 

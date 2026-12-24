@@ -547,7 +547,7 @@ export const SCHOOL_SOURCES: EmissionSourceDefinition[] = [
     solutionSteps: [
       '能量換算：800 L × 7,586 kcal/L × 4.1868×10⁻⁹ TJ/kcal = 0.025409 TJ。',
       'CO₂：0.025409 TJ × 69,300 kg/TJ × 1 (GWP) = 1,760.83 kgCO₂e。',
-      'CH₄（非石化）：0.025409 TJ × 33 kg/TJ × 28 (GWP) = 23.48 kgCO₂e。',
+      'CH₄（燃燒）：0.025409 TJ × 33 kg/TJ × 28 (GWP) = 23.48 kgCO₂e。',
       'N₂O：0.025409 TJ × 3.2 kg/TJ × 265 (GWP) = 21.55 kgCO₂e。',
       '加總：1,760.83 kgCO₂e + 23.48 kgCO₂e + 21.55 kgCO₂e = 1,805.86 kgCO₂e。',
       '單位換算：1,805.86 kgCO₂e ÷ 1,000 kg/t = 1.806 tCO₂e。',

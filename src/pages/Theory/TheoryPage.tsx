@@ -128,8 +128,12 @@ export const TheoryPage: React.FC = () => {
   // 理論段測進度門檻（與工廠/學校段一致：未學完不能先測，
   // 首次固定題組不被未學狀態消耗）：第一章知識檢核全數檢查、
   // 第二章分類練習已檢查後才解鎖；已測過者（有紀錄）可再測。
-  const ch1Done = CHAPTER1_QUIZ.every((q) => theoryState.ch1QuizSubmitted[q.id]);
-  const ch2Done = theoryState.ch2DragChecked;
+  // 門檻要真的學會：檢核全對＋分類全對才解鎖（亂答/亂分檢查過不算，
+  // 否則首次段測被未學狀態消耗、成績無意義）。
+  const ch1Done = CHAPTER1_QUIZ.every((q) =>
+    theoryState.ch1QuizSubmitted[q.id] && theoryState.ch1QuizAnswers[q.id] === q.correctOptionId);
+  const ch2Done = theoryState.ch2DragChecked &&
+    SCOPE_DRAG_ITEMS.every((it) => theoryState.ch2DragAssignments[it.id] === it.correctScope);
   const hasTheoryRecord = (() => {
     try {
       const raw = localStorage.getItem(sectionTestStorageKey('theory', getSessionCode()));
@@ -137,7 +141,7 @@ export const TheoryPage: React.FC = () => {
     } catch { return false; }
   })();
   const theoryTestLocked = !hasTheoryRecord && !(ch1Done && ch2Done);
-  const theoryLockReason = `完成第一章知識檢核（目前${ch1Done ? '已完成' : '尚未全部檢查'}）與第二章 Scope 分類練習檢查（目前${ch2Done ? '已檢查' : '尚未檢查'}）後，才能作答理論段測試；未學完不能先測，首次成績才有意義。`;
+  const theoryLockReason = `完成第一章知識檢核並全部答對（目前${ch1Done ? '已全對' : '尚未全部答對'}）與第二章 Scope 分類練習並全部分類正確（目前${ch2Done ? '已全對' : '尚未全部分類正確'}）後，才能作答理論段測試；未學完不能先測，首次成績才有意義。`;
 
   const activeHotspot = GH_HOTSPOTS.find((h) => h.id === ghHotspot) ?? GH_HOTSPOTS[0];
   const activeDiag = FACTORY_DIAG_NODES.find((n) => n.id === selectedDiagNode) ?? FACTORY_DIAG_NODES[0];
@@ -223,7 +227,7 @@ export const TheoryPage: React.FC = () => {
           <div className="card">
             <h2 style={{ margin: '0 0 12px', fontSize: 20 }}>單元二：認識溫室效應（點擊元素查看說明）</h2>
             <div className="responsive-split">
-              <svg viewBox="0 0 600 240" style={{ width: '100%', background: 'linear-gradient(180deg, #dff0fb 0%, #eef7f2 100%)', borderRadius: 12, border: '1px solid var(--border)' }}>
+              <div className="theory-svg-scroll"><svg viewBox="0 0 600 240" style={{ width: '100%', background: 'linear-gradient(180deg, #dff0fb 0%, #eef7f2 100%)', borderRadius: 12, border: '1px solid var(--border)' }}>
                 {/* Sun */}
                 <g onClick={() => setGhHotspot('sun')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setGhHotspot('sun'); } }} tabIndex={0} role="button" aria-label="太陽與太陽輻射" aria-pressed={ghHotspot === 'sun'} style={{ cursor: 'pointer' }}>
                   <circle cx="85" cy="68" r="36" fill="#fbbf24" stroke={ghHotspot === 'sun' ? '#b45309' : '#f59e0b'} strokeWidth={ghHotspot === 'sun' ? 4 : 2} />
@@ -258,7 +262,7 @@ export const TheoryPage: React.FC = () => {
                 {/* Reflected heat arrow */}
                 <line x1="330" y1="185" x2="330" y2="142" stroke="#dc2626" strokeWidth="3" />
                 <polygon points="330,136 324,146 336,146" fill="#dc2626" />
-              </svg>
+              </svg></div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -912,7 +916,7 @@ export const TheoryPage: React.FC = () => {
             </p>
 
             <div className="responsive-split" style={{ gap: 16 }}>
-              <svg viewBox="0 0 580 250" style={{ width: '100%', background: '#f0f7f4', borderRadius: 12, border: '1px solid var(--border)' }}>
+              <div className="theory-svg-scroll"><svg viewBox="0 0 580 250" style={{ width: '100%', background: '#f0f7f4', borderRadius: 12, border: '1px solid var(--border)' }}>
                 <rect x="20" y="20" width="540" height="210" rx="14" fill="#ffffff" stroke="#94b8a8" strokeDasharray="6 4" strokeWidth="2" />
                 <text x="36" y="42" fontSize="12" fill="#4b6155" fontWeight="700">點擊設施節點，辨識排放活動與 Scope</text>
                 {FACTORY_DIAG_NODES.map((n) => {
@@ -935,7 +939,7 @@ export const TheoryPage: React.FC = () => {
                     </g>
                   );
                 })}
-              </svg>
+              </svg></div>
 
               <div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }} aria-label="設施節點選擇（鍵盤替代）">

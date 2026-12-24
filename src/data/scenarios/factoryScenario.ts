@@ -184,7 +184,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     solutionSteps: [
       '能量換算：10,000 m³ × 8,067 kcal/m³ × 4.1868×10⁻⁹ TJ/kcal = 0.337749 TJ。',
       'CO₂：0.337749 TJ × 56,100 kg/TJ × 1 (GWP) = 18,947.73 kgCO₂e。',
-      'CH₄（非石化）：0.337749 TJ × 1 kg/TJ × 28 (GWP) = 9.46 kgCO₂e。',
+      'CH₄（燃燒）：0.337749 TJ × 1 kg/TJ × 28 (GWP) = 9.46 kgCO₂e。',
       'N₂O：0.337749 TJ × 0.1 kg/TJ × 265 (GWP) = 8.95 kgCO₂e。',
       '加總：18,947.73 kgCO₂e + 9.46 kgCO₂e + 8.95 kgCO₂e = 18,966.14 kgCO₂e。',
       '單位換算：18,966.14 kgCO₂e ÷ 1,000 kg/t = 18.966 tCO₂e。',
@@ -231,7 +231,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     solutionSteps: [
       '能量換算：1,000 L × 8,636 kcal/L × 4.1868×10⁻⁹ TJ/kcal = 0.036157 TJ。',
       'CO₂：0.036157 TJ × 74,100 kg/TJ × 1 (GWP) = 2,679.25 kgCO₂e。',
-      'CH₄（非石化）：0.036157 TJ × 3 kg/TJ × 28 (GWP) = 3.04 kgCO₂e。',
+      'CH₄（燃燒）：0.036157 TJ × 3 kg/TJ × 28 (GWP) = 3.04 kgCO₂e。',
       'N₂O：0.036157 TJ × 0.6 kg/TJ × 265 (GWP) = 5.75 kgCO₂e。',
       '加總：2,679.25 kgCO₂e + 3.04 kgCO₂e + 5.75 kgCO₂e = 2,688.04 kgCO₂e。',
       '單位換算：2,688.04 kgCO₂e ÷ 1,000 kg/t = 2.688 tCO₂e。',
@@ -371,7 +371,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     solutionSteps: [
       '能量換算：2,000 L × 8,636 kcal/L × 4.1868×10⁻⁹ TJ/kcal = 0.072314 TJ。',
       'CO₂：0.072314 TJ × 74,100 kg/TJ × 1 (GWP) = 5,358.50 kgCO₂e。',
-      'CH₄（非石化）：0.072314 TJ × 3.9 kg/TJ × 28 (GWP) = 7.90 kgCO₂e。',
+      'CH₄（燃燒）：0.072314 TJ × 3.9 kg/TJ × 28 (GWP) = 7.90 kgCO₂e。',
       'N₂O：0.072314 TJ × 3.9 kg/TJ × 265 (GWP) = 74.74 kgCO₂e。',
       '加總：5,358.50 kgCO₂e + 7.90 kgCO₂e + 74.74 kgCO₂e ≈ 5,441.13 kgCO₂e。',
       '單位換算：5,441.13 kgCO₂e ÷ 1,000 kg/t = 5.441 tCO₂e。',
@@ -730,7 +730,7 @@ export const FACTORY_SOURCES: EmissionSourceDefinition[] = [
     solutionSteps: [
       '能量換算：1,500 L × 7,586 kcal/L × 4.1868×10⁻⁹ TJ/kcal = 0.047642 TJ。',
       'CO₂：0.047642 TJ × 69,300 kg/TJ × 1 (GWP) = 3,301.56 kgCO₂e。',
-      'CH₄（非石化）：0.047642 TJ × 33 kg/TJ × 28 (GWP) = 44.02 kgCO₂e。',
+      'CH₄（燃燒）：0.047642 TJ × 33 kg/TJ × 28 (GWP) = 44.02 kgCO₂e。',
       'N₂O：0.047642 TJ × 3.2 kg/TJ × 265 (GWP) = 40.40 kgCO₂e。',
       '加總：3,301.56 kgCO₂e + 44.02 kgCO₂e + 40.40 kgCO₂e = 3,385.98 kgCO₂e。',
       '單位換算：3,385.98 kgCO₂e ÷ 1,000 kg/t = 3.386 tCO₂e。',

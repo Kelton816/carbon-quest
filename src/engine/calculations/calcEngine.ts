@@ -58,7 +58,7 @@ export function calculateFuelNCV(
     formulaSteps: [
       `能量換算：${formatNumberForDisplay(fuelAmount)} ${formatUnitLabel(fuelUnit)} × ${ncv.toLocaleString()} ${(factor.ncvUnit ?? '').replace('m3', 'm³')} × 4.1868×10⁻⁹ TJ/kcal = ${energyTJ.toFixed(6)} TJ`,
       `CO₂ 排放：${energyTJ.toFixed(6)} TJ × ${co2F.toLocaleString()} kg/TJ × 1 (GWP) = ${(co2Kg * AR5_GWP_CO2).toFixed(2)} kgCO₂e`,
-      `CH₄ 排放：${energyTJ.toFixed(6)} TJ × ${ch4F} kg/TJ × ${AR5_GWP_CH4_NON_FOSSIL} (GWP，AR5非石化) = ${(ch4Kg * AR5_GWP_CH4_NON_FOSSIL).toFixed(2)} kgCO₂e`,
+      `CH₄ 排放：${energyTJ.toFixed(6)} TJ × ${ch4F} kg/TJ × ${AR5_GWP_CH4_NON_FOSSIL} (GWP，AR5燃燒甲烷) = ${(ch4Kg * AR5_GWP_CH4_NON_FOSSIL).toFixed(2)} kgCO₂e`,
       `N₂O 排放：${energyTJ.toFixed(6)} TJ × ${n2oF} kg/TJ × ${AR5_GWP_N2O} (GWP，AR5) = ${(n2oKg * AR5_GWP_N2O).toFixed(2)} kgCO₂e`,
       `加總：${(co2Kg * AR5_GWP_CO2).toFixed(2)} kgCO₂e + ${(ch4Kg * AR5_GWP_CH4_NON_FOSSIL).toFixed(2)} kgCO₂e + ${(n2oKg * AR5_GWP_N2O).toFixed(2)} kgCO₂e ≈ ${totalKgCO2e.toFixed(2)} kgCO₂e`,
       `單位換算：${totalKgCO2e.toFixed(2)} kgCO₂e ÷ 1,000 kg/t = ${roundStatutoryTCO2e(totalTCO2e).toFixed(3)} tCO₂e`,

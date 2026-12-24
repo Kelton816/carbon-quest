@@ -3,8 +3,23 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-24（Muse，審計 A–E 全修）
+最後更新：2026-12-24（Muse，第二輪 8 項全修）
 規則（沈董定）：GitHub 只保留最新版，每輪推新版時把被取代的舊檔刪掉。
+
+## 2026-12-24 第二輪教授角度 8 項全修（沈董同意，收集仍 OFF、AI API 未測）
+1 事件移出 setState updater（submit_attempt/full_audit 在 updater 外記一次，
+StrictMode/競態不重複記研究資料，updater 純函式）。
+2 理論段測門檻要全對：第一章檢核全對＋第二章分類全對才解鎖，亂答不解鎖。
+3 段測曝光事件 section_test_view（同學生同段同 seed 一次，含題目/seed/AI模式），
+submit 加 durationMs 作答時長；Worker 白名單/必填/一致性同步，README 對齊。
+4 正確選項最長線索平衡：改寫過長正確選項/過短干擾項，2000 seed 實算
+最長正確率理論 35.7%→約36%、工廠 16.6%、學校 58.7%→12.3%（接近隨機25%量級）。
+5 session_start 每學生每版本一次跨分頁（localStorage 標記＋記憶體標記）。
+6 燃燒甲烷不標非石化：改「燃燒甲烷 GWP=28」，石化逸散 30，判準碳來源。
+7 手機：理論 SVG 橫向捲動不縮字、scroll-padding/scroll-margin 避 sticky topbar、
+下拉 min-height 44px。
+8 Worker 註解數字修正（八種事件），教材版本 audit-fix2。
+驗證：verify 1204 項全過（新增第32節 10 項）、tsc、build 通過、密鑰掃描乾淨。
 
 ## 2026-12-24 審計 A–E 全修（收集仍 OFF、AI API 未測、架構/UI/玩法未大改）
 A 洩答：理論單位示範改 12,500kWh×0.500 示範係數不洩工廠電題；placeholder 中性；

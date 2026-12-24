@@ -112,7 +112,7 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     lastChecked: '2026-12-24',
     status: '已核實',
     applicableScopes: ['Scope 1'],
-    note: '公式：計算排放量 (kgCO₂e) = 體積 (m³) × 低位熱值 (8,067 kcal/m³) × 4.1868×10⁻⁹ TJ/kcal × [56,100 kg/TJ × 1 (GWP) + 1 kg/TJ × 28 (GWP) + 0.1 kg/TJ × 265 (GWP)]。1 m³ ≈ 1.8966 kgCO₂e。CH₄（固定燃燒）= 非石化甲烷 (GWP = 28)。',
+    note: '公式：計算排放量 (kgCO₂e) = 體積 (m³) × 低位熱值 (8,067 kcal/m³) × 4.1868×10⁻⁹ TJ/kcal × [56,100 kg/TJ × 1 (GWP) + 1 kg/TJ × 28 (GWP) + 0.1 kg/TJ × 265 (GWP)]。1 m³ ≈ 1.8966 kgCO₂e。CH₄（燃燒）GWP = 28（本教材燃燒甲烷採此值；石化來源逸散甲烷 GWP = 30，兩者不可混用）。',
   },
   {
     id: 'ef_fuel_diesel_stat',

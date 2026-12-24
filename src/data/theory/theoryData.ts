@@ -32,7 +32,7 @@ export const SEVEN_GHGS: GreenhouseGasCard[] = [
     gwpAR5: '28（非石化）／30（石化）',
     properties: '大氣壽命比 CO₂ 短，但單分子捕捉熱能能力強。台灣法定盤查採 AR5，須區分非石化與石化來源。',
     sources: '燃料不完全燃燒、廢棄物掩埋與厭氧處理、化糞池、畜牧業、天然氣輸配逸散。',
-    inventoryNote: '固定與移動燃燒來源使用非石化甲烷 GWP=28；化石燃料逸散與石化製程使用石化甲烷 GWP=30。',
+    inventoryNote: '燃燒產生的甲烷本教材採 GWP=28；化石燃料開採、輸配逸散等石化來源甲烷 GWP=30。判準是甲烷碳來源，不可把燃燒甲烷標成非石化來源。',
     color: '#0284c7',
   },
   {
