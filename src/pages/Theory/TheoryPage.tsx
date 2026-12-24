@@ -19,6 +19,7 @@ import {
   UNIT_PRACTICE,
 } from '../../data/theory/theoryData';
 import { ScopeType } from '../../types';
+import { SectionTest } from '../../components/survey/SectionTest';
 
 const GH_HOTSPOTS = [
   {
@@ -919,6 +920,8 @@ export const TheoryPage: React.FC = () => {
           </div>
         </div>
       )}
+      {/* 理論段測試：三章讀完自己測（隨機抽題、簡單整數） */}
+      {chapter === 3 && <SectionTest section="theory" />}
       {/* 章底下一步：讀完一章直接接下一章/前往盤查，不必回頂部找按鈕 */}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
         {chapter < 3 ? (

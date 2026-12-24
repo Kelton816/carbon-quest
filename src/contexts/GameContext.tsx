@@ -20,6 +20,7 @@ export { answerFingerprint };
 import { buildFixedHintText, buildHintIssues } from '../services/aiTutorContext';
 import { EF_BY_ID } from '../data/emission_factors/factors';
 import { SCOPE3_CATEGORIES } from '../data/theory/theoryData';
+import { scoreScope3Assessments } from '../engine/validation/exclusionScoring';
 import {
   SavedProgress,
   Scope3AssessmentValue,
@@ -948,9 +949,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     (scene: SceneId): boolean => {
       const assessments = sceneStates[scene].selectedScope3Assessments;
       if (!SCOPE3_CATEGORIES.every((cat) => assessments[cat.number])) return false;
-      const score = SCOPE3_CATEGORIES.filter(
-        (cat) => assessments[cat.number] === (scene === 'school' ? cat.schoolStatus : cat.factoryStatus)
-      ).length;
+      // 排除判斷計分（陳文盛教授：不列入的理由也要計分）：
+      // 15 類逐類判分，亂排除（該適用判不適用）扣分，另記排除子分數與 F1。
+      const scored = scoreScope3Assessments(scene, assessments);
+      const score = scored.score;
       const cur = scope3Submissions[scene];
       // 連點防護：已送出且判斷與送出快照完全相同，不重複計 submissionCount/事件。
       if (cur.submitted && !cur.needsResubmit && cur.submittedAssessments &&
@@ -968,6 +970,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         firstScore,
         isFirstSubmission,
         submissionCount: cur.submissionCount + 1,
+        exclusionCorrect: scored.exclusionCorrect,
+        exclusionTotal: scored.exclusionTotal,
+        wrongExclusions: scored.wrongExclusions,
+        missedExclusions: scored.missedExclusions,
+        // 四捨五入 4 位小數，避免浮點長尾進研究資料。
+        precision: Math.round(scored.precision * 10000) / 10000,
+        recall: Math.round(scored.recall * 10000) / 10000,
+        f1: Math.round(scored.f1 * 10000) / 10000,
         assessments: { ...assessments },
       });
       setScope3Submissions((prev) => ({

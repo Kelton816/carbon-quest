@@ -168,9 +168,10 @@ function serializeEventPayload(e) {
   });
 }
 
-// 研究事件型別白名單：只收教材實際送出的五種事件，任意型別不進資料庫。
+// 研究事件型別白名單：只收教材實際送出的六種事件，任意型別不進資料庫。
 const EVENT_TYPES = new Set([
   "submit_attempt", "ai_hint", "scope3_assessment_submit", "full_audit", "scene_reset",
+  "section_test_submit",
 ]);
 // /events 每 IP 每分鐘「事件筆數」上限（不是請求數：一批 500 筆只算
 // 一次請求的舊算法可被單一 IP 每分鐘灌 300×500 筆）。整班 30 人共用
@@ -307,6 +308,26 @@ function sanitizeEvent(e) {
       if (typeof e.isFirstSubmission !== "boolean") return null;
       clean.isFirstSubmission = e.isFirstSubmission;
     }
+    // 排除判斷計分（陳文盛教授：不列入的理由也要計分）：排除子分數、
+    // 亂排除／漏排除清單（類別編號 1-15）、precision/recall/F1（0-1）。
+    for (const field of ["exclusionCorrect", "exclusionTotal"]) {
+      if (e[field] === undefined) continue;
+      const value = cleanEventInt(e[field], 0, 15);
+      if (value === undefined) return null;
+      clean[field] = value;
+    }
+    for (const field of ["wrongExclusions", "missedExclusions"]) {
+      if (e[field] === undefined) continue;
+      if (!Array.isArray(e[field]) || e[field].length > 15 ||
+          !e[field].every((v) => cleanEventInt(v, 1, 15) !== undefined)) return null;
+      clean[field] = [...e[field]];
+    }
+    for (const field of ["precision", "recall", "f1"]) {
+      if (e[field] === undefined) continue;
+      if (typeof e[field] !== "number" || !Number.isFinite(e[field]) ||
+          e[field] < 0 || e[field] > 1) return null;
+      clean[field] = e[field];
+    }
     if (e.assessments !== undefined) {
       if (!e.assessments || typeof e.assessments !== "object" || Array.isArray(e.assessments)) return null;
       const assessments = {};
@@ -342,6 +363,28 @@ function sanitizeEvent(e) {
       const value = cleanEventInt(e.submissionCount, 0, 100);
       if (value === undefined) return null;
       clean.submissionCount = value;
+    }
+  } else if (e.type === "section_test_submit") {
+    // 每段後測試（理論/工廠/學校）：段別列舉、分數與次數整數、
+    // 抽到的題目 id 清單（上限 20、每項字串 <=64）。
+    if (e.section !== undefined) {
+      if (!["theory", "factory", "school"].includes(e.section)) return null;
+      clean.section = e.section;
+    }
+    for (const [field, max] of [["score", 20], ["total", 20], ["firstScore", 20], ["attemptCount", 100000]]) {
+      if (e[field] === undefined) continue;
+      const value = cleanEventInt(e[field], 0, max);
+      if (value === undefined) return null;
+      clean[field] = value;
+    }
+    if (e.isFirstSubmission !== undefined) {
+      if (typeof e.isFirstSubmission !== "boolean") return null;
+      clean.isFirstSubmission = e.isFirstSubmission;
+    }
+    if (e.questionIds !== undefined) {
+      if (!Array.isArray(e.questionIds) || e.questionIds.length > 20 ||
+          !e.questionIds.every((v) => cleanEventString(v, 64) !== undefined)) return null;
+      clean.questionIds = [...e.questionIds];
     }
   }
   return clean;

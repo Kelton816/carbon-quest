@@ -1,0 +1,774 @@
+/**
+ * 每段後測試題庫（楊悠娟教授結構：理論＋測試、工廠＋測試、學校＋測試）。
+ *
+ * - 題庫：理論 14 題、工廠 12 題、學校 12 題；每次隨機抽
+ *   理論 10 題、工廠 8 題、學校 8 題，題序與選項順序都隨 seed 打亂。
+ * - seed 可重現（mulberry32）：同 seed 同一組題、同順序、同數字，
+ *   verify 可直接驗；換 seed 換題序與數字參數。
+ * - 數字題用湊整簡單數字（整數或一位小數），同一題不同 seed 數字不同；
+ *   干擾選項是常見錯誤：差 10 倍、差 1,000 倍、忘記換單位等。
+ * - 純函式 buildSectionTest(section, seed)，不碰 localStorage / 網路。
+ */
+
+export type SectionTestSection = 'theory' | 'factory' | 'school';
+/** 舊名稱相容別名。 */
+export type SectionTestId = SectionTestSection;
+
+export interface BuiltSectionTestQuestion {
+  id: string;
+  prompt: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+  /** 數字題的參數（供驗證重算答案）；概念題沒有。 */
+  params?: Record<string, number>;
+}
+
+export const SECTION_TEST_DRAW_COUNTS: Record<SectionTestSection, number> = {
+  theory: 10,
+  factory: 8,
+  school: 8,
+};
+
+/** 可重現的偽隨機（同 seed 同結果，verify 可驗；換 seed 換一組）。 */
+export function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+type Rand = () => number;
+
+function pick<T>(rand: Rand, items: readonly T[]): T {
+  return items[Math.floor(rand() * items.length)];
+}
+
+/** 湊整數字顯示：千分位、最多一位小數（參數設計保證不出現長小數）。 */
+function fmt(value: number): string {
+  const rounded = Math.round(value * 10) / 10;
+  return rounded.toLocaleString('en-US', { maximumFractionDigits: 1 });
+}
+
+interface TemplateResult {
+  prompt: string;
+  correct: string;
+  distractors: [string, string, string];
+  explanation: string;
+  params?: Record<string, number>;
+}
+
+interface SectionTestTemplate {
+  id: string;
+  build: (rand: Rand) => TemplateResult;
+}
+
+const concept = (
+  id: string,
+  variants: readonly TemplateResult[],
+): SectionTestTemplate => ({
+  id,
+  build: (rand) => pick(rand, variants),
+});
+
+const SCOPE_OPTIONS = {
+  s1: 'Scope 1（範疇一：直接排放）',
+  s2: 'Scope 2（範疇二：輸入能源間接排放）',
+  s3: 'Scope 3（範疇三：其他間接排放）',
+  none: '不算排放，不用盤查',
+} as const;
+
+const THEORY_TEMPLATES: SectionTestTemplate[] = [
+  concept('theory-scope-direct', [
+    {
+      prompt: '公司自有鍋爐在廠內燒天然氣產生蒸氣，屬於哪個 Scope？',
+      correct: SCOPE_OPTIONS.s1,
+      distractors: [SCOPE_OPTIONS.s2, SCOPE_OPTIONS.s3, SCOPE_OPTIONS.none],
+      explanation: '組織自己控制的設備直接燃燒，是 Scope 1 直接排放。',
+    },
+    {
+      prompt: '公司自有公務車燒汽油跑業務，屬於哪個 Scope？',
+      correct: SCOPE_OPTIONS.s1,
+      distractors: [SCOPE_OPTIONS.s2, SCOPE_OPTIONS.s3, SCOPE_OPTIONS.none],
+      explanation: '組織擁有或控制的車輛直接燃燒燃料，屬 Scope 1 移動燃燒。',
+    },
+    {
+      prompt: '辦公室冷氣冷媒逸散（漏冷媒），屬於哪個 Scope？',
+      correct: SCOPE_OPTIONS.s1,
+      distractors: [SCOPE_OPTIONS.s2, SCOPE_OPTIONS.s3, SCOPE_OPTIONS.none],
+      explanation: '冷媒從組織控制的設備直接逸散到大氣，屬 Scope 1 逸散排放；冷氣用電則另外算 Scope 2。',
+    },
+  ]),
+  concept('theory-scope-energy', [
+    {
+      prompt: '外購台電電力用在辦公室照明與電腦，屬於哪個 Scope？',
+      correct: SCOPE_OPTIONS.s2,
+      distractors: [SCOPE_OPTIONS.s1, SCOPE_OPTIONS.s3, SCOPE_OPTIONS.none],
+      explanation: '買進來的電力在外部電廠發電，屬 Scope 2 輸入能源間接排放。',
+    },
+    {
+      prompt: '工廠向外部供應商買蒸汽進廠使用，屬於哪個 Scope？',
+      correct: SCOPE_OPTIONS.s2,
+      distractors: [SCOPE_OPTIONS.s1, SCOPE_OPTIONS.s3, SCOPE_OPTIONS.none],
+      explanation: '外購蒸汽是買進來的能源，屬 Scope 2；若是自己燒燃料產蒸汽才是 Scope 1。',
+    },
+  ]),
+  concept('theory-scope-value-chain', [
+    {
+      prompt: '員工自己開私家車通勤上下班，屬於哪個 Scope？',
+      correct: SCOPE_OPTIONS.s3,
+      distractors: [SCOPE_OPTIONS.s1, SCOPE_OPTIONS.s2, SCOPE_OPTIONS.none],
+      explanation: '員工私家車不是組織控制的車輛，通勤屬 Scope 3（GHG Protocol 類別 7 員工通勤）。',
+    },
+    {
+      prompt: '公司採購影印紙，紙張在造紙廠生產時的排放，屬於哪個 Scope？',
+      correct: SCOPE_OPTIONS.s3,
+      distractors: [SCOPE_OPTIONS.s1, SCOPE_OPTIONS.s2, SCOPE_OPTIONS.none],
+      explanation: '採購商品在供應商端生產的排放屬 Scope 3（GHG Protocol 類別 1 購買商品與服務）。',
+    },
+    {
+      prompt: '公司廢棄物委外清運去焚化廠處理，屬於哪個 Scope？',
+      correct: SCOPE_OPTIONS.s3,
+      distractors: [SCOPE_OPTIONS.s1, SCOPE_OPTIONS.s2, SCOPE_OPTIONS.none],
+      explanation: '第三方處理營運廢棄物屬 Scope 3（GHG Protocol 類別 5 營運產生的廢棄物）。',
+    },
+  ]),
+  concept('theory-iso-category', [
+    {
+      prompt: '台灣 ISO 14064-1 類別中，員工通勤、貨運這類「運輸」間接排放是哪一類？',
+      correct: '類別 3（運輸間接排放）',
+      distractors: ['類別 1（直接排放與移除）', '類別 2（輸入能源間接排放）', '類別 6（其他間接排放）'],
+      explanation: 'ISO 14064-1 類別 3 是運輸間接排放，對照 GHG Protocol Scope 3 的貨運、差旅、通勤等類別。',
+    },
+    {
+      prompt: '台灣 ISO 14064-1 類別中，外購電力是哪一類？',
+      correct: '類別 2（輸入能源間接排放）',
+      distractors: ['類別 1（直接排放與移除）', '類別 3（運輸間接排放）', '類別 4（組織使用產品間接排放）'],
+      explanation: '類別 2 是輸入能源間接排放，對照 Scope 2；類別 1 對照 Scope 1 直接排放。',
+    },
+    {
+      prompt: '台灣 ISO 14064-1 類別中，採購商品、資本財、營運廢棄物處理是哪一類？',
+      correct: '類別 4（組織使用產品間接排放）',
+      distractors: ['類別 2（輸入能源間接排放）', '類別 3（運輸間接排放）', '類別 5（使用組織產品間接排放）'],
+      explanation: '類別 4 是組織使用產品的間接排放；類別 5 是下游「使用組織產品」，方向相反不要混。',
+    },
+  ]),
+  concept('theory-scope3-category', [
+    {
+      prompt: 'GHG Protocol Scope 3 中，採購原物料與耗材屬於哪一類？',
+      correct: '類別 1（購買商品與服務）',
+      distractors: ['類別 2（資本財）', '類別 5（營運產生的廢棄物）', '類別 7（員工通勤）'],
+      explanation: '日常採購的商品與服務屬類別 1；長期設備等資本財才是類別 2。',
+    },
+    {
+      prompt: 'GHG Protocol Scope 3 中，新購一台用很多年的生產設備屬於哪一類？',
+      correct: '類別 2（資本財）',
+      distractors: ['類別 1（購買商品與服務）', '類別 4（上游運輸與配送）', '類別 8（上游租賃資產）'],
+      explanation: '長期資產（建築、機械設備、車輛）屬類別 2 資本財，於購置年度全額認列。',
+    },
+    {
+      prompt: 'GHG Protocol Scope 3 中，員工因公搭高鐵出差屬於哪一類？',
+      correct: '類別 6（商務旅行）',
+      distractors: ['類別 4（上游運輸與配送）', '類別 7（員工通勤）', '類別 9（下游運輸與配送）'],
+      explanation: '因公出差搭非組織控制的交通工具屬類別 6；日常上下班通勤才是類別 7。',
+    },
+  ]),
+  {
+    id: 'theory-unit-mwh',
+    build: (rand) => {
+      const mwh = pick(rand, [2, 3, 5, 8, 12, 20]);
+      return {
+        prompt: `電表紀錄用電 ${fmt(mwh)} MWh，換算成 kWh（度）是多少？`,
+        correct: `${fmt(mwh * 1000)} kWh`,
+        distractors: [`${fmt(mwh * 100)} kWh`, `${fmt(mwh * 10000)} kWh`, `${fmt(mwh)} kWh`],
+        explanation: `1 MWh = 1,000 kWh，所以 ${fmt(mwh)} MWh × 1,000 = ${fmt(mwh * 1000)} kWh。`,
+        params: { mwh },
+      };
+    },
+  },
+  {
+    id: 'theory-unit-kg-t',
+    build: (rand) => {
+      const kg = pick(rand, [3000, 5000, 8000, 12000, 25000]);
+      return {
+        prompt: `算出排放量 ${fmt(kg)} kgCO₂e，換成公噸是多少 tCO₂e？`,
+        correct: `${fmt(kg / 1000)} tCO₂e`,
+        distractors: [`${fmt(kg / 100)} tCO₂e`, `${fmt(kg / 10000)} tCO₂e`, `${fmt(kg)} tCO₂e`],
+        explanation: `kg 換 t 除以 1,000：${fmt(kg)} kgCO₂e ÷ 1,000 kg/t = ${fmt(kg / 1000)} tCO₂e。`,
+        params: { kg },
+      };
+    },
+  },
+  {
+    id: 'theory-unit-kl',
+    build: (rand) => {
+      const kl = pick(rand, [2, 3, 5, 6, 10]);
+      return {
+        prompt: `柴油單據寫 ${fmt(kl)} kL（千公升），調查表以公升（L）填寫，要填多少？`,
+        correct: `${fmt(kl * 1000)} L`,
+        distractors: [`${fmt(kl * 100)} L`, `${fmt(kl * 10000)} L`, `${fmt(kl)} L`],
+        explanation: `1 kL = 1,000 L，所以 ${fmt(kl)} kL × 1,000 = ${fmt(kl * 1000)} L。先換單位再填，差 1,000 倍是最常見的錯誤。`,
+        params: { kl },
+      };
+    },
+  },
+  {
+    id: 'theory-electricity-calc',
+    build: (rand) => {
+      const kwh = pick(rand, [4000, 6000, 10000, 20000, 40000]);
+      const kg = kwh * 0.5;
+      return {
+        prompt: `用電 ${fmt(kwh)} kWh，假設電力係數用湊整的 0.5 kgCO₂e/kWh，排放量是多少 tCO₂e？`,
+        correct: `${fmt(kg / 1000)} tCO₂e`,
+        distractors: [`${fmt(kg / 100)} tCO₂e`, `${fmt(kg)} tCO₂e`, `${fmt(kg / 10000)} tCO₂e`],
+        explanation: `排放量：${fmt(kwh)} kWh × 0.5 kgCO₂e/kWh = ${fmt(kg)} kgCO₂e；單位換算：${fmt(kg)} kgCO₂e ÷ 1,000 kg/t = ${fmt(kg / 1000)} tCO₂e。`,
+        params: { kwh, factor: 0.5 },
+      };
+    },
+  },
+  {
+    id: 'theory-gwp-calc',
+    build: (rand) => {
+      const kgCh4 = pick(rand, [2, 5, 10, 20]);
+      const co2e = kgCh4 * 28;
+      return {
+        prompt: `逸散甲烷（CH₄）${fmt(kgCh4)} kg，甲烷 GWP = 28，換算成多少 kgCO₂e？`,
+        correct: `${fmt(co2e)} kgCO₂e`,
+        distractors: [`${fmt(kgCh4)} kgCO₂e`, `${fmt(co2e / 10)} kgCO₂e`, `${fmt(co2e * 10)} kgCO₂e`],
+        explanation: `CO₂e = 氣體質量 × GWP：${fmt(kgCh4)} kg × 28 (GWP) = ${fmt(co2e)} kgCO₂e。不同氣體要先乘 GWP 才能相加。`,
+        params: { kgCh4, gwp: 28 },
+      };
+    },
+  },
+  concept('theory-gwp-co2e', [
+    {
+      prompt: '排放係數單位已經是 kgCO₂e/kWh，算完排放量後還要再乘 CO₂ 的 GWP 嗎？',
+      correct: '不用，CO₂e 已包含 GWP 折算，再乘會重複計算',
+      distractors: ['要，所有排放量最後都要再乘一次 GWP', '要，但只乘一半', '看心情，乘不乘都可以'],
+      explanation: '單位中的 e（equivalent）表示已依 GWP 換算成等效二氧化碳，不可重複乘。台灣法定盤查用 IPCC AR5 的 GWP，且不可與其他版本混用。',
+    },
+  ]),
+  concept('theory-boundary', [
+    {
+      prompt: '「組織邊界」和「盤查邊界（報告邊界）」分別決定什麼？',
+      correct: '組織邊界決定納入哪些公司／廠區／單位；盤查邊界決定這些單位內哪些排放活動納入',
+      distractors: [
+        '組織邊界決定用哪一版 GWP；盤查邊界決定基準年',
+        '兩者意思相同，隨便用一個詞都可以',
+        '組織邊界只看地理位置，圍牆內的都算、圍牆外的都不算',
+      ],
+      explanation: '先定組織邊界（哪些單位），再定盤查邊界（單位內哪些 Scope 1/2/3 活動）；判斷時先辨識排放活動，再判斷 Scope。',
+    },
+    {
+      prompt: '空調同時用電又漏冷媒，盤查時怎麼處理？',
+      correct: '拆成兩種活動：用電算 Scope 2、冷媒逸散算 Scope 1',
+      distractors: ['整台算 Scope 1', '整台算 Scope 2', '兩種都算會重複，所以都不算'],
+      explanation: '先辨識排放活動再判斷 Scope：同一設備的兩種活動要分開認列，不可只看設備名稱。',
+    },
+  ]),
+  concept('theory-base-year', [
+    {
+      prompt: '基準年（base year）的主要用途是什麼？',
+      correct: '作為往後年度比較減量成效的固定參照點，應選具代表性的年度',
+      distractors: [
+        '選排放量最高的一年，之後隨便減都好看',
+        '每年都可以換基準年，挑對自己有利的',
+        '基準年就是盤查當年，不用另外設定',
+      ],
+      explanation: '基準年是比較的錨點，要具代表性且方法一致；組織結構有重大變化（併購、出售）時，基準年排放量要依政策重算。',
+    },
+  ]),
+  concept('theory-materiality-exclusion', [
+    {
+      prompt: '某個 Scope 3 類別的活動確實存在，只是還沒收集到數據，應該怎麼判斷？',
+      correct: '判「適用」，之後補收集數據；不能因為沒資料就判不適用',
+      distractors: [
+        '判「不適用」，沒資料的都不用算',
+        '直接從清冊刪掉，不用說明',
+        '全部類別都判不適用最省事',
+      ],
+      explanation: '適用性看活動存不存在，與資料齊不齊是兩回事。排除判斷也要計分：該適用卻判不適用（亂排除）會扣分；判不適用前要逐項檢視活動與邊界並留下理由。',
+    },
+    {
+      prompt: '關於重大性（materiality）與排除，下列哪個說法正確？',
+      correct: '可用重大性門檻決定量化優先順序，但排除要有依據並揭露，不能把未檢視當不適用',
+      distractors: [
+        '覺得不重要的都可以不看、不說明',
+        '排放量小的類別一律判不適用',
+        '重大性就是只算 Scope 1，其他都不用管',
+      ],
+      explanation: '重大性幫忙排優先順序，不等於可以任意排除；每一類都要檢視，排除理由要能說明。',
+    },
+  ]),
+];
+
+const FACTORY_TEMPLATES: SectionTestTemplate[] = [
+  concept('factory-diesel-fixed-mobile', [
+    {
+      prompt: '工廠緊急發電機燒柴油發電，選柴油係數時應該選哪一種？',
+      correct: '固定燃燒係數（設備固定不動燃燒）',
+      distractors: ['移動燃燒係數（車輛行駛燃燒）', '電力係數', '不用選係數，柴油不算排放'],
+      explanation: '發電機、鍋爐是固定設備，屬 Scope 1 固定燃燒；堆高機、貨車這類車輛才是移動燃燒，兩者係數不同不可混用。',
+    },
+    {
+      prompt: '工廠柴油堆高機在廠內搬貨，選柴油係數時應該選哪一種？',
+      correct: '移動燃燒係數（車輛移動燃燒）',
+      distractors: ['固定燃燒係數（設備固定不動燃燒）', '電力係數', '不用選係數，廠內移動不算排放'],
+      explanation: '堆高機是車輛，屬 Scope 1 移動燃燒；發電機、鍋爐等固定設備才是固定燃燒。',
+    },
+  ]),
+  {
+    id: 'factory-diesel-calc',
+    build: (rand) => {
+      const liters = pick(rand, [100, 200, 500, 1000]);
+      const kg = liters * 3;
+      return {
+        prompt: `發電機用柴油 ${fmt(liters)} L，假設係數用湊整的 3 kgCO₂e/L，排放量是多少 tCO₂e？`,
+        correct: `${fmt(kg / 1000)} tCO₂e`,
+        distractors: [`${fmt(kg)} tCO₂e`, `${fmt(kg / 100)} tCO₂e`, `${fmt(kg / 10000)} tCO₂e`],
+        explanation: `排放量：${fmt(liters)} L × 3 kgCO₂e/L = ${fmt(kg)} kgCO₂e；單位換算：${fmt(kg)} kgCO₂e ÷ 1,000 kg/t = ${fmt(kg / 1000)} tCO₂e。`,
+        params: { liters, factor: 3 },
+      };
+    },
+  },
+  {
+    id: 'factory-electricity-calc',
+    build: (rand) => {
+      const kwh = pick(rand, [10000, 20000, 30000, 60000]);
+      const kg = kwh * 0.5;
+      return {
+        prompt: `工廠用電 ${fmt(kwh)} kWh，假設電力係數用湊整的 0.5 kgCO₂e/kWh，排放量是多少 tCO₂e？`,
+        correct: `${fmt(kg / 1000)} tCO₂e`,
+        distractors: [`${fmt(kg / 100)} tCO₂e`, `${fmt(kg)} tCO₂e`, `${fmt(kg / 10000)} tCO₂e`],
+        explanation: `排放量：${fmt(kwh)} kWh × 0.5 kgCO₂e/kWh = ${fmt(kg)} kgCO₂e；單位換算：${fmt(kg)} kgCO₂e ÷ 1,000 kg/t = ${fmt(kg / 1000)} tCO₂e。外購電力屬 Scope 2。`,
+        params: { kwh, factor: 0.5 },
+      };
+    },
+  },
+  {
+    id: 'factory-electricity-mwh',
+    build: (rand) => {
+      const mwh = pick(rand, [4, 6, 10, 20, 40]);
+      const t = mwh * 0.5;
+      return {
+        prompt: `工廠電表紀錄 ${fmt(mwh)} MWh，假設電力係數用湊整的 0.5 kgCO₂e/kWh，排放量是多少 tCO₂e？`,
+        correct: `${fmt(t)} tCO₂e`,
+        distractors: [`${fmt(t * 1000)} tCO₂e`, `${fmt(t * 10)} tCO₂e`, `${fmt(t / 10)} tCO₂e`],
+        explanation: `先換單位：${fmt(mwh)} MWh × 1,000 = ${fmt(mwh * 1000)} kWh；排放量：${fmt(mwh * 1000)} kWh × 0.5 kgCO₂e/kWh = ${fmt(mwh * 500)} kgCO₂e；單位換算：÷ 1,000 kg/t = ${fmt(t)} tCO₂e。忘記 MWh 換 kWh 會差 1,000 倍。`,
+        params: { mwh, factor: 0.5 },
+      };
+    },
+  },
+  {
+    id: 'factory-freight-tkm',
+    build: (rand) => {
+      const [tonnes, km] = pick(rand, [[5, 200], [10, 100], [4, 250], [20, 50], [8, 125]] as const);
+      const tkm = tonnes * km;
+      return {
+        prompt: `委外貨運載原料 ${fmt(tonnes)} 公噸、運送 ${fmt(km)} 公里，延噸公里（t-km）是多少？`,
+        correct: `${fmt(tkm)} t-km`,
+        distractors: [`${fmt(tkm * 10)} t-km`, `${fmt(tkm / 10)} t-km`, `${fmt(tonnes + km)} t-km`],
+        explanation: `延噸公里 = 貨物重量（t）× 距離（km）：${fmt(tonnes)} t × ${fmt(km)} km = ${fmt(tkm)} t-km，不是把兩者相加。`,
+        params: { tonnes, km },
+      };
+    },
+  },
+  concept('factory-freight-category', [
+    {
+      prompt: '供應商把原料委託第三方貨運公司載到工廠（車不是工廠的），屬於哪一類？',
+      correct: 'Scope 3 類別 4（上游運輸與配送）',
+      distractors: ['Scope 1（工廠自己的排放）', 'Scope 3 類別 9（下游運輸與配送）', '不算排放，車是別人的'],
+      explanation: '組織購買的產品由第三方運送進來，屬上游運輸類別 4；車輛非組織控制，所以不是 Scope 1。運費含在售價裡也一樣算。',
+    },
+    {
+      prompt: '客戶自己派車來工廠載走成品，屬於哪一類？',
+      correct: 'Scope 3 類別 9（下游運輸與配送）',
+      distractors: ['Scope 3 類別 4（上游運輸與配送）', 'Scope 1（工廠自己的排放）', '不算排放，成品離廠就不管'],
+      explanation: '售出產品離開組織後的運輸屬下游類別 9；原料進廠才是上游類別 4，方向不要弄反。',
+    },
+  ]),
+  concept('factory-waste-category', [
+    {
+      prompt: '工廠一般事業廢棄物委外清運焚化，屬於哪一類？',
+      correct: 'Scope 3 類別 5（營運產生的廢棄物），ISO 類別 4',
+      distractors: [
+        'Scope 1，ISO 類別 1',
+        'Scope 3 類別 12（售出產品生命終期處理），ISO 類別 5',
+        '不算排放，垃圾離廠就結束',
+      ],
+      explanation: '營運產生的廢棄物由第三方處理屬 Scope 3 類別 5、ISO 類別 4；類別 12 是售出產品在客戶端的生命終期處理。',
+    },
+  ]),
+  {
+    id: 'factory-waste-calc',
+    build: (rand) => {
+      const kgWaste = pick(rand, [1000, 2000, 4000, 10000]);
+      const kg = kgWaste * 0.5;
+      return {
+        prompt: `廢棄物 ${fmt(kgWaste)} kg 委外焚化，假設係數用湊整的 0.5 kgCO₂e/kg，排放量是多少 tCO₂e？`,
+        correct: `${fmt(kg / 1000)} tCO₂e`,
+        distractors: [`${fmt(kg)} tCO₂e`, `${fmt(kg / 100)} tCO₂e`, `${fmt(kg / 10000)} tCO₂e`],
+        explanation: `排放量：${fmt(kgWaste)} kg × 0.5 kgCO₂e/kg = ${fmt(kg)} kgCO₂e；單位換算：${fmt(kg)} kgCO₂e ÷ 1,000 kg/t = ${fmt(kg / 1000)} tCO₂e。`,
+        params: { kgWaste, factor: 0.5 },
+      };
+    },
+  },
+  concept('factory-capital-goods', [
+    {
+      prompt: '工廠今年新購一台用 8 年的自動化設備，資本財排放怎麼認列？',
+      correct: 'Scope 3 類別 2（資本財），購置年度全額認列，不依使用年限攤提',
+      distractors: [
+        'Scope 3 類別 1（購買商品與服務），分 8 年攤提',
+        'Scope 1，因為設備在廠內',
+        '不用認列，設備還沒報廢',
+      ],
+      explanation: '長期資產屬類別 2 資本財，於購置年度全額認列其生產階段排放，不做折舊攤提；購置年以外不重複認列。',
+    },
+  ]),
+  {
+    id: 'factory-capital-calc',
+    build: (rand) => {
+      const millions = pick(rand, [1, 2, 4, 10]);
+      const yuan = millions * 1000000;
+      const thousandYuan = yuan / 1000;
+      const kg = thousandYuan * 0.5;
+      return {
+        prompt: `新購設備 ${fmt(yuan)} 元，假設資本財係數用湊整的 0.5 kgCO₂e/千元，排放量是多少 tCO₂e？`,
+        correct: `${fmt(kg / 1000)} tCO₂e`,
+        distractors: [`${fmt(kg)} tCO₂e`, `${fmt(kg / 100)} tCO₂e`, `${fmt(kg / 10000)} tCO₂e`],
+        explanation: `先換單位：${fmt(yuan)} 元 ÷ 1,000 元/千元 = ${fmt(thousandYuan)} 千元；排放量：${fmt(thousandYuan)} 千元 × 0.5 kgCO₂e/千元 = ${fmt(kg)} kgCO₂e；單位換算：÷ 1,000 kg/t = ${fmt(kg / 1000)} tCO₂e。金額填「元」的完整數字，系統內部換千元。`,
+        params: { yuan, factor: 0.5 },
+      };
+    },
+  },
+  {
+    id: 'factory-purchased-calc',
+    build: (rand) => {
+      const kgSteel = pick(rand, [500, 1000, 2000, 5000]);
+      const kg = kgSteel * 2;
+      return {
+        prompt: `採購鋼材 ${fmt(kgSteel)} kg，假設係數用湊整的 2 kgCO₂e/kg，排放量是多少 tCO₂e？`,
+        correct: `${fmt(kg / 1000)} tCO₂e`,
+        distractors: [`${fmt(kg)} tCO₂e`, `${fmt(kg / 100)} tCO₂e`, `${fmt(kg / 10000)} tCO₂e`],
+        explanation: `排放量：${fmt(kgSteel)} kg × 2 kgCO₂e/kg = ${fmt(kg)} kgCO₂e；單位換算：${fmt(kg)} kgCO₂e ÷ 1,000 kg/t = ${fmt(kg / 1000)} tCO₂e。採購原物料屬 Scope 3 類別 1。`,
+        params: { kgSteel, factor: 2 },
+      };
+    },
+  },
+  concept('factory-category-judgment', [
+    {
+      prompt: '工廠沒有加盟業務、也沒有金融投資組合，Scope 3 類別 14（特許經營）與 15（投資）怎麼判？',
+      correct: '逐項檢視確認無此活動後，判「不適用」並留下理由',
+      distractors: [
+        '判「適用」，全部都適用最安全',
+        '不用檢視，沒聽過的類別直接跳過',
+        '判「尚待判斷」就好，不用確認',
+      ],
+      explanation: '排除判斷也要計分：確認活動不存在才判不適用；反過來，該適用卻判不適用（亂排除）會扣分。',
+    },
+    {
+      prompt: '廠房冷氣用電又漏冷媒，怎麼判斷？',
+      correct: '用電 Scope 2、冷媒逸散 Scope 1，分開算',
+      distractors: ['整台算 Scope 1', '整台算 Scope 2', '都不算，冷氣是小排放'],
+      explanation: '先辨識活動再判斷 Scope：同一設備兩種活動拆開認列。',
+    },
+  ]),
+];
+
+const SCHOOL_TEMPLATES: SectionTestTemplate[] = [
+  {
+    id: 'school-commute-pkm',
+    build: (rand) => {
+      const [people, oneWayKm, days] = pick(rand, [
+        [50, 4, 200], [100, 5, 200], [20, 5, 220], [40, 3, 200], [25, 8, 200],
+      ] as const);
+      const pkm = people * oneWayKm * 2 * days;
+      return {
+        prompt: `通勤調查：${fmt(people)} 人、單程 ${fmt(oneWayKm)} km、每年通勤 ${fmt(days)} 天，年度延人公里（p-km）是多少？`,
+        correct: `${fmt(pkm)} p-km`,
+        distractors: [`${fmt(pkm / 2)} p-km`, `${fmt(pkm * 10)} p-km`, `${fmt(pkm / 10)} p-km`],
+        explanation: `延人公里 = 人數 × 單程距離 × 2（來回）× 天數：${fmt(people)} 人 × ${fmt(oneWayKm)} km × 2 × ${fmt(days)} 天 = ${fmt(pkm)} p-km。忘記乘來回 2 會少一半。`,
+        params: { people, oneWayKm, days },
+      };
+    },
+  },
+  {
+    id: 'school-commute-calc',
+    build: (rand) => {
+      const pkm = pick(rand, [10000, 20000, 50000, 100000]);
+      const kg = pkm * 0.1;
+      return {
+        prompt: `某通勤方式年度 ${fmt(pkm)} p-km，假設係數用湊整的 0.1 kgCO₂e/p-km，排放量是多少 tCO₂e？`,
+        correct: `${fmt(kg / 1000)} tCO₂e`,
+        distractors: [`${fmt(kg)} tCO₂e`, `${fmt(kg / 100)} tCO₂e`, `${fmt(kg / 10000)} tCO₂e`],
+        explanation: `排放量：${fmt(pkm)} p-km × 0.1 kgCO₂e/p-km = ${fmt(kg)} kgCO₂e；單位換算：${fmt(kg)} kgCO₂e ÷ 1,000 kg/t = ${fmt(kg / 1000)} tCO₂e。`,
+        params: { pkm, factor: 0.1 },
+      };
+    },
+  },
+  concept('school-student-commute', [
+    {
+      prompt: '學生騎機車通勤上學，在校園盤查中怎麼歸類？',
+      correct: 'Scope 3，比照類別 7 分列「學生通勤」（校園盤查延伸，非類別 7 原定義）',
+      distractors: [
+        'Scope 1，機車進校園就算學校的',
+        '不用盤查，學生不是員工',
+        'Scope 2，因為要加油買能源',
+      ],
+      explanation: 'GHG Protocol 類別 7 原定義是員工通勤；學生通勤是校園盤查的延伸作法，比照類別 7 但與教職員通勤分開列示。',
+    },
+  ]),
+  concept('school-commute-record', [
+    {
+      prompt: '步行、自行車通勤排放係數為零，盤查時怎麼記錄？',
+      correct: '照常記錄人數與延人公里，係數選零排放，排放量為 0',
+      distractors: [
+        '不用記錄，反正是零',
+        '用機車係數估一個值',
+        '算 Scope 1',
+      ],
+      explanation: '零排放也要記錄，才能證明有調查過、不是遺漏；教職員與學生通勤也要分開統計，不要混在一起。',
+    },
+    {
+      prompt: '教職員通勤與學生通勤的問卷資料，彙整時怎麼處理？',
+      correct: '分開統計、分開列示，不混成一組',
+      distractors: [
+        '全部加在一起算總人數就好',
+        '只算教職員，學生不用',
+        '只算人數多的那一組',
+      ],
+      explanation: '兩組對象不同、通勤天數也不同，分開列示才能看清來源；學生通勤屬校園盤查延伸。',
+    },
+  ]),
+  {
+    id: 'school-electricity-calc',
+    build: (rand) => {
+      const kwh = pick(rand, [4000, 8000, 20000, 50000]);
+      const kg = kwh * 0.5;
+      return {
+        prompt: `學校用電 ${fmt(kwh)} kWh，假設電力係數用湊整的 0.5 kgCO₂e/kWh，排放量是多少 tCO₂e？`,
+        correct: `${fmt(kg / 1000)} tCO₂e`,
+        distractors: [`${fmt(kg / 100)} tCO₂e`, `${fmt(kg)} tCO₂e`, `${fmt(kg / 10000)} tCO₂e`],
+        explanation: `排放量：${fmt(kwh)} kWh × 0.5 kgCO₂e/kWh = ${fmt(kg)} kgCO₂e；單位換算：${fmt(kg)} kgCO₂e ÷ 1,000 kg/t = ${fmt(kg / 1000)} tCO₂e。外購電力屬 Scope 2。`,
+        params: { kwh, factor: 0.5 },
+      };
+    },
+  },
+  concept('school-electricity-scope', [
+    {
+      prompt: '學校外購台電電力，屬於哪個 Scope、ISO 哪一類？',
+      correct: 'Scope 2，ISO 類別 2（輸入能源間接排放）',
+      distractors: [
+        'Scope 1，ISO 類別 1',
+        'Scope 3，ISO 類別 4',
+        '不算排放，電是台電發的',
+      ],
+      explanation: '買進來的電力屬 Scope 2／ISO 類別 2；發電在外部，但用電是學校的活動，要認列。',
+    },
+  ]),
+  concept('school-waste-category', [
+    {
+      prompt: '校園一般廢棄物與廚餘委外清運處理，屬於哪一類？',
+      correct: 'Scope 3 類別 5（營運產生的廢棄物），ISO 類別 4',
+      distractors: [
+        'Scope 1，ISO 類別 1',
+        'Scope 3 類別 1（購買商品與服務），ISO 類別 4',
+        '不算排放，清運公司會處理',
+      ],
+      explanation: '營運廢棄物由第三方處理屬 Scope 3 類別 5；採購食材、紙張才是類別 1。',
+    },
+  ]),
+  {
+    id: 'school-waste-calc',
+    build: (rand) => {
+      const kgWaste = pick(rand, [2000, 5000, 8000, 20000]);
+      const kg = kgWaste * 0.5;
+      return {
+        prompt: `校園廢棄物 ${fmt(kgWaste)} kg 委外處理，假設係數用湊整的 0.5 kgCO₂e/kg，排放量是多少 tCO₂e？`,
+        correct: `${fmt(kg / 1000)} tCO₂e`,
+        distractors: [`${fmt(kg)} tCO₂e`, `${fmt(kg / 100)} tCO₂e`, `${fmt(kg / 10000)} tCO₂e`],
+        explanation: `排放量：${fmt(kgWaste)} kg × 0.5 kgCO₂e/kg = ${fmt(kg)} kgCO₂e；單位換算：${fmt(kg)} kgCO₂e ÷ 1,000 kg/t = ${fmt(kg / 1000)} tCO₂e。`,
+        params: { kgWaste, factor: 0.5 },
+      };
+    },
+  },
+  {
+    id: 'school-travel-pkm',
+    build: (rand) => {
+      const [people, km] = pick(rand, [[10, 300], [5, 400], [20, 250], [4, 500]] as const);
+      const pkm = people * km * 2;
+      return {
+        prompt: `教職員搭高鐵出差：${fmt(people)} 人、單程 ${fmt(km)} km、來回一趟，延人公里（p-km）是多少？`,
+        correct: `${fmt(pkm)} p-km`,
+        distractors: [`${fmt(pkm / 2)} p-km`, `${fmt(pkm * 10)} p-km`, `${fmt(people + km)} p-km`],
+        explanation: `延人公里 = 人數 × 單程距離 × 2（來回）：${fmt(people)} 人 × ${fmt(km)} km × 2 = ${fmt(pkm)} p-km。出差屬 Scope 3 類別 6 商務旅行。`,
+        params: { people, km },
+      };
+    },
+  },
+  concept('school-travel-vs-commute', [
+    {
+      prompt: '老師搭高鐵去外地參加研討會，與每天騎機車上下班，分類上有何不同？',
+      correct: '研討會出差是類別 6 商務旅行；日常上下班是類別 7 員工通勤',
+      distractors: [
+        '兩者都是類別 7 通勤',
+        '兩者都是類別 6 商務旅行',
+        '出差是 Scope 1，通勤是 Scope 3',
+      ],
+      explanation: '因公出差（非日常往返住家與工作場所）屬類別 6；日常通勤屬類別 7。先確認這趟是出差還是通勤。',
+    },
+  ]),
+  concept('school-purchased-category', [
+    {
+      prompt: '學校採購影印紙、餐廳食材，這些商品生產階段的排放屬於哪一類？',
+      correct: 'Scope 3 類別 1（購買商品與服務），ISO 類別 4',
+      distractors: [
+        'Scope 3 類別 2（資本財），ISO 類別 4',
+        'Scope 1，ISO 類別 1',
+        '不算排放，東西買回來就結束',
+      ],
+      explanation: '日常採購商品屬類別 1；長期設備等資本財才是類別 2。ISO 對照為類別 4 組織使用產品。',
+    },
+  ]),
+  concept('school-vehicle-scope', [
+    {
+      prompt: '學校自有公務車燒汽油，與學生自己騎機車通勤，Scope 有何不同？',
+      correct: '公務車 Scope 1（學校控制的車輛）；學生通勤 Scope 3',
+      distractors: [
+        '兩者都是 Scope 1，車都在校園裡',
+        '兩者都是 Scope 3，都是交通',
+        '公務車 Scope 3；學生通勤 Scope 1',
+      ],
+      explanation: '判準是車輛由誰擁有或控制：學校公務車直接燃燒屬 Scope 1 移動燃燒；學生私家車通勤屬 Scope 3。',
+    },
+  ]),
+];
+
+/** 題庫模板（數量供 verify 與 UI 說明使用）。 */
+export const SECTION_TEST_TEMPLATES: Record<SectionTestSection, readonly SectionTestTemplate[]> = {
+  theory: THEORY_TEMPLATES,
+  factory: FACTORY_TEMPLATES,
+  school: SCHOOL_TEMPLATES,
+};
+
+export const SECTION_TEST_POOL_SIZES: Record<SectionTestSection, number> = {
+  theory: THEORY_TEMPLATES.length,
+  factory: FACTORY_TEMPLATES.length,
+  school: SCHOOL_TEMPLATES.length,
+};
+
+function shuffle<T>(rand: Rand, items: readonly T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+/**
+ * 依 seed 抽題：題序打亂後抽固定題數，數字參數與選項順序一併由
+ * 同一 seed 決定。同 seed 結果完全相同（可重現），換 seed 換一組。
+ */
+export function buildSectionTest(
+  section: SectionTestSection,
+  seed: number,
+): BuiltSectionTestQuestion[] {
+  const rand = mulberry32(seed);
+  const drawn = shuffle(rand, SECTION_TEST_TEMPLATES[section])
+    .slice(0, SECTION_TEST_DRAW_COUNTS[section]);
+  return drawn.map((template) => {
+    const built = template.build(rand);
+    const options = shuffle(rand, [built.correct, ...built.distractors]);
+    return {
+      id: template.id,
+      prompt: built.prompt,
+      options,
+      correctIndex: options.indexOf(built.correct),
+      explanation: built.explanation,
+      ...(built.params ? { params: built.params } : {}),
+    };
+  });
+}
+
+/** 計分：answers 為 questionId -> 選項 index。 */
+export function scoreSectionTest(
+  questions: readonly BuiltSectionTestQuestion[],
+  answers: Record<string, number>,
+): number {
+  return questions.filter((q) => answers[q.id] === q.correctIndex).length;
+}
+
+/** 首次成績紀錄（存 localStorage，key 含 session 代碼，換學生自動新紀錄）。 */
+export interface SectionTestRecord {
+  firstScore: number;
+  firstTotal: number;
+  attemptCount: number;
+  lastScore: number;
+  lastTotal: number;
+}
+
+export function sectionTestStorageKey(
+  section: SectionTestSection,
+  sessionCode: string,
+): string {
+  return `carbon-quest-section-test-${section}-${sessionCode}`;
+}
+
+/**
+ * 送出一次測試後的紀錄轉換（純函式）：首次送出定下 firstScore，
+ * 之後再測只增加 attemptCount、更新 lastScore，首次成績永遠保留。
+ */
+export function nextSectionTestRecord(
+  record: SectionTestRecord | null,
+  score: number,
+  total: number,
+): { record: SectionTestRecord; isFirstSubmission: boolean; firstScore: number; attemptCount: number } {
+  const isFirstSubmission = record === null;
+  const firstScore = record?.firstScore ?? score;
+  const attemptCount = (record?.attemptCount ?? 0) + 1;
+  return {
+    record: {
+      firstScore,
+      firstTotal: record?.firstTotal ?? total,
+      attemptCount,
+      lastScore: score,
+      lastTotal: total,
+    },
+    isFirstSubmission,
+    firstScore,
+    attemptCount,
+  };
+}
+
+function isIntIn(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+}
+
+/**
+ * 損壞／竄改存檔一律回 null（當作還沒測過），不讓畫面白屏、
+ * 也不讓假的首次成績被當真。範圍以各段抽題數為上限。
+ */
+export function sanitizeSectionTestRecord(
+  raw: unknown,
+  section: SectionTestSection,
+): SectionTestRecord | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const maxTotal = SECTION_TEST_DRAW_COUNTS[section];
+  if (!isIntIn(r.firstTotal, 1, maxTotal) || !isIntIn(r.lastTotal, 1, maxTotal)) return null;
+  if (!isIntIn(r.firstScore, 0, r.firstTotal)) return null;
+  if (!isIntIn(r.lastScore, 0, r.lastTotal)) return null;
+  if (!isIntIn(r.attemptCount, 1, 100000)) return null;
+  return {
+    firstScore: r.firstScore,
+    firstTotal: r.firstTotal,
+    attemptCount: r.attemptCount,
+    lastScore: r.lastScore,
+    lastTotal: r.lastTotal,
+  };
+}
