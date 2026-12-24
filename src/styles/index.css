@@ -1132,3 +1132,5 @@ select, .form-control { min-height: 44px; }
   .card { scroll-margin-top: 128px; }
   .theory-svg-scroll > svg { min-width: 560px; }
 }
+.theory-svg-hint { display: none; margin: 0 0 8px; font-size: 12.5px; color: var(--text-muted); }
+@media (max-width: 760px) { .theory-svg-hint { display: block; } }

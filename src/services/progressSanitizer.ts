@@ -176,7 +176,7 @@ function sanitizeFeedback(raw: unknown): FeedbackResult | undefined {
     solutionSteps: Array.isArray(raw.solutionSteps)
       ? raw.solutionSteps.slice(0, 50).filter((s): s is string => typeof s === 'string').map((s) => s.slice(0, 1000))
       : undefined,
-    attemptLevel: cleanInt(raw.attemptLevel, 0, 100) ?? 0,
+    attemptLevel: cleanInt(raw.attemptLevel, 0, 100000) ?? 0,
   };
 }
 
@@ -200,12 +200,12 @@ function sanitizeEntry(raw: unknown, sourceId: string): SurveyEntryState | null 
     answerInput: cleanString(raw.answerInput, 64),
     gasTypeInput: cleanString(raw.gasTypeInput, 64),
     isIncluded: raw.isIncluded === true,
-    // attempts 上限合理化（100 次已遠超提示分層所需）且必須有提交紀錄：
+    // attempts 上限合理化（防竄改天文數字，合法卡關學生次數不截斷）且必須有提交紀錄：
     // 無有效 lastSubmittedFingerprint 的 attempts>0 是竄改/損壞，不保留，
     // 不能靠改 attempts 直接解鎖提示層級/解題步驟。
     attempts: isValidAnswerFingerprint(raw.lastSubmittedFingerprint) &&
         Number.isInteger(raw.attempts) && (raw.attempts as number) > 0
-      ? Math.min(100, raw.attempts as number) : 0,
+      ? Math.min(100000, raw.attempts as number) : 0,
     lastCheckedAt: typeof raw.lastCheckedAt === 'string' &&
         /^(\d{4}\/\d{2}\/\d{2}|\d{4}-\d{2}-\d{2}T)/.test(raw.lastCheckedAt)
       ? raw.lastCheckedAt.slice(0, 64) : undefined,

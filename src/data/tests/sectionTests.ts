@@ -39,9 +39,9 @@ export const SECTION_TEST_DRAW_COUNTS: Record<SectionTestSection, number> = {
  * 改這裡等於換首次題組，正式實驗開始後不可再改。
  */
 export const SECTION_TEST_FIRST_SEEDS: Record<SectionTestSection, number> = {
-  theory: 20261224,
-  factory: 20261225,
-  school: 20261226,
+  theory: 20261231,
+  factory: 20261234,
+  school: 20261241,
 };
 
 /** 可重現的偽隨機（同 seed 同結果，verify 可驗；換 seed 換一組）。 */
@@ -250,7 +250,7 @@ const THEORY_TEMPLATES: SectionTestTemplate[] = [
       const kgCh4 = pick(rand, [2, 5, 10, 20]);
       const co2e = kgCh4 * 28;
       return {
-        prompt: `逸散甲烷（CH₄）${fmt(kgCh4)} kg，甲烷 GWP = 28，換算成多少 kgCO₂e？`,
+        prompt: `燃燒產生的甲烷（CH₄）${fmt(kgCh4)} kg，燃燒甲烷 GWP = 28，換算成多少 kgCO₂e？`,
         correct: `${fmt(co2e)} kgCO₂e`,
         distractors: [`${fmt(kgCh4)} kgCO₂e`, `${fmt(co2e / 10)} kgCO₂e`, `${fmt(co2e * 10)} kgCO₂e`],
         explanation: `CO₂e = 氣體質量 × GWP：${fmt(kgCh4)} kg × 28 (GWP) = ${fmt(co2e)} kgCO₂e。不同氣體要先乘 GWP 才能相加。`,

@@ -194,21 +194,45 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
 
   useEffect(() => {
     if (locked || submitted) return;
-    const key = `${sessionCode}:${section}:${seed}:${record?.attemptCount ?? 0}`;
+    // 曝光去重持久化：同學生同段同 seed 只記一次（切頁/重新整理/
+    // 另一分頁送出同步 record 都不重記）；題卡捲入視窗才算曝光，
+    // durationMs 自首次曝光起算（存 localStorage，重新整理不重置）。
+    const key = `${sessionCode}:${section}:${seed}`;
+    const storageKey = `carbon-quest-section-test-view-${key}`;
+    try {
+      const stored = localStorage.getItem(storageKey);
+      if (stored) {
+        const at = Number(stored);
+        if (Number.isFinite(at) && at > 0) viewedAtRef.current = at;
+        viewedKeyRef.current = key;
+        return;
+      }
+    } catch { /* 儲存不可用退回記憶體去重 */ }
     if (viewedKeyRef.current === key) return;
-    viewedKeyRef.current = key;
-    viewedAtRef.current = Date.now();
-    const aiModeInfo = getHintModeInfo();
-    logEvent('section_test_view', {
-      section,
-      seed,
-      questionIds: questions.map((q) => q.id),
-      isFirstAttempt: record === null,
-      attemptCount: (record?.attemptCount ?? 0) + 1,
-      aiMode: aiModeInfo.mode,
-      aiModeSource: aiModeInfo.source,
-      sessionCode,
-    });
+    const el = cardRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      observer.disconnect();
+      if (viewedKeyRef.current === key) return;
+      viewedKeyRef.current = key;
+      const now = Date.now();
+      viewedAtRef.current = now;
+      try { localStorage.setItem(storageKey, String(now)); } catch { /* 記憶體標記仍擋本分頁重複 */ }
+      const aiModeInfo = getHintModeInfo();
+      logEvent('section_test_view', {
+        section,
+        seed,
+        questionIds: questions.map((q) => q.id),
+        isFirstAttempt: record === null,
+        attemptCount: (record?.attemptCount ?? 0) + 1,
+        aiMode: aiModeInfo.mode,
+        aiModeSource: aiModeInfo.source,
+        sessionCode,
+      });
+    }, { threshold: 0.2 });
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [locked, submitted, sessionCode, section, seed, record, questions]);
 
   useEffect(() => {

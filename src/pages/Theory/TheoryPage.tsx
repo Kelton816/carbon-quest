@@ -227,7 +227,7 @@ export const TheoryPage: React.FC = () => {
           <div className="card">
             <h2 style={{ margin: '0 0 12px', fontSize: 20 }}>單元二：認識溫室效應（點擊元素查看說明）</h2>
             <div className="responsive-split">
-              <div className="theory-svg-scroll"><svg viewBox="0 0 600 240" style={{ width: '100%', background: 'linear-gradient(180deg, #dff0fb 0%, #eef7f2 100%)', borderRadius: 12, border: '1px solid var(--border)' }}>
+              <p className="theory-svg-hint">圖較寬時可左右滑動查看全圖。</p><div className="theory-svg-scroll"><svg viewBox="0 0 600 240" style={{ width: '100%', background: 'linear-gradient(180deg, #dff0fb 0%, #eef7f2 100%)', borderRadius: 12, border: '1px solid var(--border)' }}>
                 {/* Sun */}
                 <g onClick={() => setGhHotspot('sun')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setGhHotspot('sun'); } }} tabIndex={0} role="button" aria-label="太陽與太陽輻射" aria-pressed={ghHotspot === 'sun'} style={{ cursor: 'pointer' }}>
                   <circle cx="85" cy="68" r="36" fill="#fbbf24" stroke={ghHotspot === 'sun' ? '#b45309' : '#f59e0b'} strokeWidth={ghHotspot === 'sun' ? 4 : 2} />
@@ -916,7 +916,7 @@ export const TheoryPage: React.FC = () => {
             </p>
 
             <div className="responsive-split" style={{ gap: 16 }}>
-              <div className="theory-svg-scroll"><svg viewBox="0 0 580 250" style={{ width: '100%', background: '#f0f7f4', borderRadius: 12, border: '1px solid var(--border)' }}>
+              <p className="theory-svg-hint">圖較寬時可左右滑動查看全圖。</p><div className="theory-svg-scroll"><svg viewBox="0 0 580 250" style={{ width: '100%', background: '#f0f7f4', borderRadius: 12, border: '1px solid var(--border)' }}>
                 <rect x="20" y="20" width="540" height="210" rx="14" fill="#ffffff" stroke="#94b8a8" strokeDasharray="6 4" strokeWidth="2" />
                 <text x="36" y="42" fontSize="12" fill="#4b6155" fontWeight="700">點擊設施節點，辨識排放活動與 Scope</text>
                 {FACTORY_DIAG_NODES.map((n) => {

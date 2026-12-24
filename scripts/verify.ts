@@ -1967,7 +1967,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     const badFp = sanitizeSavedProgress(mkSaved15(
       { attempts: 5, lastSubmittedFingerprint: 'not-a-fingerprint' }, null));
     check('sanitizer attempts上限與提交紀錄',
-      clamped?.sceneStates.factory.entries[gen.id].attempts === 100 &&
+      clamped?.sceneStates.factory.entries[gen.id].attempts === 9999 &&
       noRecord?.sceneStates.factory.entries[gen.id].attempts === 0 &&
       (noRecord?.sceneStates.factory.entries[gen.id].feedback?.solutionSteps ?? []).length === 0 &&
       badFp?.sceneStates.factory.entries[gen.id].attempts === 0 &&
@@ -2889,16 +2889,29 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   // 6 燃燒甲烷不標非石化
   const all32 = ['src/data/emission_factors/factors.ts', 'src/data/scenarios/factoryScenario.ts',
     'src/data/scenarios/schoolScenario.ts', 'src/engine/calculations/calcEngine.ts',
-    'src/data/theory/theoryData.ts'].map(read32).join('\n');
+    'src/data/theory/theoryData.ts', 'src/data/emission_factors/gwp.ts'].map(read32).join('\n');
   check('32-6燃燒甲烷標示', !all32.includes('CH₄（非石化）') &&
     !all32.includes('固定與移動燃燒來源使用非石化') &&
-    all32.includes('不可把燃燒甲烷標成非石化來源'));
+    all32.includes('不可標成非石化來源'));
   // 7 手機 SVG/捲頂/下拉
   const css32 = read32('src/styles/index.css');
   check('32-7手機SVG捲頂下拉', css32.includes('.theory-svg-scroll') &&
     css32.includes('scroll-padding-top: 128px') && css32.includes('min-height: 44px') &&
     (theory32.match(/theory-svg-scroll/g) ?? []).length === 2);
   // 8 Worker 註解數字與程式一致（八種事件）
+  for (const sec of ['theory', 'factory', 'school'] as const) {
+    const qs = buildSectionTest(sec, SECTION_TEST_FIRST_SEEDS[sec]);
+    const pos = [0, 0, 0, 0];
+    let longest = 0;
+    for (const q of qs) {
+      pos[q.correctIndex] += 1;
+      const lens = q.options.map((o) => [...o].length);
+      if (lens[q.correctIndex] === Math.max(...lens) &&
+          lens.filter((x) => x === Math.max(...lens)).length === 1) longest += 1;
+    }
+    check(`32-4首次題組平衡-${sec}`, Math.max(...pos) <= Math.ceil(qs.length / 4) + 1 &&
+      longest <= Math.ceil(qs.length / 4) + 1, `pos=${pos.join('/')} longest=${longest}`);
+  }
   check('32-8 Worker註解數字', wk32.includes('八種事件') && !wk32.includes('六種事件'));
 }
 

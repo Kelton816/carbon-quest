@@ -19,7 +19,8 @@ submit 加 durationMs 作答時長；Worker 白名單/必填/一致性同步，R
 7 手機：理論 SVG 橫向捲動不縮字、scroll-padding/scroll-margin 避 sticky topbar、
 下拉 min-height 44px。
 8 Worker 註解數字修正（八種事件），教材版本 audit-fix2。
-驗證：verify 1204 項全過（新增第32節 10 項）、tsc、build 通過、密鑰掃描乾淨。
+複查再修：曝光 localStorage 去重＋捲入視窗才記、首次 seed 換平衡題組（位置/最長納入 verify）、gwp.ts 甲烷漏網、attempt 上限放寬不截合法卡關、SVG 滑動提示。
+驗證：verify 1207 項全過（新增第32節 13 項）、tsc、build 通過、密鑰掃描乾淨。
 
 ## 2026-12-24 審計 A–E 全修（收集仍 OFF、AI API 未測、架構/UI/玩法未大改）
 A 洩答：理論單位示範改 12,500kWh×0.500 示範係數不洩工廠電題；placeholder 中性；

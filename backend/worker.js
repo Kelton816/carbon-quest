@@ -165,7 +165,8 @@ function serializeEventPayload(e) {
       "attemptLevel", "score", "total", "firstScore", "isFirstSubmission",
       "submissionCount", "attemptCount", "completedCount", "hintSource",
       "fallbackReason", "sawWaitingFixed", "waitedMs", "isIncluded",
-      "aiMode", "aiModeSource", "materialVersion", "seed"]) {
+      "aiMode", "aiModeSource", "materialVersion", "seed", "durationMs",
+      "exclusionCorrect", "exclusionTotal"]) {
     if (e[field] !== undefined && (typeof e[field] !== "object" || e[field] === null)) {
       structural[field] = typeof e[field] === "string" ? e[field].slice(0, 64) : e[field];
     }
@@ -289,7 +290,7 @@ function sanitizeEvent(e) {
       clean.passed = e.passed;
     }
     if (e.attempt !== undefined) {
-      const attempt = cleanEventInt(e.attempt, 0, 100);
+      const attempt = cleanEventInt(e.attempt, 0, 100000);
       if (attempt === undefined) return null;
       clean.attempt = attempt;
     }
@@ -337,7 +338,7 @@ function sanitizeEvent(e) {
   } else if (e.type === "ai_hint") {
     if (!scene() || !sourceId()) return null;
     if (e.attemptLevel !== undefined) {
-      const attemptLevel = cleanEventInt(e.attemptLevel, 0, 100);
+      const attemptLevel = cleanEventInt(e.attemptLevel, 0, 100000);
       if (attemptLevel === undefined) return null;
       clean.attemptLevel = attemptLevel;
     }
@@ -371,7 +372,7 @@ function sanitizeEvent(e) {
     if (!aiModeFields()) return null;
   } else if (e.type === "scope3_assessment_submit") {
     if (!scene()) return null;
-    for (const [field, max] of [["score", 15], ["total", 15], ["firstScore", 15], ["submissionCount", 100]]) {
+    for (const [field, max] of [["score", 15], ["total", 15], ["firstScore", 15], ["submissionCount", 100000]]) {
       if (e[field] === undefined) continue;
       const value = cleanEventInt(e[field], 0, max);
       if (value === undefined) return null;

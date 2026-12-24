@@ -16,7 +16,7 @@ export const GWP_TABLE_AR5: GwpEntry[] = [
   {
     id: 'gwp_ch4_nonfossil',
     code: 'CH4',
-    nameZh: '甲烷（非石化來源）',
+    nameZh: '甲烷（燃燒／非石化來源）',
     formula: 'CH₄',
     gwpAR5: 28,
     version: 'IPCC AR5',
@@ -24,7 +24,7 @@ export const GWP_TABLE_AR5: GwpEntry[] = [
     methaneType: '非石化甲烷',
     sourceId: 'ipcc_ar5_gwp',
     status: '已核實',
-    notes: '適用於固定源與移動源之燃料燃燒，以及生物來源排放。',
+    notes: '燃燒產生的甲烷與生物來源甲烷採 GWP=28；化石燃料逸散甲烷為石化來源 GWP=30，判準是燃燒/逸散與碳來源，不可混用。',
   },
   {
     id: 'gwp_ch4_fossil',
