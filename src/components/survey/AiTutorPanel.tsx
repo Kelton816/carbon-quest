@@ -53,18 +53,18 @@ export const AiTutorPanel: React.FC<Props> = ({ sceneId, source }) => {
         {passed
           ? '已通過，不需再問'
           : mine?.loading
-          ? '思考中…'
+          ? (mine.aiPending ? 'AI 助教等待中…' : '思考中…')
           : mine && mine.label === 'AI 助教' && mine.text
             ? '同一答案已回覆，再問一次（會再扣 1 次）'
             : issueCount > 0 ? `針對這 ${issueCount} 項問${aiOn ? ' AI 助教' : '提示'}` : `問${aiOn ? ' AI 助教' : '提示'}`}
       </button>
-      {mine && !mine.loading && mine.text && (
+      {mine && mine.text && (
         <div className="ai-tutor-reply" aria-live="polite">
           <strong>{mine.label}：</strong>
           <div style={{ whiteSpace: 'pre-line' }}>{mine.text}</div>
         </div>
       )}
-      {mine?.loading && <div className="ai-tutor-reply" aria-live="polite">助教思考中…</div>}
+      {mine?.loading && !mine.text && <div className="ai-tutor-reply" aria-live="polite">助教思考中…</div>}
     </section>
   );
 };

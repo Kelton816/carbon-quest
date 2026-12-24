@@ -79,7 +79,13 @@ export interface SavedProgress {
   savedAt?: number;
   /** 寫入的分頁識別：忽略自己寫的 storage 事件。 */
   tabId?: string;
+  /** 進度所屬學生的匿名代碼：載入/雙分頁採用只認同代碼，
+   * 舊版存檔無此欄位視為無主，不採用（不串人）。 */
+  sessionCode?: string;
 }
+
+/** 與 eventLogger SESSION_CODE_PATTERN 同步（避免循環 import）。 */
+const SAVED_SESSION_CODE_PATTERN = /^S-(UNKNOWN|[A-Z0-9]{4,12})$/;
 
 export function createEmptyTheoryState(): TheoryMemoryState {
   return {
@@ -558,5 +564,8 @@ export function sanitizeSavedProgress(raw: unknown): SavedProgress | null {
     scope3Submissions: { factory: factory.scope3Submission, school: school.scope3Submission },
     savedAt: cleanFiniteNumber(raw.savedAt) ?? undefined,
     tabId: typeof raw.tabId === 'string' ? raw.tabId.slice(0, 64) : undefined,
+    sessionCode: typeof raw.sessionCode === 'string' &&
+        SAVED_SESSION_CODE_PATTERN.test(raw.sessionCode)
+      ? raw.sessionCode : undefined,
   };
 }

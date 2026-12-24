@@ -19,7 +19,7 @@ import {
   UNIT_PRACTICE,
 } from '../../data/theory/theoryData';
 import { ScopeType } from '../../types';
-import { SectionTest } from '../../components/SectionTest';
+import { SectionTest } from '../../components/survey/SectionTest';
 
 const GH_HOTSPOTS = [
   {

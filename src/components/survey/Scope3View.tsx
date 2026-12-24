@@ -1,7 +1,7 @@
 import React from 'react';
 import { AlertCircle, CheckCircle2, FileText, Info } from 'lucide-react';
 import { useGame } from '../../contexts/GameContext';
-import { SCOPE3_APPLICABILITY_PRINCIPLE, SCOPE3_CATEGORIES } from '../../data/theory/theoryData';
+import { SCOPE3_APPLICABILITY_PRINCIPLE, SCOPE3_CATEGORIES, SCOPE3_SCENE_FACTS } from '../../data/theory/theoryData';
 import { SceneId } from '../../types';
 import { isEntryPassed } from '../../engine/inventoryAudit/inventoryAuditor';
 import { scoreScope3Assessments } from '../../engine/validation/exclusionScoring';
@@ -116,8 +116,9 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
           GHG Protocol Scope 3（範疇三）完整 15 類別適用性檢核（{sceneId === 'factory' ? '精密製造股份有限公司' : '國立X大學'}）
         </h3>
         <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)' }}>
-          依據組織實際活動與邊界區分「適用 / 不適用 / 尚待判斷」：{SCOPE3_APPLICABILITY_PRINCIPLE}
+          請先閱讀每一類的「場景資料」，再依據組織實際活動與邊界區分「適用 / 不適用 / 尚待判斷」：{SCOPE3_APPLICABILITY_PRINCIPLE}
           全部判斷完按「送出適用性判斷」後才會顯示每一類對錯（不直接給正確判定）；首次送出成績會被記錄，送出後若修改答案，必須重新送出才會再顯示對錯。
+          排除判斷也計分：15 類逐類判分，判「不適用」判對才得分；該適用卻判不適用（亂排除）會扣分，不能全部判不適用拿分。
           資本財（GHG Protocol 類別 2）於購置年度全額認列，不依使用年限折舊攤提。
         </p>
         {submission.firstScore !== null && (
@@ -126,7 +127,7 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
             {assessmentsSubmitted && submission.lastScore !== null ? `・本次送出：${submission.lastScore} / 15` : ''}
             {assessmentsSubmitted ? (() => {
               const s = scoreScope3Assessments(sceneId, sceneStates[sceneId].selectedScope3Assessments);
-              return `・排除判斷：${s.exclusionCorrect} / ${s.exclusionTotal} 類判對${s.wrongExclusions.length > 0 ? `（亂排除 ${s.wrongExclusions.length} 類已扣分）` : ''}・F1 ${s.f1.toFixed(2)}`;
+              return `・排除判斷 ${s.exclusionCorrect}/${s.exclusionTotal} 類正確・亂排除 ${s.wrongExclusions.length} 類（該適用判不適用，已扣分）・F1 ${s.f1.toFixed(2)}`;
             })() : ''}
             {submission.needsResubmit ? '・已修改答案，請重新送出' : ''}
           </p>
@@ -139,6 +140,7 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
               <tr>
                 <th>類別</th>
                 <th>名稱</th>
+                <th>場景資料</th>
                 <th>您的判斷</th>
                 {assessmentsSubmitted && <th>結果</th>}
                 {assessmentsSubmitted && <th>說明</th>}
@@ -156,6 +158,11 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
                     <td>
                       <strong>{cat.nameZh}</strong>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{cat.nameEn}</div>
+                    </td>
+                    <td style={{ fontSize: 13, lineHeight: 1.6 }}>
+                      {sceneId === 'factory'
+                        ? SCOPE3_SCENE_FACTS[cat.number]?.factory
+                        : SCOPE3_SCENE_FACTS[cat.number]?.school}
                     </td>
                     <td>
                       <select

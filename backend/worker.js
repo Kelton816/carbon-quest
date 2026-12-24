@@ -162,6 +162,7 @@ function serializeEventPayload(e) {
     type: String(e.type || "unknown").slice(0, 64),
     at: typeof e.at === "string" ? e.at.slice(0, 64) : null,
     eventId: typeof e.eventId === "string" ? e.eventId.slice(0, 64) : null,
+    sessionCode: typeof e.sessionCode === "string" ? e.sessionCode.slice(0, 32) : null,
     truncated: true,
     originalLength: raw.length,
     payloadPreview: raw.slice(0, 3400),
@@ -210,6 +211,15 @@ function cleanEventString(value, maxLength) {
 function cleanEventInt(value, min, max) {
   return Number.isInteger(value) && value >= min && value <= max ? value : undefined;
 }
+// 學生數字輸入欄位（活動數據/通勤/答案）：原樣字串保留錯誤格式供
+// 研究分析，但型別嚴格——非字串、空字串、超長、控制字元整筆跳過。
+function cleanEventNumericInput(value) {
+  return typeof value === "string" && value.length >= 1 && value.length <= 64 &&
+    !/[\u0000-\u001f\u007f]/.test(value) ? value : undefined;
+}
+const EVENT_SOURCE_CATEGORIES = new Set([
+  "固定燃燒", "移動燃燒", "製程排放", "逸散排放", "外購電力", "外購蒸汽", "價值鏈排放",
+]);
 function sanitizeEvent(e) {
   if (!e || typeof e !== "object" || Array.isArray(e) || !EVENT_TYPES.has(e.type)) return null;
   const clean = { type: e.type };
@@ -221,6 +231,24 @@ function sanitizeEvent(e) {
     if (typeof e.eventId !== "string") return null;
     clean.eventId = e.eventId.slice(0, 64);
   }
+  // 每筆事件綁定的代碼：有帶就嚴格驗格式，入庫以事件代碼為準
+  // （見 handleEvents）；沒帶的舊佇列事件以 batch 代碼記錄。
+  if (e.sessionCode !== undefined) {
+    if (typeof e.sessionCode !== "string" || !SESSION_CODE_PATTERN.test(e.sessionCode)) return null;
+    clean.sessionCode = e.sessionCode;
+  }
+  // aiMode/aiModeSource 全事件通用（實驗分組分析）：列舉嚴格驗證。
+  const aiModeFields = () => {
+    if (e.aiMode !== undefined) {
+      if (e.aiMode !== "on" && e.aiMode !== "off") return false;
+      clean.aiMode = e.aiMode;
+    }
+    if (e.aiModeSource !== undefined) {
+      if (!["url", "setting", "default"].includes(e.aiModeSource)) return false;
+      clean.aiModeSource = e.aiModeSource;
+    }
+    return true;
+  };
   const scene = () => {
     if (e.scene === undefined) return true;
     if (e.scene !== "factory" && e.scene !== "school") return false;
@@ -268,6 +296,19 @@ function sanitizeEvent(e) {
           (typeof e.selectedFactorId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(e.selectedFactorId))) return null;
       clean.selectedFactorId = e.selectedFactorId;
     }
+    if (e.selectedSourceCategory !== undefined) {
+      if (e.selectedSourceCategory !== null &&
+          !EVENT_SOURCE_CATEGORIES.has(e.selectedSourceCategory)) return null;
+      clean.selectedSourceCategory = e.selectedSourceCategory;
+    }
+    for (const field of ["activityInput", "commuteHeadcountInput",
+        "commuteOneWayKmInput", "commuteDaysPerYearInput",
+        "commuteVehicleCountInput", "answerInput"]) {
+      if (e[field] === undefined) continue;
+      if (e[field] !== null && cleanEventNumericInput(e[field]) === undefined) return null;
+      clean[field] = e[field];
+    }
+    if (!aiModeFields()) return null;
   } else if (e.type === "ai_hint") {
     if (!scene() || !sourceId()) return null;
     if (e.attemptLevel !== undefined) {
@@ -288,14 +329,7 @@ function sanitizeEvent(e) {
       if (e[field] !== null && cleanEventString(e[field], 64) === undefined) return null;
       clean[field] = e[field];
     }
-    if (e.aiMode !== undefined) {
-      if (e.aiMode !== "on" && e.aiMode !== "off") return null;
-      clean.aiMode = e.aiMode;
-    }
-    if (e.aiModeSource !== undefined) {
-      if (!["url", "setting", "default"].includes(e.aiModeSource)) return null;
-      clean.aiModeSource = e.aiModeSource;
-    }
+    if (!aiModeFields()) return null;
   } else if (e.type === "scope3_assessment_submit") {
     if (!scene()) return null;
     for (const [field, max] of [["score", 15], ["total", 15], ["firstScore", 15], ["submissionCount", 100]]) {
@@ -340,6 +374,7 @@ function sanitizeEvent(e) {
       if (Object.keys(e.assessments).length !== Object.keys(assessments).length) return null;
       clean.assessments = assessments;
     }
+    if (!aiModeFields()) return null;
   } else if (e.type === "full_audit") {
     if (!scene()) return null;
     if (e.passed !== undefined) {
@@ -352,6 +387,7 @@ function sanitizeEvent(e) {
       if (value === undefined) return null;
       clean[field] = value;
     }
+    if (!aiModeFields()) return null;
   } else if (e.type === "scene_reset") {
     if (!scene()) return null;
     if (e.preservedFirstScore !== undefined) {
@@ -364,6 +400,7 @@ function sanitizeEvent(e) {
       if (value === undefined) return null;
       clean.submissionCount = value;
     }
+    if (!aiModeFields()) return null;
   } else if (e.type === "section_test_submit") {
     // 每段後測試（理論/工廠/學校）：段別列舉、分數與次數整數、
     // 抽到的題目 id 清單（上限 20、每項字串 <=64）。
@@ -386,6 +423,22 @@ function sanitizeEvent(e) {
           !e.questionIds.every((v) => cleanEventString(v, 64) !== undefined)) return null;
       clean.questionIds = [...e.questionIds];
     }
+    // 逐題作答（questionId -> 選項 index 0-3）與題組 seed：
+    // 首次固定題組/再測隨機題組可由 seed 重現，answers 供逐題分析。
+    if (e.answers !== undefined) {
+      if (!e.answers || typeof e.answers !== "object" || Array.isArray(e.answers)) return null;
+      const entries = Object.entries(e.answers);
+      if (entries.length > 20 ||
+          !entries.every(([k, v]) => /^[A-Za-z0-9_-]{1,64}$/.test(k) &&
+            cleanEventInt(v, 0, 3) !== undefined)) return null;
+      clean.answers = Object.fromEntries(entries);
+    }
+    if (e.seed !== undefined) {
+      const seed = cleanEventInt(e.seed, 0, 2147483647);
+      if (seed === undefined) return null;
+      clean.seed = seed;
+    }
+    if (!aiModeFields()) return null;
   }
   return clean;
 }
@@ -417,7 +470,11 @@ async function handleEvents(request, env) {
   // 超過 500 筆的丟棄要計入 skipped 回報，不可無聲遺失研究事件；
   // 非物件/型別不在白名單/欄位不合格的事件逐筆跳過，同樣計入 skipped。
   const overflowSkipped = data.events.length - events.length;
-  const validEvents = events.map(sanitizeEvent).filter((e) => e !== null);
+  // 逐筆以事件綁定的代碼為準：事件代碼與 batch 不同時仍以事件
+  // 代碼入庫（前端依代碼分組送，batch 代碼只是本批標籤）；舊佇列
+  // 無代碼事件以 batch 代碼記錄並寫回 payload，分析時不缺代碼。
+  const validEvents = events.map(sanitizeEvent).filter((e) => e !== null)
+    .map((e) => ({ ...e, sessionCode: e.sessionCode ?? sessionCode }));
   const skipped = overflowSkipped + (events.length - validEvents.length);
   if (validEvents.length === 0) return json({ ok: false, error: "no valid events", skipped }, 400);
   let inserted = validEvents.length;
@@ -436,9 +493,10 @@ async function handleEvents(request, env) {
     const now = new Date().toISOString();
     const results = await env.DB.batch(validEvents.map((e) => {
       const payload = serializeEventPayload(e);
+      const eventSessionCode = e.sessionCode;
       return e.eventId
-        ? dedupeStmt.bind(sessionCode, e.type, payload, now, sessionCode, e.eventId)
-        : stmt.bind(sessionCode, e.type, payload, now);
+        ? dedupeStmt.bind(eventSessionCode, e.type, payload, now, eventSessionCode, e.eventId)
+        : stmt.bind(eventSessionCode, e.type, payload, now);
     }));
     if (Array.isArray(results) && results.every((r) => r && r.meta && Number.isFinite(r.meta.changes))) {
       inserted = results.reduce((sum, r) => sum + r.meta.changes, 0);

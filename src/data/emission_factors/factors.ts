@@ -2,7 +2,13 @@ import { EmissionFactorRecord } from '../../types';
 
 // 說明：
 // 1. 114年度（2025年）電力排碳係數為經濟部能源署 2026-06-02 正式公告。
-// 2. 燃料熱值與單位熱值係數依據環境部排放係數表與114年低位熱值整理。
+// 2. 燃料低位熱值（NCV）依據環境部事業溫室氣體排放量資訊平台 114年度
+//    車用汽油、柴油、液化石油氣及天然氣之熱值（2026-02-10 公布，
+//    來源登記 moenv_fuel_heat_114）：汽油 7,586 kcal/L、柴油 8,636 kcal/L、
+//    天然氣 NG1 8,067 kcal/m3、LPG 5,993 kcal/L 或 10,972 kcal/kg；
+//    單位熱值係數（kg/TJ）依據環境部排放係數表 6.0.4。天然氣、柴油
+//    （固定/移動）與車用汽油四個燃料係數已核實（2026-12-24 核對）；
+//    LPG 簡化係數仍為教學示例。
 // 3. Scope 3 運輸、廢棄物、原物料、通勤等因實務依產品/處理廠/車型而異，明確標記為「教學示例」或「待核實」，絕不冒充官方單一係數。
 // 4. 年份/狀態標示一致化：applicableYear 一律寫「西元年（民國年）」或「教學示例（無適用年份）」／
 //    「現行適用（無單一年份）」；status 一律為「已核實／待核實／教學示例」三種之一，
@@ -89,9 +95,9 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     value: 1.8966, // 教學換算參考顯示：8067 kcal/m3 * 4.1868e-9 TJ/kcal * (56100 + 1*28 + 0.1*265)
     unit: 'kgCO2e/m3',
     applicableYear: '2025（民國114年）',
-    announcementDate: '2024-02-05',
-    effectiveDate: '2024-02-05',
-    version: '114年NCV + 6.0.4係數參考',
+    announcementDate: '2026-02-10',
+    effectiveDate: '2026-02-10',
+    version: '114年度熱值（2026-02-10公布）+ 排放係數表6.0.4單位熱值係數',
     gasType: 'CO2/CH4/N2O',
     gwpVersion: 'IPCC AR5',
     ncv: 8067,
@@ -100,11 +106,11 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     ch4FactorKgTJ: 1,
     n2oFactorKgTJ: 0.1,
     calculationMethod: '排放係數法',
-    sourceId: 'moenv_ef_table',
-    sourceName: '環境部排放係數表 & 114年天然氣低位熱值參考',
-    sourceUrl: 'https://ghgregistry.moenv.gov.tw/EPA_GHG/GuideAndCalculation/GuideAndCalculation_02.aspx',
-    lastChecked: '2026-12-19',
-    status: '待核實',
+    sourceId: 'moenv_fuel_heat_114',
+    sourceName: '環境部事業溫室氣體排放量資訊平台114年度車用汽油、柴油、液化石油氣及天然氣之熱值（2026-02-10公布）；單位熱值係數依環境部排放係數表6.0.4',
+    sourceUrl: 'https://ghgregistry.moenv.gov.tw/epa_ghg/News/NewsList.aspx?Type_ID=1',
+    lastChecked: '2026-12-24',
+    status: '已核實',
     applicableScopes: ['Scope 1'],
     note: '公式：計算排放量 (kgCO₂e) = 體積 (m³) × 低位熱值 (8,067 kcal/m³) × 4.1868×10⁻⁹ TJ/kcal × [56,100 kg/TJ × 1 (GWP) + 1 kg/TJ × 28 (GWP) + 0.1 kg/TJ × 265 (GWP)]。1 m³ ≈ 1.8966 kgCO₂e。CH₄（固定燃燒）= 非石化甲烷 (GWP = 28)。',
   },
@@ -116,9 +122,9 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     value: 2.6880, // 8636 * 4.1868e-9 * (74100 + 3*28 + 0.6*265) ≈ 2.6880 (fixed combustion)
     unit: 'kgCO2e/L',
     applicableYear: '2025（民國114年）',
-    announcementDate: '2024-02-05',
-    effectiveDate: '2024-02-05',
-    version: '114年NCV + 6.0.4係數參考',
+    announcementDate: '2026-02-10',
+    effectiveDate: '2026-02-10',
+    version: '114年度熱值（2026-02-10公布）+ 排放係數表6.0.4單位熱值係數',
     gasType: 'CO2/CH4/N2O',
     gwpVersion: 'IPCC AR5',
     ncv: 8636,
@@ -127,11 +133,11 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     ch4FactorKgTJ: 3,
     n2oFactorKgTJ: 0.6,
     calculationMethod: '排放係數法',
-    sourceId: 'moenv_ef_table',
-    sourceName: '環境部排放係數表 & 114年柴油低位熱值參考',
-    sourceUrl: 'https://ghgregistry.moenv.gov.tw/EPA_GHG/GuideAndCalculation/GuideAndCalculation_02.aspx',
-    lastChecked: '2026-12-19',
-    status: '待核實',
+    sourceId: 'moenv_fuel_heat_114',
+    sourceName: '環境部事業溫室氣體排放量資訊平台114年度車用汽油、柴油、液化石油氣及天然氣之熱值（2026-02-10公布）；單位熱值係數依環境部排放係數表6.0.4',
+    sourceUrl: 'https://ghgregistry.moenv.gov.tw/epa_ghg/News/NewsList.aspx?Type_ID=1',
+    lastChecked: '2026-12-24',
+    status: '已核實',
     applicableScopes: ['Scope 1'],
     note: '公式：計算排放量 (kgCO₂e) = 體積 (L) × 8,636 kcal/L × 4.1868×10⁻⁹ TJ/kcal × [74,100 kg/TJ × 1 (GWP) + 3 kg/TJ × 28 (GWP) + 0.6 kg/TJ × 265 (GWP)]，每 1 L ≈ 2.6880 kgCO₂e/L（固定燃燒 CH₄ = 3 kg/TJ、N₂O = 0.6 kg/TJ，與移動燃燒不同）。',
   },
@@ -143,9 +149,9 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     value: 2.7206, // 8636 * 4.1868e-9 * (74100 + 3.9*28 + 3.9*265)
     unit: 'kgCO2e/L',
     applicableYear: '2025（民國114年）',
-    announcementDate: '2024-02-05',
-    effectiveDate: '2024-02-05',
-    version: '114年NCV + 6.0.4係數參考',
+    announcementDate: '2026-02-10',
+    effectiveDate: '2026-02-10',
+    version: '114年度熱值（2026-02-10公布）+ 排放係數表6.0.4單位熱值係數',
     gasType: 'CO2/CH4/N2O',
     gwpVersion: 'IPCC AR5',
     ncv: 8636,
@@ -154,11 +160,11 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     ch4FactorKgTJ: 3.9,
     n2oFactorKgTJ: 3.9,
     calculationMethod: '排放係數法',
-    sourceId: 'moenv_ef_table',
-    sourceName: '環境部排放係數表 & 114年柴油低位熱值參考',
-    sourceUrl: 'https://ghgregistry.moenv.gov.tw/EPA_GHG/GuideAndCalculation/GuideAndCalculation_02.aspx',
-    lastChecked: '2026-12-19',
-    status: '待核實',
+    sourceId: 'moenv_fuel_heat_114',
+    sourceName: '環境部事業溫室氣體排放量資訊平台114年度車用汽油、柴油、液化石油氣及天然氣之熱值（2026-02-10公布）；單位熱值係數依環境部排放係數表6.0.4',
+    sourceUrl: 'https://ghgregistry.moenv.gov.tw/epa_ghg/News/NewsList.aspx?Type_ID=1',
+    lastChecked: '2026-12-24',
+    status: '已核實',
     applicableScopes: ['Scope 1'],
     note: '公式：計算排放量 (kgCO₂e) = 體積 (L) × 8,636 kcal/L × 4.1868×10⁻⁹ TJ/kcal × [74,100 kg/TJ × 1 (GWP) + 3.9 kg/TJ × 28 (GWP) + 3.9 kg/TJ × 265 (GWP)]，每 1 L ≈ 2.7206 kgCO₂e/L（移動燃燒 CH₄ = 3.9 kg/TJ、N₂O = 3.9 kg/TJ，與固定燃燒不同）。',
   },
@@ -170,9 +176,9 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     value: 2.2573, // 7586 * 4.1868e-9 * (69300 + 33*28 + 3.2*265)
     unit: 'kgCO2e/L',
     applicableYear: '2025（民國114年）',
-    announcementDate: '2024-02-05',
-    effectiveDate: '2024-02-05',
-    version: '114年NCV + 6.0.4係數參考',
+    announcementDate: '2026-02-10',
+    effectiveDate: '2026-02-10',
+    version: '114年度熱值（2026-02-10公布）+ 排放係數表6.0.4單位熱值係數',
     gasType: 'CO2/CH4/N2O',
     gwpVersion: 'IPCC AR5',
     ncv: 7586,
@@ -181,11 +187,11 @@ export const EMISSION_FACTORS: EmissionFactorRecord[] = [
     ch4FactorKgTJ: 33,
     n2oFactorKgTJ: 3.2,
     calculationMethod: '排放係數法',
-    sourceId: 'moenv_ef_table',
-    sourceName: '環境部排放係數表 & 114年汽油低位熱值參考',
-    sourceUrl: 'https://ghgregistry.moenv.gov.tw/EPA_GHG/GuideAndCalculation/GuideAndCalculation_02.aspx',
-    lastChecked: '2026-12-19',
-    status: '待核實',
+    sourceId: 'moenv_fuel_heat_114',
+    sourceName: '環境部事業溫室氣體排放量資訊平台114年度車用汽油、柴油、液化石油氣及天然氣之熱值（2026-02-10公布）；單位熱值係數依環境部排放係數表6.0.4',
+    sourceUrl: 'https://ghgregistry.moenv.gov.tw/epa_ghg/News/NewsList.aspx?Type_ID=1',
+    lastChecked: '2026-12-24',
+    status: '已核實',
     applicableScopes: ['Scope 1', 'Scope 3'],
     note: '公式：計算排放量 (kgCO₂e) = 體積 (L) × 7,586 kcal/L × 4.1868×10⁻⁹ TJ/kcal × [69,300 kg/TJ × 1 (GWP) + 33 kg/TJ × 28 (GWP) + 3.2 kg/TJ × 265 (GWP)]，每 1 L ≈ 2.2573 kgCO₂e/L。實際車輛可依控制技術（氧化觸媒等）調整。',
   },

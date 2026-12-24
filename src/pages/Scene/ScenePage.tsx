@@ -11,7 +11,7 @@ import { CommuteView } from '../../components/survey/CommuteView';
 import { Scope3View } from '../../components/survey/Scope3View';
 import { InventoryView } from '../../components/inventory/InventoryView';
 import { ResultsView } from '../Results/ResultsView';
-import { SectionTest } from '../../components/SectionTest';
+import { SectionTest } from '../../components/survey/SectionTest';
 import { PageRoute, SceneId } from '../../types';
 import { isEntryPassed } from '../../engine/inventoryAudit/inventoryAuditor';
 import { formatUnitLabel } from '../../engine/unitConversion/unitConverter';
@@ -124,6 +124,12 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
     inventory: Boolean(state.inventoryAudit),
     results: Boolean(state.inventoryAudit?.passed),
   };
+  // 段後測試 gating：本場景全部項目通過＋Scope 3 適用性已送出
+  // （改了未重新送出不算）才解鎖，未完成盤查不能先測。
+  const passedSourceCount = sources.filter((source) => isEntryPassed(source, state.entries[source.id])).length;
+  const scope3Submitted = scope3Submission.submitted && !scope3Submission.needsResubmit;
+  const sectionTestLocked = !(passedSourceCount === sources.length && scope3Submitted);
+  const sectionTestLockReason = `完成本場景全部 ${sources.length} 項盤查（目前通過 ${passedSourceCount} / ${sources.length} 項）並送出 Scope 3 適用性判斷（目前${scope3Submitted ? '已送出' : '尚未送出，或改了判斷未重新送出'}）後，才能作答段後測試；未完成盤查不能先測。`;
   const completedSteps = doneAreas + (docsComplete ? 1 : 0) + (commuteComplete ? 1 : 0) + (state.inventoryAudit?.passed ? 1 : 0);
   const totalSteps = areaStatus.filter((item) => !item.empty).length + 3;
 
@@ -220,7 +226,7 @@ export const ScenePage: React.FC<Props> = ({ sceneId }) => {
       {activeTab === 'scope3' && <div className="workflow-panel"><div className="phase-intro"><h3>第二階段・單據判讀</h3><p>先從組織活動與憑證識別價值鏈排放，再判斷 GHG Protocol Scope 3（範疇三）類別；完整 15 類適用性需逐項記錄。</p><span className="badge badge-muted">單據 {docSources.filter((source) => isEntryPassed(source, state.entries[source.id])).length}/{docSources.length} ・ 類別判斷 {SCOPE3_CATEGORIES.filter((c) => state.selectedScope3Assessments[c.number]).length}/15{scope3Submission.submitted && scope3Submission.lastScore !== null ? ` ・ 已送出分數 ${scope3Submission.lastScore}/15` : ''}</span></div><Scope3View sceneId={sceneId} /></div>}
       {activeTab === 'commute' && <div className="workflow-panel"><div className="phase-intro"><h3>第三階段・通勤調查</h3><p>依模擬問卷記錄人數、單程距離和年度通勤天數，系統計算延人公里並即時計算排放。</p><span className="badge badge-muted">已完成 {commuteSources.filter((source) => isEntryPassed(source, state.entries[source.id])).length}/{commuteSources.length} 項</span></div><CommuteView sceneId={sceneId} /></div>}
       {activeTab === 'inventory' && <div className="workflow-panel"><div className="phase-intro"><h3>第四階段・完整性檢查</h3><p>檢查區域調查、15 類 Scope 3 評估和通勤紀錄，找出未辨識或未通過的項目。</p><button type="button" className="btn btn-primary" onClick={() => runFullAudit(sceneId)}><ClipboardCheck size={15} />執行整本清冊檢查</button></div><InventoryView sceneId={sceneId} onGoToResults={() => setStage('results')} /></div>}
-      {activeTab === 'results' && <div className="workflow-panel"><div className="phase-intro"><h3>第五階段・成果與圖表</h3><p>成果僅以系統計算並通過檢查的紀錄彙總。</p></div><ResultsView sceneId={sceneId} /><SectionTest section={sceneId} /></div>}
+      {activeTab === 'results' && <div className="workflow-panel"><div className="phase-intro"><h3>第五階段・成果與圖表</h3><p>成果僅以系統計算並通過檢查的紀錄彙總。</p></div><ResultsView sceneId={sceneId} /><SectionTest key={sceneId} section={sceneId} locked={sectionTestLocked} lockReason={sectionTestLockReason} /></div>}
 
       {/* 階段／區域完成後給明確的下一步，不必自己找上方流程列 */}
       {activeTab === 'area' && (areaStatus[currentAreaIndex].done || areaStatus[currentAreaIndex].empty) && (() => {

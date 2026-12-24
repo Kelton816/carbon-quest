@@ -13,6 +13,12 @@
  * （預期 Scope、正確係數、標準排放量）。觀察重點與檢查訊息
  * 已改為只提示「看哪裡」、不給結論，送出前逐字檢查過。
  * API key 只存在後端代理（Cloudflare Worker secret），前端不持有。
+ *
+ * 等待體驗：AI 若未在 10 秒（soft timeout）內成功，先回固定提示並
+ * 標明「AI助教等待中，先給固定提示」，但不中止背景請求；背景以同一
+ * 冪等鍵續查（含 429 排隊重試與逾時續查），晚到結果經
+ * options.onLateAiResult 交回上層更新畫面。成功才扣次、失敗不扣，
+ * soft timeout 本身不扣次、也不另發新請求，所以不會重複扣次。
  */
 
 import { getSessionCode } from './eventLogger';
@@ -67,7 +73,17 @@ export interface HintResult {
   label: string;
   model?: string;
   promptVersion?: string;
+  /**
+   * true 表示這是 soft timeout 先給的固定提示，背景 AI 請求仍在進行，
+   * 之後會經 options.onLateAiResult 回報晚到的最終結果；上層應保留
+   * 「進行中」防重複按（避免背景成功扣次後又重問再扣一次），收到
+   * callback 後才解除。最終結果（即時或晚到）不帶此欄位。
+   */
+  aiPending?: boolean;
 }
+
+/** AI soft timeout：等超過這個時間先給固定提示，背景續查（預設 10 秒）。 */
+export const AI_HINT_SOFT_TIMEOUT_MS = 10000;
 
 /** AI 模式 localStorage key（設定頁跨分頁同步監聽用）。 */
 export const AI_MODE_STORAGE_KEY = 'carbon-quest-ai-mode';
@@ -120,10 +136,6 @@ export function setHintMode(mode: HintMode): void {
 const AI_HINT_ENDPOINT =
   'https://carbon-quest-events.1011139867aa.workers.dev/ai-hint';
 
-/**
- * 向目前模式要提示。AI 失敗或逾時退回固定提示，
- * 並如實標示來源，不把固定提示冒充 AI 助教。
- */
 /** 今日 AI 次數用完：明示並改給正常固定提示（不冒充 AI）。 */
 function quotaExhaustedResult(context: HintContext): HintResult {
   return {
@@ -162,25 +174,118 @@ export interface RequestHintOptions {
   timeoutRetries?: number;
   /** 續查前等候（預設 5 秒級距）；測試可縮短。 */
   retryWaitMs?: number;
+  /**
+   * Soft timeout（預設 10 秒）：AI 未在此時間內成功就先回固定提示
+   * （label「AI助教等待中，先給固定提示」、aiPending=true），背景
+   * 請求不中止、繼續以同一冪等鍵排隊/續查。測試可縮短（如 10）。
+   * 設為 0 表示立刻先給固定提示；負數/非有限值視同預設。
+   * 本地 quota 已用完與 fixed 模式不受此影響，仍即時回固定提示。
+   */
+  softTimeoutMs?: number;
+  /**
+   * Soft timeout 先回固定提示後，背景請求的最終結果經此 callback
+   * 回報（恰好一次）：AI 成功時 source='ai'，上層據此把畫面換成
+   * AI 助教回覆；若背景最終是上限/失敗的固定提示（source='fixed'），
+   * 也會回報，讓上層能換上正確標示並解除「進行中」防重複按，
+   * 不會卡在等待狀態。AI 在 soft timeout 前完成時不呼叫此 callback
+   * （結果直接由 requestHint 回傳）。callback 拋錯會被吞掉，
+   * 不影響背景請求與扣次。
+   */
+  onLateAiResult?: (result: HintResult) => void;
 }
 
+/** Soft timeout 先給的固定提示：明示 AI 還在等，不冒充 AI 回覆。 */
+function waitingFixedResult(context: HintContext): HintResult {
+  return {
+    text: `AI助教等待中，先給固定提示：\n${context.fixedHint}`,
+    source: 'fixed',
+    label: 'AI助教等待中，先給固定提示',
+    aiPending: true,
+  };
+}
+
+/**
+ * 向目前模式要提示。
+ * - fixed 模式／本地今日次數已用完：即時回固定提示，不發請求。
+ * - AI 在 soft timeout（預設 10 秒）內完成：直接回最終結果
+ *   （成功是 AI 助教；上限/失敗是如實標示的固定提示）。
+ * - AI 超過 soft timeout 還沒成功（含 429 排隊中）：先回固定提示
+ *   （label「AI助教等待中，先給固定提示」、aiPending=true），背景
+ *   不中止、以同一冪等鍵續查，最終結果經 options.onLateAiResult
+ *   回報上層更新。Soft timeout 不另發請求、不扣次；背景成功才扣
+ *   一次、失敗不扣，不會因先給固定提示而重複扣次。
+ */
 export async function requestHint(context: HintContext, options: RequestHintOptions = {}): Promise<HintResult> {
   if (getHintMode() === 'fixed') {
     return { text: context.fixedHint, source: 'fixed', label: '固定提示' };
   }
   // 每人每天 10 次（匿名 sessionCode 計數；換一位學生新代碼重新計數）。
+  // 本地已知用完就即時給固定提示，不進 soft timeout 等待。
   const sessionCode = getSessionCode();
   if (isAiQuotaExhausted(getAiDailyUsage(sessionCode))) {
     return quotaExhaustedResult(context);
   }
-  // 冪等鍵：同一次按鈕的所有重試沿用同一鍵，伺服器去重——
-  // 成功才扣次、重試不重複扣（回應遺失重送也只扣一次）。
+  // 冪等鍵：同一次按鈕的所有重試（含 soft timeout 後的背景續查）
+  // 沿用同一鍵，伺服器去重——成功才扣次、重試不重複扣
+  // （回應遺失重送也只扣一次）。
   const requestId = (() => {
     try {
       if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
     } catch { /* 落到隨機字串 */ }
     return `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
   })();
+  const softTimeoutMs =
+    typeof options.softTimeoutMs === 'number' &&
+    Number.isFinite(options.softTimeoutMs) &&
+    options.softTimeoutMs >= 0
+      ? options.softTimeoutMs
+      : AI_HINT_SOFT_TIMEOUT_MS;
+  // 背景請求立刻開始；soft timeout 只是先回固定提示，不 abort 它。
+  // 包一層 catch 保證永遠 resolve：任何意外錯誤都當 AI 連不上，
+  // 晚到回報才不會因 reject 而遺失、上層卡在等待狀態。
+  const backgroundPromise: Promise<HintResult> = (async () => {
+    try {
+      return await requestAiHintInBackground(context, sessionCode, requestId, options);
+    } catch {
+      return { text: context.fixedHint, source: 'fixed', label: '固定提示（AI 助教連不上）' };
+    }
+  })();
+  let softTimer: ReturnType<typeof setTimeout> | undefined;
+  const softTimeoutPromise = new Promise<'soft-timeout'>((resolve) => {
+    softTimer = setTimeout(() => resolve('soft-timeout'), softTimeoutMs);
+  });
+  const winner = await Promise.race([
+    backgroundPromise.then((result) => ({ kind: 'result' as const, result })),
+    softTimeoutPromise.then(() => ({ kind: 'soft-timeout' as const })),
+  ]);
+  if (winner.kind === 'result') {
+    if (softTimer !== undefined) clearTimeout(softTimer);
+    return winner.result;
+  }
+  // 先給固定提示，背景以同一冪等鍵續查；最終結果恰好回報一次。
+  // 上層若沒接 callback，背景照常完成（成功仍扣一次），只是沒人更新畫面。
+  void backgroundPromise.then((lateResult) => {
+    try {
+      options.onLateAiResult?.(lateResult);
+    } catch {
+      // 上層更新畫面失敗不影響已完成的請求與扣次，也不產生 unhandled rejection。
+    }
+  });
+  return waitingFixedResult(context);
+}
+
+/**
+ * 背景 AI 請求本體：排隊 429、逾時/連線中斷都以同一冪等鍵續查，
+ * 每日/同題/全站上限即時轉固定提示不重試；成功才記次、失敗不扣。
+ * 永遠 resolve 成 HintResult（不 reject），soft timeout 的背景續查
+ * 靠它完成後經 onLateAiResult 回報。
+ */
+async function requestAiHintInBackground(
+  context: HintContext,
+  sessionCode: string,
+  requestId: string,
+  options: RequestHintOptions,
+): Promise<HintResult> {
   // 上課集中時段 30 人可能同時按 AI，Google 免費版每分鐘 15 次：
   // 伺服器排隊依序送出（最後一位可能等約 2 分鐘），前端逾時放寬配合排隊；
   // 遇限流依伺服器 retryAfterMs 等候後以同一冪等鍵重送，不扣次數。
@@ -257,6 +362,8 @@ export async function requestHint(context: HintContext, options: RequestHintOpti
     const rateLimited =
       res.status === 429 && typeof data?.error === 'string' && data.error.startsWith('rate limited') && !data.error.includes('daily');
     const upstreamRateLimited = res.status === 502 && (data as { status?: number } | null)?.status === 429;
+    // 排隊 429 不立刻放棄：等候後以同一冪等鍵重送。即使 soft timeout
+    // 已先給固定提示，背景也照樣排隊續查，成功後經 onLateAiResult 回報。
     if ((rateLimited || upstreamRateLimited) && rateLimitAttempt < RETRY_WAITS_MS.length) {
       clearTimeout(timer);
       const serverWait = typeof data?.retryAfterMs === 'number' && Number.isFinite(data.retryAfterMs)

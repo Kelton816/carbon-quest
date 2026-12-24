@@ -1,8 +1,11 @@
 /**
  * 每段後測試題庫（楊悠娟教授結構：理論＋測試、工廠＋測試、學校＋測試）。
  *
- * - 題庫：理論 14 題、工廠 12 題、學校 12 題；每次隨機抽
+ * - 題庫：理論 14 題、工廠 12 題、學校 12 題；抽題數
  *   理論 10 題、工廠 8 題、學校 8 題，題序與選項順序都隨 seed 打亂。
+ * - 首次作答用固定 seed（SECTION_TEST_FIRST_SEEDS）：AI 組與固定提示組
+ *   兩組同題、同題序、同選項順序、同數字，成績可直接比較；
+ *   再測才換隨機 seed 換一組題，首次成績不變。
  * - seed 可重現（mulberry32）：同 seed 同一組題、同順序、同數字，
  *   verify 可直接驗；換 seed 換題序與數字參數。
  * - 數字題用湊整簡單數字（整數或一位小數），同一題不同 seed 數字不同；
@@ -28,6 +31,17 @@ export const SECTION_TEST_DRAW_COUNTS: Record<SectionTestSection, number> = {
   theory: 10,
   factory: 8,
   school: 8,
+};
+
+/**
+ * 首次作答固定 seed（每段一個、全體學生共用）：首次題組完全相同，
+ * 實驗兩組（AI 開／關）同題可比；送出後再測改隨機 seed。
+ * 改這裡等於換首次題組，正式實驗開始後不可再改。
+ */
+export const SECTION_TEST_FIRST_SEEDS: Record<SectionTestSection, number> = {
+  theory: 20261224,
+  factory: 20261225,
+  school: 20261226,
 };
 
 /** 可重現的偽隨機（同 seed 同結果，verify 可驗；換 seed 換一組）。 */
@@ -558,16 +572,26 @@ const SCHOOL_TEMPLATES: SectionTestTemplate[] = [
       };
     },
   },
-  concept('school-electricity-scope', [
+  concept('school-outsourced-restaurant-control', [
     {
-      prompt: '學校外購台電電力，屬於哪個 Scope、ISO 哪一類？',
-      correct: 'Scope 2，ISO 類別 2（輸入能源間接排放）',
+      prompt: '學校餐廳委外經營：廠商決定菜單、設備開關與營業時間，學校只收租金，電費由學校先代付再向廠商收回。採營運控制法，餐廳用電怎麼判斷？',
+      correct: '看誰有權決定營運：廠商有營運控制，學校不列 Scope 2，改在 Scope 3 評估；誰代付電費不決定歸屬',
       distractors: [
-        'Scope 1，ISO 類別 1',
-        'Scope 3，ISO 類別 4',
-        '不算排放，電是台電發的',
+        '看誰付電費：學校先代付，所以算學校 Scope 2',
+        '看地點：餐廳在校園裡，一律算學校 Scope 1',
+        '看誰收租金：學校收租金，所以餐廳排放全部算學校 Scope 1',
       ],
-      explanation: '買進來的電力屬 Scope 2／ISO 類別 2；發電在外部，但用電是學校的活動，要認列。',
+      explanation: '營運控制法的判準是誰有權力決定營運政策與設備運轉（菜單、開關機、營業時間），不是誰付電費、誰收租金或地點。廠商控制營運時學校不列 Scope 2，改在 Scope 3 依合約性質評估（如出租資產相關類別）；反之學校能決定營運時，即使廠商付電費仍屬學校 Scope 2。',
+    },
+    {
+      prompt: '學校餐廳委外人力：菜單、設備運轉與營業時間都由學校決定，廠商只派人操作並自行繳電費。採營運控制法，餐廳用電怎麼判斷？',
+      correct: '看誰有權決定營運：學校有營運控制，算學校 Scope 2；廠商繳電費不改變歸屬',
+      distractors: [
+        '看誰付電費：廠商繳電費，所以不算學校的排放',
+        '看人力是誰的：操作人員是廠商的，算 Scope 3',
+        '委外就是別人的事，學校不用盤查餐廳用電',
+      ],
+      explanation: '營運控制法的判準是誰有權力決定營運政策與設備運轉，不是誰付電費或人力屬於誰。學校決定營運就列學校 Scope 2（外購電力）；若改由廠商決定營運，學校才改在 Scope 3 評估。',
     },
   ]),
   concept('school-waste-category', [
@@ -710,6 +734,10 @@ export interface SectionTestRecord {
   attemptCount: number;
   lastScore: number;
   lastTotal: number;
+  /** 首次作答 seed（固定題組稽核用；舊存檔沒有此欄位）。 */
+  firstSeed?: number;
+  /** 最近一次作答 seed（再測隨機題組稽核用；舊存檔沒有此欄位）。 */
+  lastSeed?: number;
 }
 
 export function sectionTestStorageKey(
@@ -727,10 +755,13 @@ export function nextSectionTestRecord(
   record: SectionTestRecord | null,
   score: number,
   total: number,
+  seed?: number,
 ): { record: SectionTestRecord; isFirstSubmission: boolean; firstScore: number; attemptCount: number } {
   const isFirstSubmission = record === null;
   const firstScore = record?.firstScore ?? score;
   const attemptCount = (record?.attemptCount ?? 0) + 1;
+  const validSeed = seed !== undefined && Number.isInteger(seed) && seed >= 0 && seed <= 2147483647
+    ? seed : undefined;
   return {
     record: {
       firstScore,
@@ -738,6 +769,10 @@ export function nextSectionTestRecord(
       attemptCount,
       lastScore: score,
       lastTotal: total,
+      // 首次 seed 定下後永遠保留，再測只更新 lastSeed，不改首次紀錄。
+      ...(record?.firstSeed !== undefined || validSeed !== undefined
+        ? { firstSeed: record?.firstSeed ?? validSeed } : {}),
+      ...(validSeed !== undefined ? { lastSeed: validSeed } : {}),
     },
     isFirstSubmission,
     firstScore,
@@ -764,11 +799,16 @@ export function sanitizeSectionTestRecord(
   if (!isIntIn(r.firstScore, 0, r.firstTotal)) return null;
   if (!isIntIn(r.lastScore, 0, r.lastTotal)) return null;
   if (!isIntIn(r.attemptCount, 1, 100000)) return null;
+  // seed 是稽核輔助欄位：不合格只丟該欄位，不抹除已持久化的首次成績。
+  const firstSeed = isIntIn(r.firstSeed, 0, 2147483647) ? r.firstSeed : undefined;
+  const lastSeed = isIntIn(r.lastSeed, 0, 2147483647) ? r.lastSeed : undefined;
   return {
     firstScore: r.firstScore,
     firstTotal: r.firstTotal,
     attemptCount: r.attemptCount,
     lastScore: r.lastScore,
     lastTotal: r.lastTotal,
+    ...(firstSeed !== undefined ? { firstSeed } : {}),
+    ...(lastSeed !== undefined ? { lastSeed } : {}),
   };
 }

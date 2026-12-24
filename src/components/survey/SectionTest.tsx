@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, XCircle } from 'lucide-react';
+import { CheckCircle2, Lock, XCircle } from 'lucide-react';
 import {
   SECTION_TEST_DRAW_COUNTS,
+  SECTION_TEST_FIRST_SEEDS,
   SECTION_TEST_POOL_SIZES,
   buildSectionTest,
   nextSectionTestRecord,
@@ -12,6 +13,7 @@ import {
   type SectionTestSection,
 } from '../../data/tests/sectionTests';
 import { getSessionCode, logEvent } from '../../services/eventLogger';
+import { getHintModeInfo } from '../../services/hintProvider';
 
 const TITLES: Record<SectionTestSection, string> = {
   theory: '理論段測試',
@@ -46,21 +48,42 @@ function randomSeed(): number {
   return Math.floor(Math.random() * 1_000_000_000);
 }
 
+/** 還沒送出過（無紀錄）用固定 seed 首次題組；已送出過再測用隨機 seed。 */
+function seedForRecord(section: SectionTestSection, record: SectionTestRecord | null): number {
+  return record === null ? SECTION_TEST_FIRST_SEEDS[section] : randomSeed();
+}
+
+export interface SectionTestProps {
+  section: SectionTestSection;
+  /** 工廠/學校未完成盤查時由 ScenePage 傳入鎖定：不顯示題目、不能作答。 */
+  locked?: boolean;
+  /** 鎖定說明（完成條件與目前進度），locked 時顯示。 */
+  lockReason?: string;
+}
+
 /**
  * 每段後測試（理論＋測試、工廠＋測試、學校＋測試）：
- * 隨機抽題、數字湊整；全部作答才能送出，送出前不顯示對錯與講解
- * （不洩答案），送出後顯示分數與逐題講解，可再測一次換一組題。
- * 首次成績保留顯示，存 localStorage 且 key 含 session 代碼：
- * 換一位學生自動是新紀錄，不串人。
+ * 首次作答固定題組（固定 seed，AI 組與固定提示組兩組同題、同題序、
+ * 同選項順序、同數字），送出後再測才隨機換一組題；數字湊整。
+ * 全部作答才能送出，送出前不顯示對錯與講解（不洩答案），送出後
+ * 選項凍結不可改（答對綠色、答錯所選紅色、正確答案綠色標示），
+ * 顯示分數與逐題講解。首次成績持久化保留、第一次計分，再測不改
+ * 首次成績。紀錄存 localStorage 且 key 含 session 代碼：換一位學生
+ * 自動是新紀錄，不串人。工廠/學校段未完成盤查前 locked，不可先測。
  */
-export const SectionTest: React.FC<{ section: SectionTestSection }> = ({ section }) => {
+export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = false, lockReason }) => {
   const [sessionCode, setSessionCode] = useState<string>(() => getSessionCode());
-  const [seed, setSeed] = useState<number>(() => randomSeed());
-  const [answers, setAnswers] = useState<Record<string, number>>({});
-  const [submitted, setSubmitted] = useState(false);
   const [record, setRecord] = useState<SectionTestRecord | null>(
     () => loadRecord(section, getSessionCode()),
   );
+  const [seed, setSeed] = useState<number>(
+    () => seedForRecord(section, loadRecord(section, getSessionCode())),
+  );
+  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [submitted, setSubmitted] = useState(false);
+  // 送出當下凍結的答案快照：分數與紅綠標示只認快照，送出後任何
+  // 狀態變動（連點、雙分頁、程式誤觸）都改不了已送出的分數。
+  const [submittedAnswers, setSubmittedAnswers] = useState<Record<string, number> | null>(null);
   const [prevSection, setPrevSection] = useState(section);
   const submittedRef = useRef(false);
   const sessionCodeRef = useRef(sessionCode);
@@ -69,30 +92,36 @@ export const SectionTest: React.FC<{ section: SectionTestSection }> = ({ section
   // section 變了必須重置作答/送出狀態並換該段紀錄，否則上一段的
   // submitted 會讓這一段未作答就顯示講解（洩答案）且分數串場景。
   if (section !== prevSection) {
+    const nextRecord = loadRecord(section, sessionCode);
     setPrevSection(section);
-    setSeed(randomSeed());
+    setSeed(seedForRecord(section, nextRecord));
     setAnswers({});
     setSubmitted(false);
+    setSubmittedAnswers(null);
     submittedRef.current = false;
-    setRecord(loadRecord(section, sessionCode));
+    setRecord(nextRecord);
   }
 
   const questions = useMemo(() => buildSectionTest(section, seed), [section, seed]);
+  const displayAnswers = submittedAnswers ?? answers;
   const answeredCount = questions.filter((q) => answers[q.id] !== undefined).length;
   const allAnswered = answeredCount === questions.length;
-  const score = scoreSectionTest(questions, answers);
+  const score = scoreSectionTest(questions, displayAnswers);
 
   // 換一位學生（本分頁設定頁換人後回來會重新掛載；另一分頁換人則靠
-  // storage/focus 同步）：session 代碼變了就換紀錄、換一組題，不串人。
+  // storage/focus 同步）：session 代碼變了就換紀錄、回到該學生自己的
+  // 首次固定題組（或再測隨機題），不串人、舊成績不帶過來。
   const syncSession = useCallback(() => {
     const code = getSessionCode();
     if (sessionCodeRef.current === code) return;
     sessionCodeRef.current = code;
     setSessionCode(code);
-    setRecord(loadRecord(section, code));
-    setSeed(randomSeed());
+    const nextRecord = loadRecord(section, code);
+    setRecord(nextRecord);
+    setSeed(seedForRecord(section, nextRecord));
     setAnswers({});
     setSubmitted(false);
+    setSubmittedAnswers(null);
     submittedRef.current = false;
   }, [section]);
 
@@ -108,28 +137,49 @@ export const SectionTest: React.FC<{ section: SectionTestSection }> = ({ section
   }, [syncSession]);
 
   const submit = () => {
-    if (submitted || submittedRef.current || !allAnswered) return;
+    if (locked || submitted || submittedRef.current || !allAnswered) return;
+    // 送出入口核對代碼：另一分頁已換學生而本分頁尚未同步時，
+    // 不可把舊學生答案記到新代碼（或反之）；先同步清狀態再擋下。
+    if (getSessionCode() !== sessionCodeRef.current) {
+      syncSession();
+      return;
+    }
     submittedRef.current = true;
+    const frozenAnswers = { ...answers };
+    const frozenScore = scoreSectionTest(questions, frozenAnswers);
     const total = questions.length;
+    // 送出前重讀持久化紀錄：另一分頁已先送出首次成績時以較多
+    // 次數者為準，首次成績不被本分頁的舊狀態覆寫（第一次計分）。
+    const stored = loadRecord(section, sessionCode);
+    const base = stored && (!record || stored.attemptCount >= record.attemptCount)
+      ? stored : record;
     const { record: nextRecord, isFirstSubmission, firstScore, attemptCount } =
-      nextSectionTestRecord(record, score, total);
+      nextSectionTestRecord(base, frozenScore, total, seed);
     saveRecord(section, sessionCode, nextRecord);
     setRecord(nextRecord);
+    setSubmittedAnswers(frozenAnswers);
     setSubmitted(true);
+    const aiModeInfo = getHintModeInfo();
     logEvent('section_test_submit', {
       section,
-      score,
+      score: frozenScore,
       total,
       firstScore,
       isFirstSubmission,
       attemptCount,
       questionIds: questions.map((q) => q.id),
+      answers: frozenAnswers,
+      seed,
+      aiMode: aiModeInfo.mode,
+      aiModeSource: aiModeInfo.source,
+      sessionCode,
     });
   };
 
   const retake = () => {
-    // 新 seed 換題：保證題目組合與上一組不同（不只是 seed 不同），
-    // 首次成績紀錄保留。
+    if (locked) return;
+    // 再測隨機 seed 換題：保證題目組合與上一組不同（不只是 seed
+    // 不同），首次成績紀錄保留。首次固定題組只用於第一次作答。
     const currentIds = questions.map((q) => q.id).join(',');
     let next = randomSeed();
     for (let i = 0; i < 20; i++) {
@@ -140,17 +190,45 @@ export const SectionTest: React.FC<{ section: SectionTestSection }> = ({ section
     setSeed(next);
     setAnswers({});
     setSubmitted(false);
+    setSubmittedAnswers(null);
     submittedRef.current = false;
   };
+
+  if (locked) {
+    return (
+      <div className="card" style={{ marginTop: 18 }}>
+        <h2 style={{ margin: '0 0 8px', fontSize: 20 }}>{TITLES[section]}</h2>
+        <div
+          role="note"
+          style={{
+            display: 'flex', gap: 8, alignItems: 'flex-start',
+            padding: '12px 14px', borderRadius: 8,
+            background: 'var(--surface-alt)', border: '1px solid var(--border)',
+            fontSize: 13.5, color: 'var(--text-muted)',
+          }}
+        >
+          <Lock size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+          <span>
+            {lockReason ?? '完成本場景全部盤查項目並送出 Scope 3 適用性判斷後，才能作答段後測試。'}
+            {record && (
+              <> 首次成績：{record.firstScore} / {record.firstTotal}（已測 {record.attemptCount} 次），完成盤查後可再測一次，首次成績不變。</>
+            )}
+          </span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="card" style={{ marginTop: 18 }}>
       <h2 style={{ margin: '0 0 8px', fontSize: 20 }}>{TITLES[section]}</h2>
       <p style={{ margin: '0 0 14px', fontSize: 13.5, color: 'var(--text-muted)' }}>
-        學完這一段自己測一下：從題庫隨機抽 {SECTION_TEST_DRAW_COUNTS[section]} 題
-        （題庫共 {SECTION_TEST_POOL_SIZES[section]} 題），題序、選項順序與數字都會變，
+        學完這一段自己測一下：{record === null
+          ? `首次作答是固定題組（共 ${SECTION_TEST_DRAW_COUNTS[section]} 題，大家同題），`
+          : `從題庫隨機抽 ${SECTION_TEST_DRAW_COUNTS[section]} 題（題庫共 ${SECTION_TEST_POOL_SIZES[section]} 題），題序、選項順序與數字都會變，`}
         數字都是湊整的簡單數字。全部作答後按「送出」看分數與逐題講解；
-        送出前不會顯示答案。首次成績會保留，再測一次換一組題、首次成績不變。
+        送出前不會顯示答案，送出後答案凍結不能更改。首次成績會保留，
+        再測一次換一組題、首次成績不變。
         {record && (
           <>
             {' '}首次成績：{record.firstScore} / {record.firstTotal}
@@ -160,7 +238,7 @@ export const SectionTest: React.FC<{ section: SectionTestSection }> = ({ section
       </p>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {questions.map((q, idx) => {
-          const chosen = answers[q.id];
+          const chosen = displayAnswers[q.id];
           const isCorrect = submitted && chosen === q.correctIndex;
           return (
             <div
@@ -176,23 +254,53 @@ export const SectionTest: React.FC<{ section: SectionTestSection }> = ({ section
                 Q{idx + 1}. {q.prompt}
               </div>
               <div className="responsive-grid-2" style={{ gap: 8 }}>
-                {q.options.map((option, optIdx) => (
-                  <button
-                    key={`${q.id}-${optIdx}`}
-                    type="button"
-                    aria-pressed={chosen === optIdx}
-                    disabled={submitted}
-                    className={`btn btn-sm ${chosen === optIdx ? 'btn-primary' : ''}`}
-                    style={{ justifyContent: 'flex-start', textAlign: 'left', padding: '9px 12px' }}
-                    onClick={() => {
-                      if (submitted) return;
-                      setAnswers((prev) => ({ ...prev, [q.id]: optIdx }));
-                    }}
-                  >
-                    {'ABCD'[optIdx]}. {option}
-                    {submitted && optIdx === q.correctIndex ? '（正確答案）' : ''}
-                  </button>
-                ))}
+                {q.options.map((option, optIdx) => {
+                  const isChosen = chosen === optIdx;
+                  const isAnswer = optIdx === q.correctIndex;
+                  // 送出後紅綠標示：正確答案綠色、答錯所選紅色；
+                  // 未選的錯誤選項維持中性。disabled 預設半透明，
+                  // 送出後拉回不透明讓顏色看得清楚。
+                  const submittedStyle: React.CSSProperties = submitted
+                    ? isAnswer
+                      ? {
+                          background: 'var(--green-light)',
+                          borderColor: 'var(--green)',
+                          color: 'var(--green)',
+                          opacity: 1,
+                          fontWeight: 700,
+                        }
+                      : isChosen
+                        ? {
+                            background: 'var(--red-light)',
+                            borderColor: 'var(--red)',
+                            color: 'var(--red)',
+                            opacity: 1,
+                            fontWeight: 700,
+                          }
+                        : { opacity: 0.65 }
+                    : {};
+                  return (
+                    <button
+                      key={`${q.id}-${optIdx}`}
+                      type="button"
+                      aria-pressed={isChosen}
+                      disabled={submitted}
+                      className={`btn btn-sm ${!submitted && isChosen ? 'btn-primary' : ''}`}
+                      style={{
+                        justifyContent: 'flex-start', textAlign: 'left',
+                        padding: '9px 12px', ...submittedStyle,
+                      }}
+                      onClick={() => {
+                        if (submitted || submittedRef.current) return;
+                        setAnswers((prev) => ({ ...prev, [q.id]: optIdx }));
+                      }}
+                    >
+                      {'ABCD'[optIdx]}. {option}
+                      {submitted && isAnswer ? '（正確答案）' : ''}
+                      {submitted && isChosen && !isAnswer ? '（你的答案）' : ''}
+                    </button>
+                  );
+                })}
               </div>
               {submitted && (
                 <div

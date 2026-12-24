@@ -43,6 +43,7 @@ export interface AiTutorState {
   text: string;
   label: string;
   loading: boolean;
+  aiPending?: boolean;
   /** 提問當下答案的指紋：改答案後指紋不同，舊回覆不再顯示/寫入。 */
   fingerprint: string;
   /** 純答案指紋（不含 attempts/feedback）：同答案重送 attempts 會變，
@@ -312,7 +313,11 @@ function loadProgress(): SavedProgress | null {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    return sanitizeSavedProgress(JSON.parse(raw));
+    const saved = sanitizeSavedProgress(JSON.parse(raw));
+    // 進度綁 session 代碼：只採用同代碼存檔。舊版無代碼或另一位
+    // 學生的進度一律不載入（不串人），由存檔 effect 以空進度覆寫。
+    if (!saved || saved.sessionCode !== getSessionCode()) return null;
+    return saved;
   } catch {
     return null;
   }
@@ -428,6 +433,81 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // 目前認得的 session 代碼：雙分頁換學生時進度事件可能先於代碼事件到，
   // 代碼已變就不可把舊學生 firstScore 單調合併進新學生進度。
   const sessionCodeRef = useRef(getSessionCode());
+  const guideModeRef = useRef(guideMode);
+  guideModeRef.current = guideMode;
+
+  // 換學生暫態全清：AI 面板/進行中請求/再問紀錄/連點防護/抽屜，
+  // 並遞增世代讓進行中的舊 AI 回覆回來直接丟棄、不記事件。
+  const clearStudentTransients = useCallback(() => {
+    identityGenerationRef.current += 1;
+    sceneGenerationRef.current.factory += 1;
+    sceneGenerationRef.current.school += 1;
+    aiRequestSeqRef.current += 1;
+    aiInFlightRef.current = null;
+    lastAiReplyRef.current.clear();
+    persistLastAiReplies(lastAiReplyRef.current);
+    lastSubmitRef.current = null;
+    lastFullAuditRef.current = null;
+    setAiTutor(null);
+    setActiveSurveySourceId(null);
+    setActiveFactorSourceId(null);
+  }, []);
+
+  // 另一分頁換學生（或本分頁發現代碼已變）：立即清舊學生全部
+  // 進度狀態（理論/兩場景/Scope3/AI，不只 AI），舊成績不串。
+  // 儲存裡若已有新代碼的進度（換人分頁已寫入）就採用它，
+  // 否則清成空進度且不 bump savedAt，避免空進度蓋掉新學生
+  // 剛寫入的較新進度（雙分頁以 savedAt 決勝）。
+  const adoptExternalRotation = useCallback(() => {
+    const code = getSessionCode();
+    sessionCodeRef.current = code;
+    adoptExternalSessionRotation();
+    clearStudentTransients();
+    let stored: SavedProgress | null = null;
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      stored = raw ? sanitizeSavedProgress(JSON.parse(raw)) : null;
+    } catch { stored = null; }
+    if (stored && stored.sessionCode === code) {
+      lastSavedAtRef.current = stored.savedAt ?? 0;
+      lastSavedTabIdRef.current = stored.tabId ?? '';
+      lastProgressSerializedRef.current = progressContentKey(stored);
+      setGuideMode(stored.guideMode);
+      setTheoryState(stored.theoryState);
+      setSceneStates(stored.sceneStates);
+      setScope3Submissions(stored.scope3Submissions);
+      return;
+    }
+    if (stored?.savedAt) {
+      lastSavedAtRef.current = Math.max(lastSavedAtRef.current, stored.savedAt);
+      lastSavedTabIdRef.current = stored.tabId ?? lastSavedTabIdRef.current;
+    }
+    const emptyTheory = createEmptyTheoryState();
+    const emptyScenes: Record<SceneId, SceneState> = {
+      factory: createEmptySceneState(), school: createEmptySceneState(),
+    };
+    const emptySubmissions: Record<SceneId, Scope3SubmissionState> = {
+      factory: createEmptyScope3Submission(), school: createEmptyScope3Submission(),
+    };
+    // 預先標記空進度內容：存檔 effect 不 bump savedAt，
+    // 只把代碼換成新代碼寫回，不搶新學生進度的版本序。
+    lastProgressSerializedRef.current = progressContentKey({
+      guideMode: guideModeRef.current, theoryState: emptyTheory,
+      sceneStates: emptyScenes, scope3Submissions: emptySubmissions,
+    });
+    setTheoryState(emptyTheory);
+    setSceneStates(emptyScenes);
+    setScope3Submissions(emptySubmissions);
+  }, [clearStudentTransients]);
+
+  // submit 入口核對代碼：代碼已變（另一分頁換學生、本分頁尚未
+  // 收到 storage 事件）就先清舊狀態並擋下本次提交，不把舊學生
+  // 答案/成績記到新代碼名下。
+  const ensureSessionCurrent = useCallback((): boolean => {
+    if (getSessionCode() === sessionCodeRef.current) return true;
+    adoptExternalRotation();
+    return false;
+  }, [adoptExternalRotation]);
 
   const getSceneData = useCallback((scene: SceneId) => {
     // 通勤六種全部給：步行／自行車零排放也要記錄人數與里程並判分（排放 0）。
@@ -460,6 +540,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // 存檔：進度內容改變才更新 savedAt（切頁只改 route 不算新進度），
   // 雙分頁以 savedAt 比新舊，舊分頁的寫入不會蓋掉新分頁的進度。
   useEffect(() => {
+    // 本分頁認得的代碼已不是目前代碼（另一分頁換學生、尚未同步）：
+    // 不寫檔，避免舊學生進度覆寫新學生的存檔槽位。
+    if (sessionCodeRef.current !== getSessionCode()) return;
     try {
       const progressSerialized = progressContentKey({ guideMode, theoryState, sceneStates, scope3Submissions });
       if (progressSerialized !== lastProgressSerializedRef.current) {
@@ -470,6 +553,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const progress: SavedProgress = {
         version: 1, route, guideMode, theoryState, sceneStates, scope3Submissions,
         savedAt: lastSavedAtRef.current, tabId: tabIdRef.current,
+        // 存檔寫入進度所屬代碼（本分頁認得的代碼），載入/採用只認同代碼。
+        sessionCode: sessionCodeRef.current,
       };
       const serialized = JSON.stringify(progress);
       // 已是同一份內容就不重寫，避免雙分頁互觸 storage 事件乒乓寫入。
@@ -491,22 +576,18 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 雙分頁換學生：另一分頁輪換了 session 代碼，本分頁立刻清舊學生
       // 待送事件/AI 回覆/暫態，避免舊事件用新代碼送出串人、舊回覆留給新學生。
       if (event.key === SESSION_STORAGE_KEY) {
-        sessionCodeRef.current = getSessionCode();
-        identityGenerationRef.current += 1;
-        adoptExternalSessionRotation();
-        aiRequestSeqRef.current += 1;
-        aiInFlightRef.current = null;
-        lastAiReplyRef.current.clear();
-        persistLastAiReplies(lastAiReplyRef.current);
-        lastSubmitRef.current = null;
-        lastFullAuditRef.current = null;
-        setAiTutor(null);
+        // 立即清舊學生全部進度狀態（不只 AI）並採用新代碼進度/空進度。
+        adoptExternalRotation();
         return;
       }
       if (event.key !== STORAGE_KEY || !event.newValue) return;
       let incoming: SavedProgress | null = null;
       try { incoming = sanitizeSavedProgress(JSON.parse(event.newValue)); } catch { incoming = null; }
       if (!incoming || incoming.tabId === tabIdRef.current) return;
+      // 雙分頁採用只認同代碼：另一位學生的進度不採用、也不重寫
+      // 自己的舊進度去蓋它；代碼事件到達時由 adoptExternalRotation 處理。
+      if (incoming.sessionCode !== sessionCodeRef.current ||
+          getSessionCode() !== sessionCodeRef.current) return;
       // 內容與本分頁完全相同（只是 route/tabId 不同）：不採用、不重寫、
       // 不清 AI 面板。否則兩分頁會以各自 tabId 互寫無限乒乓，
       // 另一分頁切頁也會把本分頁進行中的 AI 請求殺掉。
@@ -546,7 +627,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, []);
+  }, [adoptExternalRotation]);
 
   const navigate = useCallback((next: PageRoute, options?: { replace?: boolean }) => {
     const same = JSON.stringify(routeRef.current) === JSON.stringify(next);
@@ -704,6 +785,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const submitEntry = useCallback(
     (scene: SceneId, source: EmissionSourceDefinition) => {
+      if (!ensureSessionCurrent()) return false;
       // 必填未完成就提交沒有意義：跳提示逐項列第幾題哪裡沒完成，
       // 不產生檢查回饋、不累計檢查次數、不解鎖 AI 助教（feedback 不產生）。
       const rawCurrent = normalizeEntryNumerics(sceneStates[scene].entries[source.id] ?? getEmptyEntry(source.id));
@@ -753,6 +835,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return true;
       }
       lastSubmitRef.current = { key: submitKey, fingerprint, at: nowMs };
+      const aiModeInfo = getHintModeInfo();
       setSceneStates((prev) => {
         const curScene = prev[scene];
         const rawExisting = normalizeEntryNumerics(curScene.entries[source.id] ?? getEmptyEntry(source.id));
@@ -786,8 +869,17 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           selectedScope: existing.selectedScope || null,
           selectedTaiwanCategory: existing.selectedTaiwanCategory || null,
           selectedScope3Category: existing.selectedScope3Category || null,
+          selectedSourceCategory: existing.selectedSourceCategory || null,
+          activityInput: existing.activityInput || null,
           activityUnit: existing.activityUnitInput || null,
+          commuteHeadcountInput: existing.commuteHeadcountInput || null,
+          commuteOneWayKmInput: existing.commuteOneWayKmInput || null,
+          commuteDaysPerYearInput: existing.commuteDaysPerYearInput || null,
+          commuteVehicleCountInput: existing.commuteVehicleCountInput || null,
+          answerInput: answer || null,
           selectedFactorId: existing.selectedFactorId || null,
+          aiMode: aiModeInfo.mode,
+          aiModeSource: aiModeInfo.source,
         });
         const updated: SurveyEntryState = {
           ...candidate,
@@ -828,7 +920,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       return true;
     },
-    [getSceneData, sceneStates]
+    [getSceneData, sceneStates, ensureSessionCurrent]
   );
 
   const runZoneAudit = useCallback(
@@ -856,6 +948,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const runFullAudit = useCallback(
     (scene: SceneId) => {
+      if (!ensureSessionCurrent()) return;
       // Scope 3 適用性未送出（或改了未重新送出）前不跑整本檢查，
       // 否則檢查報告會逐類指出判斷錯誤，變成繞過送出的試答案管道。
       const submission = scope3Submissions[scene];
@@ -869,11 +962,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const nowAuditMs = Date.now();
       if (lastFullAuditRef.current?.key === auditKey && nowAuditMs - lastFullAuditRef.current.at < 1000) return;
       lastFullAuditRef.current = { key: auditKey, at: nowAuditMs };
+      const aiModeInfo = getHintModeInfo();
       setSceneStates((prev) => {
         const curScene = prev[scene];
         const { zones, sources } = getSceneData(scene);
         const inv = auditFullInventory(zones, sources, curScene);
-        logEvent('full_audit', { scene, passed: inv.passed, completedCount: inv.completedCount, total: inv.totalExpectedApplicable });
+        logEvent('full_audit', { scene, passed: inv.passed, completedCount: inv.completedCount, total: inv.totalExpectedApplicable, aiMode: aiModeInfo.mode, aiModeSource: aiModeInfo.source });
         void flushEvents();
         // 整本稽核的 zoneResults 與區域檢查同一範圍（實體項目），寫回不會倒退進度；
         // 無實體項目的區域（0/0）不寫入區域狀態，避免假完成。
@@ -901,7 +995,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
       });
     },
-    [getSceneData, scope3Submissions, sceneStates]
+    [getSceneData, scope3Submissions, sceneStates, ensureSessionCurrent]
   );
 
   const setScope3Assessment = useCallback(
@@ -947,6 +1041,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const submitScope3Assessments = useCallback(
     (scene: SceneId): boolean => {
+      if (!ensureSessionCurrent()) return false;
       const assessments = sceneStates[scene].selectedScope3Assessments;
       if (!SCOPE3_CATEGORIES.every((cat) => assessments[cat.number])) return false;
       // 排除判斷計分（陳文盛教授：不列入的理由也要計分）：
@@ -962,6 +1057,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const isFirstSubmission = cur.firstScore === null;
       const firstScore = cur.firstScore ?? score;
       const now = new Date().toISOString();
+      const aiModeInfo = getHintModeInfo();
       // 事件紀錄（收集開關仍 OFF）：首次成績與每次送出都留紀錄，改答案重新送出也會記。
       logEvent('scope3_assessment_submit', {
         scene,
@@ -974,10 +1070,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         exclusionTotal: scored.exclusionTotal,
         wrongExclusions: scored.wrongExclusions,
         missedExclusions: scored.missedExclusions,
-        precision: scored.precision,
-        recall: scored.recall,
-        f1: scored.f1,
+        // 四捨五入 4 位小數，避免浮點長尾進研究資料。
+        precision: Math.round(scored.precision * 10000) / 10000,
+        recall: Math.round(scored.recall * 10000) / 10000,
+        f1: Math.round(scored.f1 * 10000) / 10000,
         assessments: { ...assessments },
+        aiMode: aiModeInfo.mode,
+        aiModeSource: aiModeInfo.source,
       });
       setScope3Submissions((prev) => ({
         ...prev,
@@ -995,10 +1094,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }));
       return true;
     },
-    [sceneStates, scope3Submissions]
+    [sceneStates, scope3Submissions, ensureSessionCurrent]
   );
 
   const resetScene = useCallback((scene: SceneId) => {
+    if (!ensureSessionCurrent()) return;
     // 同一位學生重置場景重做：作答全清，但 Scope 3 首次成績保留
     // （firstScore/firstSubmittedAt 不可被重置抹除，否則重做後首次成績
     // 變成重做成績、研究紀錄失真），並記一筆 scene_reset 事件。
@@ -1020,10 +1120,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (lastSubmitRef.current?.key.startsWith(`${scene}:`)) lastSubmitRef.current = null;
     if (lastFullAuditRef.current?.key.startsWith(`${scene}:`)) lastFullAuditRef.current = null;
     const curSubmission = scope3Submissions[scene];
+    const aiModeInfo = getHintModeInfo();
     logEvent('scene_reset', {
       scene,
       preservedFirstScore: curSubmission.firstScore,
       submissionCount: curSubmission.submissionCount,
+      aiMode: aiModeInfo.mode,
+      aiModeSource: aiModeInfo.source,
     });
     setScope3Submissions((prev) => {
       const prevSubmission = prev[scene];
@@ -1052,13 +1155,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }));
     setActiveSurveySourceId(null);
     setActiveFactorSourceId(null);
-  }, [scope3Submissions]);
+  }, [scope3Submissions, ensureSessionCurrent]);
 
   const resetForNewStudent = useCallback(() => {
     // 換一位學生完整重置：兩場景、Scope3 送出、理論進度全清；
     // AI 進行中/已顯示回覆、提交連點與整本稽核暫態一併失效，
     // 上一位的回覆、理論答案與暫態不留給下一位（匿名代碼由設定頁輪換）。
     identityGenerationRef.current += 1;
+    sceneGenerationRef.current.factory += 1;
+    sceneGenerationRef.current.school += 1;
     // 本分頁換學生也要更新認得的 session 代碼（設定頁先輪換代碼再呼叫
     // 本函式）：不更新的話之後雙分頁進度合併會誤判代碼已變、
     // 不合併新學生自己的 firstScore。
@@ -1079,6 +1184,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const askAiTutor = useCallback(
     async (scene: SceneId, source: EmissionSourceDefinition) => {
+      if (!ensureSessionCurrent()) return;
       const entry = sceneStates[scene].entries[source.id] ?? getEmptyEntry(source.id);
       // AI 助教 gating：必須先提交並檢查此項目才能問 AI。feedback 只在提交後存在，
       // 改答案時 updateEntryDraft 會清掉 feedback，所以未提交/改了未再提交都會被擋；
@@ -1099,11 +1205,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         entry.feedback?.issues ?? [],
         EF_BY_ID[entry.selectedFactorId]?.name,
       );
-      // 分層固定提示：未提交或第一次答錯只給方向，第三次起才附 hintLevel1/2。
+      // 分層固定提示：未提交或第一次答錯只給方向，第四次才附 hintLevel1、第五次 hintLevel2。
       const layeredHint =
-        attemptLevel >= 4
+        attemptLevel >= 5
           ? source.hintLevel2
-          : attemptLevel === 3
+          : attemptLevel === 4
             ? source.hintLevel1
             : '先想三件事：排放發生在哪裡、由誰控制、是買進來的能源還是價值鏈活動？把你的想法說出來，再對照題目資料。';
       const guideStep = guideStepForEntry(source, entry);
@@ -1135,6 +1241,31 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 提問當下的模式，不把固定提示組/AI 組記錯組。
       const aiModeInfo = getHintModeInfo();
       setAiTutor({ sceneId: scene, sourceId: source.id, text: '', label: '', loading: true, fingerprint, answerFingerprint: pureAnswerFingerprint, requestId });
+      let pendingLate = false;
+      const finishResult = (result: Awaited<ReturnType<typeof requestHint>>) => {
+        const sameGeneration = identityGenerationRef.current === identityGeneration &&
+          sceneGenerationRef.current[scene] === sceneGeneration;
+        if (sameGeneration) {
+          if (result.source === 'ai') {
+            rememberAiReply(lastAiReplyRef.current, `${scene}:${source.id}`, pureAnswerFingerprint);
+            persistLastAiReplies(lastAiReplyRef.current);
+          }
+          logEvent('ai_hint', {
+            scene, sourceId: source.id, attemptLevel,
+            hintSource: result.source, hintText: result.text,
+            model: result.model ?? null, promptVersion: result.promptVersion ?? null,
+            aiMode: aiModeInfo.mode, aiModeSource: aiModeInfo.source,
+          });
+        }
+        if (aiInFlightRef.current === inFlightKey) aiInFlightRef.current = null;
+        if (!isCurrent()) {
+          if (aiRequestSeqRef.current === requestId) {
+            setAiTutor((prev) => (prev?.requestId === requestId ? null : prev));
+          }
+          return;
+        }
+        setAiTutor({ sceneId: scene, sourceId: source.id, text: result.text, label: result.label, loading: false, fingerprint, answerFingerprint: pureAnswerFingerprint, requestId });
+      };
       try {
         const result = await requestHint({
           sourceId: source.id,
@@ -1146,39 +1277,19 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           attemptLevel,
           issues: hintIssues,
           fixedHint: buildFixedHintText(hintIssues, layeredHint, attemptLevel),
+        }, {
+          // 等 10 秒先給固定提示；AI 晚到只在仍是同一學生/同一答案時換上，
+          // 事件只記最終來源一次，不重複記、不串人。
+          onLateAiResult: (late) => finishResult(late),
         });
-        // 換學生/重置場景後才回來的舊回覆不記事件，避免串到新學生名下。
-        const sameGeneration = identityGenerationRef.current === identityGeneration &&
-          sceneGenerationRef.current[scene] === sceneGeneration;
-        if (sameGeneration) {
-          // AI 進行中切題/改答案：舊回覆不顯示，但已成功扣次——仍記
-          // lastAiReply，同答案再問先確認，不默默再扣 1 次。
-          if (result.source === 'ai') {
-            rememberAiReply(lastAiReplyRef.current, `${scene}:${source.id}`, pureAnswerFingerprint);
-            persistLastAiReplies(lastAiReplyRef.current);
-          }
-          logEvent('ai_hint', {
-            scene,
-            sourceId: source.id,
-            attemptLevel,
-            hintSource: result.source,
-            hintText: result.text,
-            model: result.model ?? null,
-            promptVersion: result.promptVersion ?? null,
-            // AI 開/關與來源（url 連結固定/setting 設定/default 預設）：
-            // 事後分析可依此剔除或分組，不把固定提示組混進 AI 組。
-            aiMode: aiModeInfo.mode,
-            aiModeSource: aiModeInfo.source,
-          });
-        }
-        if (!isCurrent()) {
-          // 已有更新的請求接手面板就不要動；只是答案被改掉則清掉 loading 狀態。
-          if (aiRequestSeqRef.current === requestId) {
-            setAiTutor((prev) => (prev?.requestId === requestId ? null : prev));
+        if (result.aiPending) {
+          pendingLate = true;
+          if (isCurrent()) {
+            setAiTutor({ sceneId: scene, sourceId: source.id, text: result.text, label: result.label, loading: true, aiPending: true, fingerprint, answerFingerprint: pureAnswerFingerprint, requestId });
           }
           return;
         }
-        setAiTutor({ sceneId: scene, sourceId: source.id, text: result.text, label: result.label, loading: false, fingerprint, answerFingerprint: pureAnswerFingerprint, requestId });
+        finishResult(result);
       } catch {
         if (!isCurrent()) {
           if (aiRequestSeqRef.current === requestId) {
@@ -1197,10 +1308,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           requestId,
         });
       } finally {
-        if (aiInFlightRef.current === inFlightKey) aiInFlightRef.current = null;
+        // aiPending 時背景請求還在跑，保留 inFlight 防重複按再扣次；
+        // finishResult（晚到 callback）會解除。
+        if (!pendingLate && aiInFlightRef.current === inFlightKey) aiInFlightRef.current = null;
       }
     },
-    [sceneStates, aiTutor]
+    [sceneStates, aiTutor, ensureSessionCurrent]
   );
 
   return (

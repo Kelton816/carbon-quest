@@ -374,7 +374,9 @@ function buildFeedback(
   }
 
   // 分層提示：第一次答錯先讓 AI 助教提問引導，不給固定提示；
-  // 第二次給第一層固定提示，第三次給第二層，第四次以上才展開解題步驟。
+  // 第二、三次只給方向提示（第三次的方向提示不含正確 Scope 數字、
+  // 類別編號或正確係數，不直接講出答案）；第四次才給 hintLevel1，
+  // 第五次以上展開解題步驟。hintLevel1 本身內容不變。
   let hint: string | undefined = undefined;
   let solutionSteps: string[] | undefined = undefined;
   let message = `第 ${attemptLevel} 次檢查：發現 ${issues.length} 項待修正問題。先看下方欄位說明想一想，卡住可以按「AI 助教」提問。`;
@@ -383,11 +385,11 @@ function buildFeedback(
     hint = '先逐欄回想：排放發生在哪裡、由誰控制？活動數據的單位和係數單位一致嗎？係數的適用條件和本項目相符嗎？';
     message = `第 ${attemptLevel} 次檢查：仍有 ${issues.length} 項錯誤。下方有一層方向提示，也可以繼續問 AI 助教。`;
   } else if (attemptLevel === 3) {
+    hint = '再逐項對照題目給的事實：排放或活動發生在哪裡、由誰擁有或控制、能源或物質從哪裡來、活動是在組織內部還是外部價值鏈；同時檢查填入數值與單位是否對得上、所選係數的適用條件是否符合本項目。先修正最不確定的一欄，再重新提交。';
+    message = `第 ${attemptLevel} 次檢查：仍有 ${issues.length} 項錯誤。下方是方向提示，請對照題目事實逐欄修正，也可以繼續問 AI 助教。`;
+  } else if (attemptLevel === 4) {
     hint = source.hintLevel1;
     message = `第 ${attemptLevel} 次檢查：仍有 ${issues.length} 項錯誤。下方提示更具體了，請對照修正。`;
-  } else if (attemptLevel === 4) {
-    hint = source.hintLevel2;
-    message = `第 ${attemptLevel} 次檢查：仍有 ${issues.length} 項錯誤。下方提示已接近完整思路，請對照修正。`;
   } else if (attemptLevel >= 5) {
     hint = source.hintLevel2;
     solutionSteps = source.solutionSteps;

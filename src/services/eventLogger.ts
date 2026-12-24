@@ -7,6 +7,9 @@
 // 送出方式：每筆事件即時送出（不再等累積 20 筆）；
 // 送出失敗保留在待送佇列（localStorage）並自動重試，
 // 離開頁面前以 sendBeacon 補送，避免中途離開遺失資料。
+// 每筆事件建立時即綁定當下的 sessionCode，flush/beacon 依事件
+// 自己的代碼分組送出（不用目前代碼）：換學生後舊事件仍記在
+// 舊學生名下、不串人，也不用為了換人把待送事件丟掉。
 
 export const EVENT_COLLECTION_ENABLED = false;
 
@@ -18,6 +21,8 @@ const PENDING_KEY = 'carbon-quest-pending-events';
 export interface LearningEvent {
   type: string;
   at: string;
+  /** 建立當下綁定的匿名代碼：flush 依此分組，不用送出當下的代碼。 */
+  sessionCode?: string;
   [key: string]: unknown;
 }
 
@@ -64,20 +69,16 @@ export interface RotateSessionResult {
  */
 export function rotateSessionCode(): RotateSessionResult {
   if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
-  // 世代 +1：進行中的舊學生 flush 回來時認得自己已過期，
-  // 不會把新學生剛排入的事件一起刪掉或排舊重試。
-  queueGeneration += 1;
-  flushing = false;
   retryDelayMs = 5000;
   const code = newSessionCode();
-  pending.length = 0;
+  // 待送事件不清除：每筆已綁建立當下的舊代碼，之後 flush 依
+  // 事件代碼分組送出，舊學生事件不會串到新學生名下，也不遺失。
   try {
-    localStorage.removeItem(PENDING_KEY);
     localStorage.setItem(SESSION_KEY, code);
     // 寫後讀回驗證：失敗明示 persisted=false 並回實際舊代碼，
     // 畫面不可顯示沒存下來的新代碼騙老師以為已換人。
-    if (localStorage.getItem(SESSION_KEY) === code &&
-        localStorage.getItem(PENDING_KEY) === null) {
+    if (localStorage.getItem(SESSION_KEY) === code) {
+      if (pending.length > 0) void flushEvents();
       return { code, persisted: true };
     }
   } catch { /* 落到失敗回報 */ }
@@ -111,19 +112,23 @@ export function newStudentOutcome(rotated: RotateSessionResult): {
 }
 
 /**
- * 雙分頁換學生：另一分頁已輪換 session 代碼時，本分頁跟著清掉舊學生
- * 待送事件與重試（不產生新代碼、不寫 localStorage）。不清的話本分頁
- * 記憶體裡的舊事件之後 flush 會用新代碼送出，舊學生事件串到新學生名下。
+ * 雙分頁換學生：另一分頁已輪換 session 代碼時，本分頁不產生新代碼、
+ * 不寫 localStorage。記憶體待送事件保留：每筆已綁建立當下的舊代碼，
+ * flush 依事件代碼分組送出，舊學生事件不串到新學生名下、不遺失；
+ * 進度/AI 等畫面狀態由 GameContext 立即清除（不只 AI）。
  */
 export function adoptExternalSessionRotation(): void {
   if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
-  queueGeneration += 1;
-  flushing = false;
   retryDelayMs = 5000;
-  pending.length = 0;
-  // 不刪 PENDING_KEY：輪換分頁寫新代碼前已先清掉舊佇列，此時儲存裡
-  // 若有待送事件，是新學生剛排入的，刪掉會遺失新學生研究資料。
-  // 本分頁記憶體舊事件已清，之後 persistPending 會以新佇列覆寫。
+  // 不刪 PENDING_KEY：儲存裡的待送事件各自綁著代碼（可能是新學生
+  // 剛排入的），刪掉會遺失研究資料；本分頁之後 persistPending
+  // 以記憶體佇列覆寫時，事件代碼仍逐筆保留、分組送出。
+  if (pending.length > 0) void flushEvents();
+}
+
+/** 事件綁定的代碼：格式不合格/舊版無代碼一律 S-UNKNOWN，不冒用目前代碼。 */
+export function boundSessionCode(event: LearningEvent): string {
+  return isValidSessionCode(event.sessionCode) ? event.sessionCode : 'S-UNKNOWN';
 }
 
 /** 待送佇列上限（舊 500 太低，整班離線累積會靜默丟最舊事件）與單批送出筆數。 */
@@ -155,6 +160,9 @@ export function selectEventBatch(
   const batch: LearningEvent[] = [];
   for (const event of events) {
     if (batch.length >= maxCount) break;
+    // 依事件綁定的代碼分組：只選同代碼事件（舊版無代碼事件
+    // 視為未歸屬、跟著本批送，後端以 batch 代碼記錄）。
+    if (event.sessionCode !== undefined && boundSessionCode(event) !== sessionCode) continue;
     const size = encoder.encode(JSON.stringify(event) ?? 'null').length + 1;
     if (batch.length > 0 && bytes + size > maxBodyBytes) break;
     batch.push(event);
@@ -164,7 +172,6 @@ export function selectEventBatch(
 }
 
 const pending: LearningEvent[] = loadPending();
-let queueGeneration = 0;
 let flushing = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryDelayMs = 5000;
@@ -183,7 +190,10 @@ function loadPending(): LearningEvent[] {
     return parsed
       .filter((e) => e && typeof e === 'object' && !Array.isArray(e) &&
         JSON.stringify(e).length <= EVENT_FLUSH_BODY_LIMIT_BYTES)
-      .slice(-MAX_PENDING_EVENTS);
+      .slice(-MAX_PENDING_EVENTS)
+      // pending 載入保留每筆綁定的代碼；無代碼/格式不合格的舊事件
+      // 歸 S-UNKNOWN，不冒用目前學生的代碼（不串人）。
+      .map((e) => ({ ...e, sessionCode: boundSessionCode(e) }));
   } catch {
     return [];
   }
@@ -210,7 +220,9 @@ export function logEvent(type: string, detail: Record<string, unknown> = {}): vo
   const eventId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  pending.push({ type, at: new Date().toISOString(), eventId, ...detail });
+  // 建立當下綁定代碼，且 detail 不可覆寫：之後換學生 flush 時
+  // 仍依此代碼分組送出，不用送出當下的目前代碼。
+  pending.push({ type, at: new Date().toISOString(), eventId, ...detail, sessionCode: getSessionCode() });
   if (pending.length > MAX_PENDING_EVENTS) {
     pending.splice(0, pending.length - MAX_PENDING_EVENTS);
   }
@@ -222,13 +234,14 @@ export function logEvent(type: string, detail: Record<string, unknown> = {}): vo
 export async function flushEvents(): Promise<boolean> {
   if (!EVENT_COLLECTION_ENABLED || pending.length === 0 || flushing) return false;
   flushing = true;
-  const generation = queueGeneration;
-  const batchSessionCode = getSessionCode();
   // 記憶體佇列中的超大毒丸事件直接剔除，避免卡住後面所有事件。
   for (let i = pending.length - 1; i >= 0; i -= 1) {
     if (JSON.stringify(pending[i]).length > EVENT_FLUSH_BODY_LIMIT_BYTES) pending.splice(i, 1);
   }
   if (pending.length === 0) { flushing = false; persistPending(); return false; }
+  // 依事件綁定的代碼分組：以佇列第一筆的代碼為本批代碼，
+  // 不用目前代碼；送完本批後 finally 會接著送下一組。
+  const batchSessionCode = boundSessionCode(pending[0]);
   const batch = selectEventBatch(pending, EVENT_BATCH_SIZE, EVENT_FLUSH_BODY_LIMIT_BYTES, batchSessionCode);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), EVENT_FLUSH_TIMEOUT_MS);
@@ -243,8 +256,8 @@ export async function flushEvents(): Promise<boolean> {
       signal: controller.signal,
     });
     if (!res.ok) throw new Error(`events ${res.status}`);
-    if (generation !== queueGeneration) return true; // 已換學生：新佇列不歸這批管
     // 對帳刪除：只移除本批送出的事件物件，flush 期間新排入的事件保留。
+    // 換學生不影響：本批以事件綁定的舊代碼送出，刪除只認物件身分。
     const sent = new Set(batch);
     for (let i = pending.length - 1; i >= 0; i -= 1) {
       if (sent.has(pending[i])) pending.splice(i, 1);
@@ -253,12 +266,13 @@ export async function flushEvents(): Promise<boolean> {
     retryDelayMs = 5000;
     return true;
   } catch {
-    // 逾時中止與連線失敗同路徑：事件保留、排退避重試。
-    if (generation === queueGeneration) scheduleRetry();
+    // 逾時中止與連線失敗同路徑：事件保留（代碼不變）、排退避重試。
+    scheduleRetry();
     return false;
   } finally {
     clearTimeout(timer);
     // 換學生（generation 改變）時也要清 flushing，否則新學生事件永遠送不出去。
+    // （現以事件綁定代碼分組，換人不需世代守護；一律清並接著送下一組。）
     flushing = false;
     if (pending.length > 0 && retryTimer === null) void flushEvents();
   }
@@ -278,11 +292,12 @@ if (EVENT_COLLECTION_ENABLED && typeof window !== 'undefined') {
   window.addEventListener('pagehide', () => {
     if (pending.length === 0) return;
     try {
-      const sessionCode = getSessionCode();
       // 依 64KB 上限分批 beacon：整批超過上限 sendBeacon 直接回 false，
       // 一筆都送不出去。只移除實際送出的事件，拒收就保留下次再送。
+      // 每批以事件綁定的代碼分組，不用目前代碼。
       let sentAny = false;
       while (pending.length > 0) {
+        const sessionCode = boundSessionCode(pending[0]);
         const batch = selectEventBatch(pending, EVENT_BATCH_SIZE, EVENT_BEACON_LIMIT_BYTES, sessionCode);
         if (batch.length === 0) break;
         const body = JSON.stringify({ sessionCode, events: batch });
