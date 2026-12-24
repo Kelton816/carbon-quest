@@ -33,6 +33,7 @@ import { formatIncompleteAlert, getIncompleteFields, guideStepForEntry } from '.
 import { AI_DAILY_LIMIT, getAiDailyUsage, isAiQuotaExhausted, recordAiUse, setAiDailyUsage, todayKey } from '../src/services/aiQuota';
 import { scoreScope3Assessments } from '../src/engine/validation/exclusionScoring';
 import { SECTION_TEST_DRAW_COUNTS, SECTION_TEST_FIRST_SEEDS, SECTION_TEST_POOL_SIZES, buildSectionTest, nextSectionTestRecord, sanitizeSectionTestRecord, scoreSectionTest, sectionTestStorageKey } from '../src/data/tests/sectionTests';
+import { TAB_HEARTBEAT_MS, TAB_LOCK_STALE_MS, canAcquireTabLock, hasLostTabLock, isTabLockStale, makeTabLockRecord, parseTabLockRecord } from '../src/services/tabLock';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail = '') {
@@ -2945,6 +2946,39 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   check('34-段測曝光threshold0清零', read34('src/components/survey/SectionTest.tsx').includes('threshold: 0') && read34('src/components/survey/SectionTest.tsx').includes('viewedAtRef.current = null'));
   check('34-通勤舊存檔重算', read34('src/services/progressSanitizer.ts').includes('hc * km * 2 * days'));
   check('34-sawWaitingFixed未顯示不記', read34('src/contexts/GameContext.tsx').includes('sawWaitingFixed: result.sawWaitingFixed === true && displayed'));
+}
+// ---- 35. 單分頁作答鎖（沈董定案：心跳偵測、超時釋放、第二分頁擋住） ----
+{
+  const now35 = 1_800_000_000_000;
+  const owner35 = { tabId: 'tab-a', heartbeatAt: now35 };
+  check('35-心跳間隔小於超時', TAB_HEARTBEAT_MS === 2000 && TAB_LOCK_STALE_MS === 7000 &&
+    TAB_HEARTBEAT_MS * 3 < TAB_LOCK_STALE_MS);
+  check('35-第二分頁被擋', !canAcquireTabLock(owner35, 'tab-b', now35 + 1000));
+  check('35-思考不誤判', !isTabLockStale(owner35, now35 + TAB_LOCK_STALE_MS - 1) &&
+    !canAcquireTabLock(owner35, 'tab-b', now35 + TAB_LOCK_STALE_MS - 1));
+  check('35-關閉超時釋放接手', isTabLockStale(owner35, now35 + TAB_LOCK_STALE_MS + 1) &&
+    canAcquireTabLock(owner35, 'tab-b', now35 + TAB_LOCK_STALE_MS + 1));
+  check('35-自己持有可續', canAcquireTabLock(owner35, 'tab-a', now35 + 60_000));
+  check('35-沒人持有可取得', canAcquireTabLock(null, 'tab-b', now35));
+  check('35-被接手不搶回', hasLostTabLock({ tabId: 'tab-b', heartbeatAt: now35 }, 'tab-a', now35 + 1000) &&
+    !hasLostTabLock(owner35, 'tab-a', now35 + 1000) &&
+    !hasLostTabLock(null, 'tab-a', now35));
+  check('35-紀錄解析防損壞', parseTabLockRecord(makeTabLockRecord('tab-a', now35))?.tabId === 'tab-a' &&
+    parseTabLockRecord('not-json') === null && parseTabLockRecord('{"tabId":1}') === null &&
+    parseTabLockRecord(null) === null);
+  check('35-時間異常失效', isTabLockStale({ tabId: 'tab-a', heartbeatAt: now35 + 60_000 }, now35));
+  const fs35 = await import('node:fs');
+  const read35 = (f: string) => fs35.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const gate35 = read35('src/components/common/SingleTabGate.tsx');
+  const app35 = read35('src/App.tsx');
+  check('35-閘門在作答程式外', app35.indexOf('<SingleTabGate>') < app35.indexOf('<GameProvider>') &&
+    gate35.includes('請只開一個分頁作答') && gate35.includes("state === 'owner'"));
+  check('35-心跳與釋放接線', gate35.includes('TAB_HEARTBEAT_MS') &&
+    gate35.includes('pagehide') && gate35.includes('pageshow') &&
+    gate35.includes('visibilitychange') && gate35.includes('ifAvailable: true') &&
+    gate35.includes('hasLostTabLock'));
+  check('35-README單分頁說明', read35('README.md').includes('單分頁作答') &&
+    read35('README.md').includes('請只開一個分頁作答'));
 }
 console.log(failures === 0 ? '\n全部通過' : `\n${failures} 項失敗`);
 if (failures > 0) process.exit(1);

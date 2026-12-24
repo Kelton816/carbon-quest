@@ -6,6 +6,7 @@ import { HomePage } from './pages/Home/HomePage';
 import { TheoryPage } from './pages/Theory/TheoryPage';
 import { ScenePage } from './pages/Scene/ScenePage';
 import { SettingsPage } from './pages/Settings/SettingsPage';
+import { SingleTabGate } from './components/common/SingleTabGate';
 
 const AppShell: React.FC = () => {
   const { route, storageWarning } = useGame();
@@ -40,9 +41,13 @@ const AppShell: React.FC = () => {
 
 export const App: React.FC = () => {
   return (
-    <GameProvider>
-      <AppShell />
-    </GameProvider>
+    // 單分頁作答鎖在作答程式外：第二個分頁不掛載 GameProvider，
+    // 不寫進度、不記事件、不交卷，只顯示「請只開一個分頁作答」。
+    <SingleTabGate>
+      <GameProvider>
+        <AppShell />
+      </GameProvider>
+    </SingleTabGate>
   );
 };
 
