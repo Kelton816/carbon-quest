@@ -442,7 +442,7 @@ function sanitizeEvent(e) {
       clean.preservedFirstScore = e.preservedFirstScore;
     }
     if (e.submissionCount !== undefined) {
-      const value = cleanEventInt(e.submissionCount, 0, 100);
+      const value = cleanEventInt(e.submissionCount, 0, 100000);
       if (value === undefined) return null;
       clean.submissionCount = value;
     }
