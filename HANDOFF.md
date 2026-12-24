@@ -3,8 +3,25 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-24（Muse，單分頁作答鎖）
+最後更新：2026-12-24（Muse，單分頁競態 A–F 修復，未 push/deploy）
 規則（沈董定）：GitHub 只保留最新版，每輪推新版時把被取代的舊檔刪掉。
+
+## 2026-12-24 單分頁競態 A–F 全修（收集OFF、AI未測、未push/deploy，交回統一）
+A單分頁：pagehide/pageshow(persisted)先降checking遮住作答再釋放/搶鎖；
+WebLocks request reject不fallback心跳claim，blocked+poll（locks不存在才純心跳）；
+stateRef區分owner/blocked，blocked收到鎖刪除/回前景立刻attempt、owner心跳
+storage不重置blocked poll；attempt in-flight guard、release resolver identity
+check；attempt try/finally看門狗非owner排poll；被接手文案「作答已由另一個
+分頁接手」與一般被擋區分；onVisible owner鎖紀錄null時重寫心跳。
+B成果頁Scope3：15類全對且整本稽核通過前不列正確適用/尚待判斷類別名，
+只顯示自己判斷彙總數量（canRevealScope3CategoryLists/ownScope3AssessmentCounts）。
+C sendBeacon回true不刪pending，下次flush重送靠eventId去重。
+D AiTutorPanel useHintMode移到early return前。
+E resetScene清該段段測draft/view保留首次record；換學生（代碼真的換了才清，
+含外部輪換）清舊代碼段測三段/quota（屬舊代碼才清）/session_start標記key。
+F理論段測門檻README與鎖定文案統一：只要求第一、二章全對，第三章不列門檻，
+未加新門檻。教材版本2026-12-24-gate-fix。
+驗證：verify 1245項全過（新增第36節16項；舊beacon檢查改新語意）、tsc、build通過。
 
 ## 2026-12-24 單分頁作答鎖（沈董定案解法，收集OFF、AI未測）
 陳文盛教授「請學生只開一個分頁；兩分頁同時交卷兩筆首次成績取捨」一項，

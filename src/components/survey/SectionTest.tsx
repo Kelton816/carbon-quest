@@ -8,7 +8,9 @@ import {
   nextSectionTestRecord,
   sanitizeSectionTestRecord,
   scoreSectionTest,
+  sectionTestDraftKey,
   sectionTestStorageKey,
+  sectionTestViewKey,
   type SectionTestRecord,
   type SectionTestSection,
 } from '../../data/tests/sectionTests';
@@ -47,12 +49,9 @@ function saveRecord(
 
 /** 未送出答案草稿：切頁/重新整理不遺失（同學生、同段才還原）。 */
 interface SectionTestDraft { seed: number; answers: Record<string, number>; }
-function draftKey(section: SectionTestSection, sessionCode: string): string {
-  return `carbon-quest-section-test-draft-${section}-${sessionCode}`;
-}
 function loadDraft(section: SectionTestSection, sessionCode: string): SectionTestDraft | null {
   try {
-    const raw = localStorage.getItem(draftKey(section, sessionCode));
+    const raw = localStorage.getItem(sectionTestDraftKey(section, sessionCode));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<SectionTestDraft>;
     if (!Number.isInteger(parsed.seed) || (parsed.seed as number) < 0 || (parsed.seed as number) > 2147483647 || !parsed.answers || typeof parsed.answers !== 'object') return null;
@@ -65,8 +64,8 @@ function loadDraft(section: SectionTestSection, sessionCode: string): SectionTes
 }
 function saveDraft(section: SectionTestSection, sessionCode: string, draft: SectionTestDraft | null): boolean {
   try {
-    if (draft === null || Object.keys(draft.answers).length === 0) localStorage.removeItem(draftKey(section, sessionCode));
-    else localStorage.setItem(draftKey(section, sessionCode), JSON.stringify(draft));
+    if (draft === null || Object.keys(draft.answers).length === 0) localStorage.removeItem(sectionTestDraftKey(section, sessionCode));
+    else localStorage.setItem(sectionTestDraftKey(section, sessionCode), JSON.stringify(draft));
     return true;
   } catch { return false; }
 }
@@ -199,7 +198,7 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
     // durationMs 自首次曝光起算（存 localStorage，重新整理不重置）。
     const key = `${sessionCode}:${section}:${seed}`;
     if (viewedKeyRef.current !== key) viewedAtRef.current = null;
-    const storageKey = `carbon-quest-section-test-view-${key}`;
+    const storageKey = sectionTestViewKey(section, sessionCode, seed);
     try {
       const stored = localStorage.getItem(storageKey);
       if (stored) {

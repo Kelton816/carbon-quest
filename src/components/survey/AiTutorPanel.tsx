@@ -16,6 +16,9 @@ interface Props {
  */
 export const AiTutorPanel: React.FC<Props> = ({ sceneId, source }) => {
   const { aiTutor, askAiTutor, getEntry } = useGame();
+  // hooks 一律在 early return 前呼叫：source 由 null 變有值（或反之）
+  // 時 hooks 數量不可改變，否則 React 會報錯/狀態錯位。
+  const aiOn = useHintMode() === 'ai';
   if (!source) return null;
   const entry = getEntry(sceneId, source.id);
   const issueCount = entry.feedback && !entry.feedback.passed ? entry.feedback.issues.length : 0;
@@ -24,7 +27,6 @@ export const AiTutorPanel: React.FC<Props> = ({ sceneId, source }) => {
   // 再問扣次，不讓學生以為沒問過而被默默再扣。
   const mine = aiTutor && aiTutor.sceneId === sceneId && aiTutor.sourceId === source.id &&
     (aiTutor.answerFingerprint ?? aiTutor.fingerprint) === answerFingerprint(entry, source) ? aiTutor : null;
-  const aiOn = useHintMode() === 'ai';
   const passed = isEntryPassed(source, entry);
 
   return (

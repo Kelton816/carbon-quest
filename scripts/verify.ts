@@ -15,7 +15,7 @@ import { FACTORY_SOURCES, FACTORY_ZONES } from '../src/data/scenarios/factorySce
 import { SCHOOL_SOURCES, SCHOOL_ZONES } from '../src/data/scenarios/schoolScenario';
 import { SCOPE3_CATEGORIES, SCOPE3_SCENE_FACTS, TAIWAN_CATEGORIES, UNIT_CONVERSIONS, UNIT_PRACTICE } from '../src/data/theory/theoryData';
 import { exactIntegerMatch, validateSurveyEntry, withinTolerance } from '../src/engine/validation/surveyValidator';
-import { auditFullInventory, auditZone, getPassedSources, getSourceAuditStatus, isEntryPassed, quantifiedScope3Categories, regionalSourcesForZone, scope3CategoryLists } from '../src/engine/inventoryAudit/inventoryAuditor';
+import { auditFullInventory, auditZone, canRevealScope3CategoryLists, getPassedSources, getSourceAuditStatus, isEntryPassed, ownScope3AssessmentCounts, quantifiedScope3Categories, regionalSourcesForZone, scope3CategoryLists } from '../src/engine/inventoryAudit/inventoryAuditor';
 import { EMISSION_FACTORS } from '../src/data/emission_factors/factors';
 import { factorOptionsForSource } from '../src/engine/validation/factorOptions';
 import { restoredErrorFeedback, sanitizeSavedProgress } from '../src/services/progressSanitizer';
@@ -25,14 +25,14 @@ import { isValidAnswerFingerprint } from '../src/services/entryFingerprint';
 import { trapTabTargetIndex } from '../src/components/common/useDialogA11y';
 import { calculateSourceEmission, fixedUnitForSource } from '../src/engine/calculations/sourceCalculator';
 import { classifyNumericInput, exactDecimalString, formatNumberForDisplay, normalizeNumericInput, parseNumericInput } from '../src/services/numericInput';
-import { EVENT_BATCH_SIZE, EVENT_FLUSH_TIMEOUT_MS, MAX_PENDING_EVENTS, SESSION_STORAGE_KEY, adoptExternalSessionRotation, getSessionCode, isValidSessionCode, newStudentOutcome, rotateSessionCode, selectEventBatch } from '../src/services/eventLogger';
+import { EVENT_BATCH_SIZE, EVENT_FLUSH_TIMEOUT_MS, MAX_PENDING_EVENTS, SESSION_STORAGE_KEY, adoptExternalSessionRotation, clearSectionTestDraftAndView, clearStudentStorageKeys, getSessionCode, isValidSessionCode, newStudentOutcome, rotateSessionCode, selectEventBatch } from '../src/services/eventLogger';
 import { formatFactorUnit, getUnitConversion, ALL_ACTIVITY_UNITS, unitOptionsForSource } from '../src/engine/unitConversion/unitConverter';
 import type { EmissionSourceDefinition, SceneState, SurveyEntryState } from '../src/types';
 import { buildFixedHintText, buildHintIssues } from '../src/services/aiTutorContext';
 import { formatIncompleteAlert, getIncompleteFields, guideStepForEntry } from '../src/engine/validation/incompleteFields';
 import { AI_DAILY_LIMIT, getAiDailyUsage, isAiQuotaExhausted, recordAiUse, setAiDailyUsage, todayKey } from '../src/services/aiQuota';
 import { scoreScope3Assessments } from '../src/engine/validation/exclusionScoring';
-import { SECTION_TEST_DRAW_COUNTS, SECTION_TEST_FIRST_SEEDS, SECTION_TEST_POOL_SIZES, buildSectionTest, nextSectionTestRecord, sanitizeSectionTestRecord, scoreSectionTest, sectionTestStorageKey } from '../src/data/tests/sectionTests';
+import { SECTION_TEST_DRAW_COUNTS, SECTION_TEST_FIRST_SEEDS, SECTION_TEST_POOL_SIZES, buildSectionTest, nextSectionTestRecord, sanitizeSectionTestRecord, scoreSectionTest, sectionTestDraftKey, sectionTestStorageKey, sectionTestViewKey } from '../src/data/tests/sectionTests';
 import { TAB_HEARTBEAT_MS, TAB_LOCK_STALE_MS, canAcquireTabLock, hasLostTabLock, isTabLockStale, makeTabLockRecord, parseTabLockRecord } from '../src/services/tabLock';
 
 let failures = 0;
@@ -1064,9 +1064,12 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   // (5) 重置場景保留首次成績 + reset 事件
   check('重置保留firstScore', ctx8.includes('firstScore: prev[scene].firstScore') &&
     ctx8.includes("logEvent('scene_reset'") && ctx8.includes('preservedFirstScore'));
-  // (6) 事件佇列上限/分批/beacon 只刪本批
+  // (6) 事件佇列上限/分批；beacon 分批走 remaining 副本、不刪 pending
+  // （回 true 不保證送達，靠 eventId 去重下次 flush，見第 36 節 C）
   check('事件佇列上限提高分批', MAX_PENDING_EVENTS === 2000 && EVENT_BATCH_SIZE === 500 &&
-    ev8.includes('selectEventBatch(pending, EVENT_BATCH_SIZE') && ev8.includes('只移除實際送出的事件'));
+    ev8.includes('selectEventBatch(pending, EVENT_BATCH_SIZE') &&
+    ev8.includes('selectEventBatch(remaining, EVENT_BATCH_SIZE') &&
+    ev8.includes('不刪 pending'));
   // (7) AI 成功快取跨日不回舊 used
   check('AI快取存日期跨日失效', wk8.includes('cached.day === taipeiDayKey()') &&
     wk8.includes('day: taipeiDayKey()') && wk8.includes('不回舊結果'));
@@ -2979,6 +2982,149 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     gate35.includes('hasLostTabLock'));
   check('35-README單分頁說明', read35('README.md').includes('單分頁作答') &&
     read35('README.md').includes('請只開一個分頁作答'));
+}
+
+// ---- 36. 單分頁競態 A1–A7＋成果頁洩判定 B＋beacon C＋hooks D＋重置清理 E＋理論門檻文案 F ----
+{
+  const fs36 = await import('node:fs');
+  const read36 = (f: string) => fs36.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const gate36 = read36('src/components/common/SingleTabGate.tsx');
+  const seg36 = (from: string, to: string) =>
+    gate36.slice(gate36.indexOf(from), gate36.indexOf(to, gate36.indexOf(from)));
+  // A1 pagehide/pageshow persisted 先降 checking 遮住作答再釋放/搶鎖
+  const hide36 = seg36('const onPageHide', 'const onPageShow');
+  const show36 = seg36('const onPageShow', 'const onVisible');
+  check('36-A1 pagehide/pageshow先checking',
+    hide36.indexOf("setGateState('checking')") >= 0 &&
+    hide36.indexOf("setGateState('checking')") < hide36.indexOf('release()') &&
+    show36.includes('event.persisted') &&
+    show36.indexOf("setGateState('checking')") < show36.indexOf('void attempt()'));
+  // A2 Web Locks reject 不 fallback claim，blocked+poll；locks 不存在才純心跳
+  check('36-A2 WebLocks reject不fallback',
+    gate36.includes('不 fallback 純心跳 claim') &&
+    !gate36.includes('退回純心跳判斷') &&
+    gate36.includes("typeof locks.request === 'function'") &&
+    gate36.includes('navigator.locks 不存在'));
+  // A3 stateRef 區分：blocked 鎖刪除/回前景立刻 attempt，owner 心跳不重置 poll
+  const storage36 = seg36('const onStorage', 'const release');
+  const visible36 = seg36('const onVisible', 'window.addEventListener');
+  check('36-A3 blocked刪除與回前景立刻attempt',
+    storage36.includes("stateRef === 'blocked'") &&
+    storage36.includes('record === null') && storage36.includes('void attempt()') &&
+    visible36.includes("stateRef === 'blocked'") && visible36.includes('void attempt()'));
+  check('36-A3 owner心跳不重置blocked poll',
+    gate36.includes('if (disposed || pollTimer !== undefined) return;') &&
+    !storage36.slice(storage36.indexOf("stateRef === 'blocked'")).includes('schedulePoll') &&
+    !storage36.slice(storage36.indexOf("stateRef === 'blocked'")).includes('becomeBlocked'));
+  // A4 attempt in-flight guard、release resolver identity check
+  check('36-A4 in-flight guard與resolver identity',
+    gate36.includes('if (disposed || attemptInFlight) return;') &&
+    gate36.includes('attemptInFlight = true;') &&
+    gate36.includes('if (releaseWebLock === resolver) releaseWebLock = null;'));
+  // A5 attempt try/finally 看門狗：非 owner 排 poll
+  const finally36 = gate36.slice(gate36.indexOf('} finally {', gate36.indexOf('const attempt')));
+  check('36-A5 finally看門狗非owner排poll',
+    finally36.includes('attemptInFlight = false;') &&
+    finally36.includes("stateRef !== 'owner'") && finally36.includes('schedulePoll()'));
+  // A6 被接手文案與一般被擋區分
+  check('36-A6被接手文案區分',
+    gate36.includes('作答已由另一個分頁接手') && gate36.includes('請只開一個分頁作答') &&
+    gate36.includes("'taken-over'") && gate36.includes('wasOwnerBeforeHide'));
+  // A7 onVisible owner 鎖紀錄 null 時重寫心跳
+  check('36-A7 owner回前景null重寫心跳',
+    visible36.includes('hasLostTabLock(readLock(), tabId, Date.now())') &&
+    visible36.indexOf('loseOwnership()') < visible36.indexOf('writeLock(tabId)') &&
+    visible36.includes('鎖紀錄是 null'));
+  // B 成果頁：未全對/未整本通過不列正確類別名，只顯示自己彙總（真行為）
+  const correct36: Record<number, '適用' | '不適用' | '尚待判斷'> = {};
+  for (const cat of SCOPE3_CATEGORIES) correct36[cat.number] = cat.factoryStatus;
+  const wrong36 = { ...correct36, 1: correct36[1] === '適用' ? '不適用' as const : '適用' as const };
+  check('36-B揭露條件全對且整本通過',
+    canRevealScope3CategoryLists('factory', correct36, true) &&
+    !canRevealScope3CategoryLists('factory', correct36, false) &&
+    !canRevealScope3CategoryLists('factory', wrong36, true) &&
+    !canRevealScope3CategoryLists('factory', null, true));
+  const own36 = ownScope3AssessmentCounts({ 1: '適用', 2: '適用', 3: '不適用', 4: '尚待判斷' });
+  const hidden36 = scope3CategoryLists('factory', FACTORY_SOURCES, {}, false);
+  const results36 = read36('src/pages/Results/ResultsView.tsx');
+  check('36-B未揭露只顯示自己彙總',
+    own36.applicable === 2 && own36.notApplicable === 1 && own36.pending === 1 &&
+    own36.unjudged === 11 &&
+    hidden36.applicableNotQuantified.length === 0 && hidden36.pendingCategories.length === 0 &&
+    results36.includes('revealScope3Lists') && results36.includes('ownCounts.applicable') &&
+    results36.includes('只顯示你自己的判斷彙總'));
+  // C sendBeacon 回 true 不刪 pending（靠 eventId 去重下次 flush）
+  const logger36 = read36('src/services/eventLogger.ts');
+  const beacon36 = logger36.slice(logger36.indexOf('// 離開頁面前補送（sendBeacon'));
+  check('36-C beacon不刪pending',
+    beacon36.includes('不刪 pending') && beacon36.includes('eventId 去重') &&
+    beacon36.includes('remaining = remaining.filter') &&
+    !beacon36.includes('pending.splice') && !beacon36.includes('persistPending()'));
+  // D AiTutorPanel useHintMode 在 early return 前
+  const panel36 = read36('src/components/survey/AiTutorPanel.tsx');
+  check('36-D useHintMode在early return前',
+    panel36.indexOf('useHintMode()') >= 0 &&
+    panel36.indexOf('useHintMode()') < panel36.indexOf('if (!source) return null;') &&
+    (panel36.match(/useHintMode\(\)/g) ?? []).length === 1);
+  // E resetScene 清該段 draft/view 保留 record；換學生清舊代碼 key（真行為）
+  const fake36 = () => {
+    const map = new Map<string, string>();
+    return {
+      map,
+      get length() { return map.size; },
+      key: (i: number) => [...map.keys()][i] ?? null,
+      getItem: (k: string) => map.get(k) ?? null,
+      removeItem: (k: string) => { map.delete(k); },
+    };
+  };
+  const st36 = fake36();
+  const seed36 = (k: string, v = '1') => st36.map.set(k, v);
+  seed36(sectionTestStorageKey('factory', 'S-OLDCODE1'));
+  seed36(sectionTestDraftKey('factory', 'S-OLDCODE1'));
+  seed36(sectionTestViewKey('factory', 'S-OLDCODE1', 111));
+  seed36(sectionTestViewKey('factory', 'S-OLDCODE1', 222));
+  seed36(sectionTestDraftKey('school', 'S-OLDCODE1'));
+  seed36(sectionTestViewKey('school', 'S-OLDCODE1', 333));
+  const removedScene36 = clearSectionTestDraftAndView('factory', 'S-OLDCODE1', st36);
+  check('36-E resetScene清draft/view保留record',
+    removedScene36.length === 3 &&
+    st36.map.has(sectionTestStorageKey('factory', 'S-OLDCODE1')) &&
+    !st36.map.has(sectionTestDraftKey('factory', 'S-OLDCODE1')) &&
+    !st36.map.has(sectionTestViewKey('factory', 'S-OLDCODE1', 111)) &&
+    st36.map.has(sectionTestDraftKey('school', 'S-OLDCODE1')));
+  seed36(sectionTestStorageKey('theory', 'S-OLDCODE1'));
+  seed36(sectionTestStorageKey('school', 'S-OLDCODE1'));
+  seed36(sectionTestStorageKey('factory', 'S-NEWCODE1'));
+  seed36('carbon-quest-session-start-2026-12-24-single-tab-S-OLDCODE1');
+  seed36('carbon-quest-session-start-2026-12-24-gate-fix-S-OLDCODE1');
+  seed36('carbon-quest-session-start-2026-12-24-gate-fix-S-NEWCODE1');
+  seed36('carbon-quest-ai-daily-usage', JSON.stringify({ date: '2026-12-24', sessionCode: 'S-OLDCODE1', count: 3 }));
+  seed36('carbon-quest-ai-mode', 'ai');
+  clearStudentStorageKeys('S-OLDCODE1', st36);
+  check('36-E換學生清舊代碼段測/quota/session標記',
+    ![...st36.map.keys()].some((k) => k.includes('S-OLDCODE1')) &&
+    !st36.map.has('carbon-quest-ai-daily-usage') &&
+    st36.map.has(sectionTestStorageKey('factory', 'S-NEWCODE1')) &&
+    st36.map.has('carbon-quest-session-start-2026-12-24-gate-fix-S-NEWCODE1') &&
+    st36.map.has('carbon-quest-ai-mode'));
+  seed36('carbon-quest-ai-daily-usage', JSON.stringify({ date: '2026-12-24', sessionCode: 'S-NEWCODE1', count: 1 }));
+  clearStudentStorageKeys('S-OLDCODE1', st36);
+  const ctx36 = read36('src/contexts/GameContext.tsx');
+  check('36-E quota屬新學生不清與接線',
+    st36.map.has('carbon-quest-ai-daily-usage') &&
+    ctx36.includes('clearSectionTestDraftAndView(scene, sessionCodeRef.current)') &&
+    (ctx36.match(/clearStudentStorageKeys\(oldCode\)/g) ?? []).length === 2 &&
+    ctx36.includes('oldCode !== sessionCodeRef.current'));
+  // F 理論段測門檻 README 與鎖定文案統一（一二章全對，第三章不列門檻）
+  const readme36 = read36('README.md');
+  const theory36 = read36('src/pages/Theory/TheoryPage.tsx');
+  check('36-F理論門檻文案統一',
+    readme36.includes('第一章知識檢核全部答對') &&
+    readme36.includes('第二章 Scope 分類全部分類正確') &&
+    readme36.includes('第三章不列門檻') && !readme36.includes('理論三章讀完') &&
+    theory36.includes('完成第一章知識檢核並全部答對') &&
+    theory36.includes('第二章 Scope 分類練習並全部分類正確') &&
+    theory36.includes('!(ch1Done && ch2Done)'));
 }
 console.log(failures === 0 ? '\n全部通過' : `\n${failures} 項失敗`);
 if (failures > 0) process.exit(1);

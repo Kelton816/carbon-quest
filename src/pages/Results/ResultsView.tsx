@@ -9,7 +9,7 @@ import { calculateSourceEmission, fixedUnitForSource } from '../../engine/calcul
 import { formatFactorUnit, formatUnitLabel } from '../../engine/unitConversion/unitConverter';
 import { SceneId } from '../../types';
 import { SCOPE3_CATEGORIES } from '../../data/theory/theoryData';
-import { getPassedSources, scope3CategoryLists } from '../../engine/inventoryAudit/inventoryAuditor';
+import { canRevealScope3CategoryLists, getPassedSources, ownScope3AssessmentCounts, scope3CategoryLists } from '../../engine/inventoryAudit/inventoryAuditor';
 
 interface Props {
   sceneId: SceneId;
@@ -50,12 +50,22 @@ export const ResultsView: React.FC<Props> = ({ sceneId, children }) => {
   const total = roundStatutoryTCO2e(s1 + s2 + s3);
 
   const scope12 = roundStatutoryTCO2e(s1 + s2);
-  // 適用未量化/尚待判斷清單只在學生送出適用性判斷後才列：未送出前
-  // 列出來等於直接洩露 15 類的正確判定。量化以該類全部題目通過為準。
+  // 正確的適用/尚待判斷類別名只在 15 類全對且整本稽核通過後才列：
+  // 只送出但未全對（或整本未通過）就列，等於洩露正確判定讓學生
+  // 照清單改答案。那之前只顯示學生自己判斷的彙總數量。
+  // 量化以該類全部題目通過為準。
   const submission = scope3Submissions[sceneId];
   const assessmentsSubmitted = submission.submitted && !submission.needsResubmit;
+  const revealScope3Lists = canRevealScope3CategoryLists(
+    sceneId,
+    assessmentsSubmitted ? submission.submittedAssessments : null,
+    auditPassed);
   const { applicableNoQuestions, applicableQuestionsNotAllPassed, pendingCategories } = scope3CategoryLists(
-    sceneId, sources, state.entries, assessmentsSubmitted);
+    sceneId, sources, state.entries, revealScope3Lists);
+  const ownCounts = ownScope3AssessmentCounts(
+    assessmentsSubmitted && submission.submittedAssessments
+      ? submission.submittedAssessments
+      : state.selectedScope3Assessments);
 
   const p1 = total > 0 ? (s1 / total) * 100 : 0;
   const p2 = total > 0 ? (s2 / total) * 100 : 0;
@@ -93,9 +103,9 @@ export const ResultsView: React.FC<Props> = ({ sceneId, children }) => {
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
               註：以下為「本教材已量化項目合計」，僅統計目前已通過檢查之項目（{passedItems.length} / {sources.length} 項），
-              {assessmentsSubmitted
+              {revealScope3Lists
                 ? '適用但未量化與尚待判斷的類別（見下方清單）未計入；'
-                : '尚未計入的 GHG Protocol Scope 3 類別須待送出適用性判斷後才列示；'}
+                : '尚未計入的 GHG Protocol Scope 3 類別須待 15 類判斷全對且整本稽核通過後才列示；'}
               即使全部通過，也不等同完整組織盤查總量，
               正式報告須依實際邊界補齊未量化類別。活動數據量級經教學縮小調整，與真實組織量級不同。
             </div>
@@ -216,14 +226,24 @@ export const ResultsView: React.FC<Props> = ({ sceneId, children }) => {
         </div>
       </div>
 
-      {/* 適用未量化與尚待判斷：送出適用性判斷後才列，未送出不洩露判定 */}
+      {/* 適用未量化與尚待判斷：全對且整本通過後才列正確類別名，
+          那之前只顯示自己判斷彙總數量，不洩露判定 */}
       <div className="card">
         <h4 style={{ margin: '0 0 10px', fontSize: 16 }}>尚未計入合計的 GHG Protocol Scope 3（範疇三）類別</h4>
-        {!assessmentsSubmitted ? (
-          <div style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>
-            尚未送出 GHG Protocol Scope 3 適用性判斷：請先至「單據判讀」階段完成 15 類判斷並送出，
-            送出後這裡才會列出適用但未量化與尚待判斷的類別。在此之前，合計僅含目前已通過檢查的項目，
-            不可視為完整組織總量。
+        {!revealScope3Lists ? (
+          <div style={{ fontSize: 13.5, color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div>
+              {assessmentsSubmitted ? '你送出的判斷彙總' : '你目前的判斷彙總'}：
+              適用 {ownCounts.applicable} 類、不適用 {ownCounts.notApplicable} 類、
+              尚待判斷 {ownCounts.pending} 類
+              {ownCounts.unjudged > 0 ? `、尚未判斷 ${ownCounts.unjudged} 類` : ''}。
+            </div>
+            <div>
+              {assessmentsSubmitted
+                ? '15 類判斷全對且整本稽核通過後，這裡才會列出適用但未量化與尚待判斷的正確類別；在此之前只顯示你自己的判斷彙總，不列正確類別名。'
+                : '尚未送出 GHG Protocol Scope 3 適用性判斷：請先至「單據判讀」階段完成 15 類判斷並送出；15 類全對且整本稽核通過後，這裡才會列出適用但未量化與尚待判斷的正確類別。'}
+              在此之前，合計僅含目前已通過檢查的項目，不可視為完整組織總量。
+            </div>
           </div>
         ) : (
         <div style={{ fontSize: 13.5, display: 'flex', flexDirection: 'column', gap: 8 }}>

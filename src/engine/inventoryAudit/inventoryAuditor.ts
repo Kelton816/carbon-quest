@@ -286,10 +286,42 @@ export function quantifiedScope3Categories(
   return quantified;
 }
 
+/** 學生自己判斷的彙總數量（不含正確判定）：成果頁未揭露正確清單前只顯示這個。 */
+export function ownScope3AssessmentCounts(
+  assessments: SceneState['selectedScope3Assessments'],
+): { applicable: number; notApplicable: number; pending: number; unjudged: number } {
+  const counts = { applicable: 0, notApplicable: 0, pending: 0, unjudged: 0 };
+  for (const cat of SCOPE3_CATEGORIES) {
+    const chosen = assessments[cat.number];
+    if (chosen === '適用') counts.applicable += 1;
+    else if (chosen === '不適用') counts.notApplicable += 1;
+    else if (chosen === '尚待判斷') counts.pending += 1;
+    else counts.unjudged += 1;
+  }
+  return counts;
+}
+
 /**
- * 成果頁「適用未量化／尚待判斷」清單：學生送出適用性判斷前一律不列
- * （列出來等於直接洩露 15 類的正確判定）；送出後才列，且量化
- * 以該類全部題目通過為準。
+ * 成果頁可否列出正確的適用／尚待判斷類別名：15 類判斷全對
+ * 且整本稽核通過才可以。只送出、或送出但未全對、或整本未通過前
+ * 列出來等於直接洩露正確判定（學生可照清單改答案重送），
+ * 那段期間成果頁只顯示學生自己判斷的彙總數量。
+ */
+export function canRevealScope3CategoryLists(
+  scene: 'factory' | 'school',
+  submittedAssessments: SceneState['selectedScope3Assessments'] | null,
+  auditPassed: boolean,
+): boolean {
+  if (!auditPassed || !submittedAssessments) return false;
+  return SCOPE3_CATEGORIES.every((cat) =>
+    submittedAssessments[cat.number] ===
+      (scene === 'school' ? cat.schoolStatus : cat.factoryStatus));
+}
+
+/**
+ * 成果頁「適用未量化／尚待判斷」清單：revealCorrectLists 為 false
+ * （未全對或整本未通過，見 canRevealScope3CategoryLists）一律不列
+ * 正確類別名；揭露後量化以該類全部題目通過為準。
  * 適用未量化再分兩類，文案不可混為一談：
  * - applicableNoQuestions：本教材未設題量化（學生全通過也量化不了，
  *   不可寫成「該類題目尚未全部通過」讓學生以為自己還沒做完）；
@@ -300,14 +332,14 @@ export function scope3CategoryLists(
   scene: 'factory' | 'school',
   sources: EmissionSourceDefinition[],
   entries: SceneState['entries'],
-  assessmentsSubmitted: boolean,
+  revealCorrectLists: boolean,
 ): {
   applicableNotQuantified: typeof SCOPE3_CATEGORIES;
   applicableNoQuestions: typeof SCOPE3_CATEGORIES;
   applicableQuestionsNotAllPassed: typeof SCOPE3_CATEGORIES;
   pendingCategories: typeof SCOPE3_CATEGORIES;
 } {
-  if (!assessmentsSubmitted) {
+  if (!revealCorrectLists) {
     return { applicableNotQuantified: [], applicableNoQuestions: [],
       applicableQuestionsNotAllPassed: [], pendingCategories: [] };
   }

@@ -747,6 +747,31 @@ export function sectionTestStorageKey(
   return `carbon-quest-section-test-${section}-${sessionCode}`;
 }
 
+/** 未送出答案草稿 key（單一定義：元件存取與重置清理共用，不可各寫一份）。 */
+export function sectionTestDraftKey(
+  section: SectionTestSection,
+  sessionCode: string,
+): string {
+  return `carbon-quest-section-test-draft-${section}-${sessionCode}`;
+}
+
+/** 段測曝光標記 key（同學生同段同 seed 一次；格式與既有存檔一致）。 */
+export function sectionTestViewKey(
+  section: SectionTestSection,
+  sessionCode: string,
+  seed: number,
+): string {
+  return `carbon-quest-section-test-view-${sessionCode}:${section}:${seed}`;
+}
+
+/** 某學生某段全部曝光標記的 key 前綴（重置場景清該段 view 用）。 */
+export function sectionTestViewKeyPrefix(
+  section: SectionTestSection,
+  sessionCode: string,
+): string {
+  return `carbon-quest-section-test-view-${sessionCode}:${section}:`;
+}
+
 /**
  * 送出一次測試後的紀錄轉換（純函式）：首次送出定下 firstScore，
  * 之後再測只增加 attemptCount、更新 lastScore，首次成績永遠保留。

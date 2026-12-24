@@ -10,7 +10,7 @@ import { FACTORY_SOURCES, FACTORY_ZONES } from '../data/scenarios/factoryScenari
 import { SCHOOL_SOURCES, SCHOOL_ZONES } from '../data/scenarios/schoolScenario';
 import { validateSurveyEntry } from '../engine/validation/surveyValidator';
 import { formatIncompleteAlert, getIncompleteFields, guideStepForEntry } from '../engine/validation/incompleteFields';
-import { SESSION_STORAGE_KEY, adoptExternalSessionRotation, flushEvents, getSessionCode, logEvent, logSessionStart } from '../services/eventLogger';
+import { SESSION_STORAGE_KEY, adoptExternalSessionRotation, clearSectionTestDraftAndView, clearStudentStorageKeys, flushEvents, getSessionCode, logEvent, logSessionStart } from '../services/eventLogger';
 import { todayKey } from '../services/aiQuota';
 import { auditFullInventory, auditZone, isEntryPassed, regionalSourcesForZone } from '../engine/inventoryAudit/inventoryAuditor';
 import { calculateSourceEmission, fixedUnitForSource } from '../engine/calculations/sourceCalculator';
@@ -460,8 +460,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // 否則清成空進度且不 bump savedAt，避免空進度蓋掉新學生
   // 剛寫入的較新進度（雙分頁以 savedAt 決勝）。
   const adoptExternalRotation = useCallback(() => {
+    const oldCode = sessionCodeRef.current;
     const code = getSessionCode();
     sessionCodeRef.current = code;
+    // 舊代碼段測/quota/session 標記 key 一併清，不留給新學生。
+    if (oldCode !== code) clearStudentStorageKeys(oldCode);
     adoptExternalSessionRotation();
     clearStudentTransients();
     let stored: SavedProgress | null = null;
@@ -1135,6 +1138,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // （firstScore/firstSubmittedAt 不可被重置抹除，否則重做後首次成績
     // 變成重做成績、研究紀錄失真），並記一筆 scene_reset 事件。
     // 換一位學生走 resetForNewStudent 全清，不經這裡。
+    // 該段段測草稿與曝光標記一併清（重做後重新曝光計時），
+    // 首次成績 record 保留不動。
+    clearSectionTestDraftAndView(scene, sessionCodeRef.current);
     sceneGenerationRef.current[scene] += 1;
     // 只失效本場景的 AI 請求：另一場景進行中的回覆照常回來顯示，
     // 不可序號遞增殺掉它又不清 loading，讓面板卡在「思考中」。
@@ -1199,7 +1205,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // 本分頁換學生也要更新認得的 session 代碼（設定頁先輪換代碼再呼叫
     // 本函式）：不更新的話之後雙分頁進度合併會誤判代碼已變、
     // 不合併新學生自己的 firstScore。
+    const oldCode = sessionCodeRef.current;
     sessionCodeRef.current = getSessionCode();
+    // 代碼真的換了才清舊代碼段測/quota/session 標記 key；輪換失敗
+    // 仍是同一代碼（換人未完成）不可清，否則抹掉本人首次成績。
+    if (oldCode !== sessionCodeRef.current) clearStudentStorageKeys(oldCode);
     aiRequestSeqRef.current += 1;
     aiInFlightRef.current = null;
     lastAiReplyRef.current.clear();

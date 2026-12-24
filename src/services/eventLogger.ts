@@ -11,11 +11,19 @@
 // 自己的代碼分組送出（不用目前代碼）：換學生後舊事件仍記在
 // 舊學生名下、不串人，也不用為了換人把待送事件丟掉。
 
+import {
+  sectionTestDraftKey,
+  sectionTestStorageKey,
+  sectionTestViewKeyPrefix,
+  type SectionTestSection,
+} from '../data/tests/sectionTests';
+import { AI_QUOTA_STORAGE_KEY } from './aiQuota';
+
 export const EVENT_COLLECTION_ENABLED = false;
 
 /** 教材版本：每筆研究事件都帶，分析時可分辨教材改版前後資料。
  * 改教材內容/題目/判分時必須同步更新此版本（與 HANDOFF 記錄一致）。 */
-export const MATERIAL_VERSION = '2026-12-24-single-tab';
+export const MATERIAL_VERSION = '2026-12-24-gate-fix';
 
 const EVENT_ENDPOINT =
   "https://carbon-quest-events.1011139867aa.workers.dev/events";
@@ -285,6 +293,113 @@ export function logSessionStart(detail: Record<string, unknown> = {}): void {
   logEvent('session_start', detail);
 }
 
+/** 清理用的最小 storage 介面（verify 可注入假 storage 真行為測）。 */
+export interface CleanupStorage {
+  length: number;
+  key(index: number): string | null;
+  getItem(key: string): string | null;
+  removeItem(key: string): void;
+}
+
+function defaultCleanupStorage(): CleanupStorage | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+function cleanupStorageKeys(storage: CleanupStorage): string[] {
+  const keys: string[] = [];
+  for (let i = 0; i < storage.length; i += 1) {
+    const key = storage.key(i);
+    if (key) keys.push(key);
+  }
+  return keys;
+}
+
+/**
+ * 重置場景：清該段段測未送出草稿與曝光標記，保留首次成績 record
+ * （重做場景後段測重新曝光計時，但首次成績不可被重置抹除）。
+ * 回傳實際刪除的 key。
+ */
+export function clearSectionTestDraftAndView(
+  section: SectionTestSection,
+  sessionCode: string,
+  storage: CleanupStorage | null = defaultCleanupStorage(),
+): string[] {
+  if (!storage || !sessionCode) return [];
+  const removed: string[] = [];
+  try {
+    const draft = sectionTestDraftKey(section, sessionCode);
+    if (storage.getItem(draft) !== null) {
+      storage.removeItem(draft);
+      removed.push(draft);
+    }
+    const viewPrefix = sectionTestViewKeyPrefix(section, sessionCode);
+    for (const key of cleanupStorageKeys(storage)) {
+      if (key.startsWith(viewPrefix)) {
+        storage.removeItem(key);
+        removed.push(key);
+      }
+    }
+  } catch { /* 儲存不可用：草稿/曝光標記清不掉不擋重置流程 */ }
+  return removed;
+}
+
+/**
+ * 換一位學生：清舊代碼的段測紀錄/草稿/曝光標記（三段全清）、
+ * AI 每日 quota（值屬於舊代碼才清，新學生已寫入的不動）與
+ * session_start 標記（任一教材版本）。舊代碼資料不留給下一位，
+ * 也不在共用電腦累積。呼叫端須確認代碼真的已換（old !== new），
+ * 輪換失敗仍是同一代碼時不可呼叫，否則會清掉本人首次成績。
+ * 回傳實際刪除的 key。
+ */
+export function clearStudentStorageKeys(
+  oldCode: string,
+  storage: CleanupStorage | null = defaultCleanupStorage(),
+): string[] {
+  if (!oldCode) return [];
+  for (const key of [...sessionStartLogged]) {
+    if (key.endsWith(`-${oldCode}`)) sessionStartLogged.delete(key);
+  }
+  if (!storage) return [];
+  const removed: string[] = [];
+  try {
+    const exact = new Set<string>();
+    for (const section of ['theory', 'factory', 'school'] as SectionTestSection[]) {
+      exact.add(sectionTestStorageKey(section, oldCode));
+      exact.add(sectionTestDraftKey(section, oldCode));
+    }
+    const viewPrefixes = (['theory', 'factory', 'school'] as SectionTestSection[])
+      .map((section) => sectionTestViewKeyPrefix(section, oldCode));
+    for (const key of cleanupStorageKeys(storage)) {
+      const isSessionStart = key.startsWith('carbon-quest-session-start-') &&
+        key.endsWith(`-${oldCode}`);
+      if (exact.has(key) || isSessionStart ||
+          viewPrefixes.some((prefix) => key.startsWith(prefix))) {
+        storage.removeItem(key);
+        removed.push(key);
+      }
+    }
+    const quotaRaw = storage.getItem(AI_QUOTA_STORAGE_KEY);
+    if (quotaRaw !== null) {
+      let belongsToOld = false;
+      try {
+        belongsToOld = (JSON.parse(quotaRaw) as { sessionCode?: unknown })
+          .sessionCode === oldCode;
+      } catch {
+        belongsToOld = quotaRaw.includes(oldCode);
+      }
+      if (belongsToOld) {
+        storage.removeItem(AI_QUOTA_STORAGE_KEY);
+        removed.push(AI_QUOTA_STORAGE_KEY);
+      }
+    }
+  } catch { /* 儲存不可用：清不掉不擋換人流程（進度狀態仍全清） */ }
+  return removed;
+}
+
 /** 即時送出待送佇列；失敗保留並排程重試（5s → 15s → 60s 上限）。 */
 export async function flushEvents(): Promise<boolean> {
   if (!EVENT_COLLECTION_ENABLED || flushing) return false;
@@ -379,22 +494,21 @@ if (EVENT_COLLECTION_ENABLED && typeof window !== 'undefined') {
     if (pending.length === 0) return;
     try {
       // 依 64KB 上限分批 beacon：整批超過上限 sendBeacon 直接回 false，
-      // 一筆都送不出去。只移除實際送出的事件，拒收就保留下次再送。
-      // 每批以事件綁定的代碼分組，不用目前代碼。
-      let sentAny = false;
-      while (pending.length > 0) {
-        const sessionCode = boundSessionCode(pending[0]);
-        const batch = selectEventBatch(pending, EVENT_BATCH_SIZE, EVENT_BEACON_LIMIT_BYTES, sessionCode);
+      // 一筆都送不出去。每批以事件綁定的代碼分組，不用目前代碼。
+      // sendBeacon 回 true 只代表瀏覽器收下排隊，不保證送達：
+      // 不刪 pending（也不 persistPending 改寫佇列），下次開啟
+      // flush 重送，後端以 eventId 去重，不重複寫研究資料。
+      // 分批走 remaining 副本，pending 本體不動。
+      let remaining = [...pending];
+      while (remaining.length > 0) {
+        const sessionCode = boundSessionCode(remaining[0]);
+        const batch = selectEventBatch(remaining, EVENT_BATCH_SIZE, EVENT_BEACON_LIMIT_BYTES, sessionCode);
         if (batch.length === 0) break;
         const body = JSON.stringify({ sessionCode, events: batch });
         if (!navigator.sendBeacon(EVENT_ENDPOINT, new Blob([body], { type: 'application/json' }))) break;
         const sent = new Set(batch);
-        for (let i = pending.length - 1; i >= 0; i -= 1) {
-          if (sent.has(pending[i])) pending.splice(i, 1);
-        }
-        sentAny = true;
+        remaining = remaining.filter((event) => !sent.has(event));
       }
-      if (sentAny) persistPending();
     } catch {
       // 補送失敗就留在待送佇列，下次開啟再送
     }
