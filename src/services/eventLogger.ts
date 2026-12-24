@@ -15,7 +15,7 @@ export const EVENT_COLLECTION_ENABLED = false;
 
 /** 教材版本：每筆研究事件都帶，分析時可分辨教材改版前後資料。
  * 改教材內容/題目/判分時必須同步更新此版本（與 HANDOFF 記錄一致）。 */
-export const MATERIAL_VERSION = '2026-12-24-audit-fix2';
+export const MATERIAL_VERSION = '2026-12-24-chen2124';
 
 const EVENT_ENDPOINT =
   "https://carbon-quest-events.1011139867aa.workers.dev/events";

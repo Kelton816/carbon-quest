@@ -2696,7 +2696,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   const ctx30 = read30('src/contexts/GameContext.tsx');
   const wk30 = read30('backend/worker.js');
   check('紀錄補第1題選擇活動數據AI開關', ctx30.includes('selectedSourceCategory: existing.selectedSourceCategory') &&
-    ctx30.includes('activityInput: existing.activityInput') && wk30.includes('EVENT_SOURCE_CATEGORIES'));
+    ctx30.includes('activityInput: source.commuteMode') && wk30.includes('EVENT_SOURCE_CATEGORIES'));
   check('進度與事件綁學生代碼', ctx30.includes('saved.sessionCode !== getSessionCode()') &&
     read30('src/services/eventLogger.ts').includes('sessionCode: getSessionCode()') &&
     wk30.includes('boundSessionCode') || wk30.includes('sessionCode'));
@@ -2913,6 +2913,30 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       longest <= Math.ceil(qs.length / 4) + 1, `pos=${pos.join('/')} longest=${longest}`);
   }
   check('32-8 Worker註解數字', wk32.includes('八種事件') && !wk32.includes('六種事件'));
+}
+
+// ---- 33. 陳文盛 2026-12-24 21:24 回信防回歸 ----
+{
+  const fs33 = await import('node:fs');
+  const read33 = (f: string) => fs33.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const wk33 = read33('backend/worker.js');
+  const ctx33 = read33('src/contexts/GameContext.tsx');
+  const comp33 = read33('src/components/survey/SectionTest.tsx');
+  const tests33 = read33('src/data/tests/sectionTests.ts');
+  check('33-1 duration超24h照收加旗標', wk33.includes('clean.durationOver24h') &&
+    wk33.includes('31536000000') && comp33.includes('durationOver24h') &&
+    read33('README.md').includes('durationOver24h'));
+  check('33-1 waited超10分照收加旗標', wk33.includes('clean.waitedOver10Min') &&
+    ctx33.includes('waitedOver10Min') && read33('README.md').includes('waitedOver10Min'));
+  check('33-2 hintDisplayed紀錄', wk33.includes('clean.hintDisplayed') &&
+    ctx33.includes('hintDisplayed: isCurrent()') && read33('README.md').includes('hintDisplayed'));
+  check('33-慢1類別4解析不窄', tests33.includes('工廠自己出錢請貨運把成品送給客戶，也算類別 4') &&
+    !tests33.includes('原料進廠才是上游類別 4'));
+  check('33-慢2冷氣控制權', tests33.includes('公司自己控制的辦公室冷氣冷媒逸散'));
+  check('33-慢3通勤延人公里重算', ctx33.includes('延人公里永遠依目前通勤欄位重算') &&
+    ctx33.includes('hc * km * 2 * dy'));
+  check('33-熱值直達連結', read33('src/data/source_registry/sources.ts').includes('Record_ID=3268') &&
+    !read33('src/data/source_registry/sources.ts').includes('NewsList.aspx'));
 }
 
 console.log(failures === 0 ? '\n全部通過' : `\n${failures} 項失敗`);

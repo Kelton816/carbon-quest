@@ -164,8 +164,8 @@ function serializeEventPayload(e) {
   for (const field of ["scene", "section", "sourceId", "passed", "attempt",
       "attemptLevel", "score", "total", "firstScore", "isFirstSubmission",
       "submissionCount", "attemptCount", "completedCount", "hintSource",
-      "fallbackReason", "sawWaitingFixed", "waitedMs", "isIncluded",
-      "aiMode", "aiModeSource", "materialVersion", "seed", "durationMs",
+      "fallbackReason", "sawWaitingFixed", "waitedMs", "waitedOver10Min", "hintDisplayed", "isIncluded",
+      "aiMode", "aiModeSource", "materialVersion", "seed", "durationMs", "durationOver24h",
       "exclusionCorrect", "exclusionTotal"]) {
     if (e[field] !== undefined && (typeof e[field] !== "object" || e[field] === null)) {
       structural[field] = typeof e[field] === "string" ? e[field].slice(0, 64) : e[field];
@@ -351,8 +351,14 @@ function sanitizeEvent(e) {
       clean.hintText = e.hintText;
     }
     if (e.waitedMs !== undefined) {
-      if (e.waitedMs !== null && cleanEventInt(e.waitedMs, 0, 600000) === undefined) return null;
+      // 超過 10 分鐘照收照實記，只加旗標，不整筆退回（陳文盛 2026-12-24）。
+      if (e.waitedMs !== null && cleanEventInt(e.waitedMs, 0, 86400000) === undefined) return null;
       clean.waitedMs = e.waitedMs;
+      clean.waitedOver10Min = typeof e.waitedMs === "number" && e.waitedMs > 600000;
+    }
+    if (e.hintDisplayed !== undefined) {
+      if (typeof e.hintDisplayed !== "boolean") return null;
+      clean.hintDisplayed = e.hintDisplayed;
     }
     if (e.sawWaitingFixed !== undefined) {
       if (typeof e.sawWaitingFixed !== "boolean") return null;
@@ -506,8 +512,10 @@ function sanitizeEvent(e) {
       clean.seed = seed;
     }
     if (e.durationMs !== undefined) {
-      if (e.durationMs !== null && cleanEventInt(e.durationMs, 0, 86400000) === undefined) return null;
+      // 超過 24 小時照收照實記，只加旗標，不整筆退回（陳文盛 2026-12-24）。
+      if (e.durationMs !== null && cleanEventInt(e.durationMs, 0, 31536000000) === undefined) return null;
       clean.durationMs = e.durationMs;
+      clean.durationOver24h = typeof e.durationMs === "number" && e.durationMs > 86400000;
     }
     if (!aiModeFields()) return null;
   }

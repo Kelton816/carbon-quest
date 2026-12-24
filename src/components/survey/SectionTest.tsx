@@ -285,6 +285,7 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
       answers: frozenAnswers,
       seed,
       durationMs: viewedAtRef.current === null ? null : Math.max(0, Date.now() - viewedAtRef.current),
+      durationOver24h: viewedAtRef.current !== null && Date.now() - viewedAtRef.current > 86400000,
       aiMode: aiModeInfo.mode,
       aiModeSource: aiModeInfo.source,
       sessionCode,

@@ -3,8 +3,18 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-24（Muse，第二輪 8 項全修）
+最後更新：2026-12-24（Muse，陳文盛 21:24 回信全改）
 規則（沈董定）：GitHub 只保留最新版，每輪推新版時把被取代的舊檔刪掉。
+
+## 2026-12-24 陳文盛 21:24 回信全改（收集仍 OFF、AI API 未測）
+正式三件：1 durationMs>24h/waitedMs>10分照收照實記+durationOver24h/waitedOver10Min旗標（前後端+README）；
+2 ai_hint加hintDisplayed（回覆到達時答案已改=未顯示）；3 Worker重新部署保留secret，
+/health collectEnabled=false、aiConfigured=true。本地假DB模擬收集：25h成績與11分AI提示皆200入庫帶旗標。
+正式收集前仍須開收集2-3人端到端查DB（未做，收集保持OFF）。
+慢慢改：客戶派車解析補類別4（工廠出錢貨運送成品）vs類別9（客戶自載）；辦公室冷氣題補公司自己控制；
+通勤延人公里永遠依目前欄位重算（係數不適用也更新，提交紀錄同）；燃料熱值連結改直達Record_ID=3268。
+deploy.yml本地已npm ci+verify，GitHub App無workflows權限推不上去（沈董定靠自律跑檢查）。
+驗證：verify 1214項全過（新增第33節7項）、tsc、build通過。教材版本2026-12-24-chen2124。
 
 ## 2026-12-24 第二輪教授角度 8 項全修（沈董同意，收集仍 OFF、AI API 未測）
 1 事件移出 setState updater（submit_attempt/full_audit 在 updater 外記一次，

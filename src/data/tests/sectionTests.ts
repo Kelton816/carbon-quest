@@ -111,7 +111,7 @@ const THEORY_TEMPLATES: SectionTestTemplate[] = [
       explanation: '組織擁有或控制的車輛直接燃燒燃料，屬 Scope 1 移動燃燒。',
     },
     {
-      prompt: '辦公室冷氣冷媒逸散（漏冷媒），屬於哪個 Scope？',
+      prompt: '公司自己控制的辦公室冷氣冷媒逸散（漏冷媒），屬於哪個 Scope？',
       correct: SCOPE_OPTIONS.s1,
       distractors: [SCOPE_OPTIONS.s2, SCOPE_OPTIONS.s3, SCOPE_OPTIONS.none],
       explanation: '冷媒從組織控制的設備直接逸散到大氣，屬 Scope 1 逸散排放；冷氣用電則另外算 Scope 2。',
@@ -402,7 +402,7 @@ const FACTORY_TEMPLATES: SectionTestTemplate[] = [
       prompt: '客戶自己派車來工廠載走成品，屬於哪一類？',
       correct: 'Scope 3 類別 9（下游運輸與配送）',
       distractors: ['Scope 3 類別 4（上游運輸與配送）', 'Scope 1（工廠自己的排放）', '不算排放，成品離廠就不管'],
-      explanation: '售出產品離開組織後的運輸屬下游類別 9；原料進廠才是上游類別 4，方向不要弄反。',
+      explanation: '售出產品離開組織後的運輸屬下游類別 9。類別 4 不只原料進廠：工廠自己出錢請貨運把成品送給客戶，也算類別 4；客戶自己來載，才是類別 9。',
     },
   ]),
   concept('factory-waste-category', [

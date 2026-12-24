@@ -18,6 +18,7 @@ import { getHintModeInfo, requestHint } from '../services/hintProvider';
 import { answerFingerprint, isValidAnswerFingerprint } from '../services/entryFingerprint';
 export { answerFingerprint };
 import { buildFixedHintText, buildHintIssues } from '../services/aiTutorContext';
+import { parseNumericInput } from '../services/numericInput';
 import { EF_BY_ID } from '../data/emission_factors/factors';
 import { SCOPE3_CATEGORIES } from '../data/theory/theoryData';
 import { scoreScope3Assessments } from '../engine/validation/exclusionScoring';
@@ -725,9 +726,16 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const fixedUnit = source ? fixedUnitForSource(source) : '';
         if (fixedUnit) updated.activityUnitInput = fixedUnit;
         const calculated = source ? calculateSourceEmission(source, updated) : null;
-        if (source?.commuteMode && calculated?.supported) {
-          updated.activityInput = String(calculated.activityValue);
-          updated.activityUnitInput = calculated.activityUnit;
+        if (source?.commuteMode) {
+          // 延人公里永遠依目前通勤欄位重算：係數不適用（計算不支援）時
+          // 也要更新，不可留舊值進紀錄（陳文盛 2026-12-24：10km 改 9km
+          // 紀錄仍 48,000）。欄位不齊/負數則清空，不留舊值。
+          const hc = parseNumericInput(updated.commuteHeadcountInput);
+          const km = parseNumericInput(updated.commuteOneWayKmInput);
+          const dy = parseNumericInput(updated.commuteDaysPerYearInput);
+          const pkm = [hc, km, dy].every((n) => Number.isFinite(n) && n >= 0) ? hc * km * 2 * dy : NaN;
+          updated.activityInput = Number.isFinite(pkm) ? String(pkm) : '';
+          updated.activityUnitInput = 'p-km';
         }
         updated.answerInput = calculated?.supported ? calculated.tCO2e.toFixed(3) : '';
         // 已通過誤觸欄位後改回原答案（指紋與通過當下相同）：自動恢復 passed，
@@ -864,7 +872,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         selectedTaiwanCategory: existing.selectedTaiwanCategory || null,
         selectedScope3Category: existing.selectedScope3Category || null,
         selectedSourceCategory: existing.selectedSourceCategory || null,
-        activityInput: existing.activityInput || null,
+        activityInput: source.commuteMode
+          ? (() => { const hc = parseNumericInput(existing.commuteHeadcountInput); const km = parseNumericInput(existing.commuteOneWayKmInput); const dy = parseNumericInput(existing.commuteDaysPerYearInput); return [hc, km, dy].every((n) => Number.isFinite(n) && n >= 0) ? String(hc * km * 2 * dy) : null; })()
+          : existing.activityInput || null,
         activityUnit: existing.activityUnitInput || null,
         commuteHeadcountInput: existing.commuteHeadcountInput || null,
         commuteOneWayKmInput: existing.commuteOneWayKmInput || null,
@@ -1280,6 +1290,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             scene, sourceId: source.id, attemptLevel,
             hintSource: result.source, hintText: result.text,
             waitedMs: result.waitedMs ?? null,
+            waitedOver10Min: (result.waitedMs ?? 0) > 600000,
+            hintDisplayed: isCurrent(),
             sawWaitingFixed: result.sawWaitingFixed === true,
             fallbackReason: result.fallbackReason ?? null,
             model: result.model ?? null, promptVersion: result.promptVersion ?? null,

@@ -25,7 +25,7 @@
 | 溫室氣體排放量盤查登錄作業問答集 | 官方問答 | 環境部氣候變遷署 | 2026-01-01 | 2026-01-01 | 2026作業 | 依官網最新PDF | https://ghgregistry.moenv.gov.tw/EPA_GHG/GuideAndCalculation/GuideAndCalculation_02.aspx | 待核實 | PDF檔名可能依版次調整，請自下載專區開啟 |
 | 114年度電力排碳係數公告 | 排放係數 | 經濟部能源署 | 2026-06-02 | 2026-06-02 | 2025（114年） | 114年度首次分流 | https://www.moeaea.gov.tw/ECW/PDA.aspx?kind=1&news_id=34473 | 已核實 | 平均0.467；產業0.466；表燈非營業/包燈0.471 |
 | 114年度電力排碳係數詳細附件 | 排放係數 | 經濟部能源署 | 2026-06-02 | 2026-06-02 | 2025（114年） | 附件檔 | https://www.moeaea.gov.tw/ecw/populace/content/wHandMenuFile.ashx?file_id=17083 | 已核實 | 電價類別適用條件依據 |
-| 環境部事業溫室氣體排放量資訊平台114年度車用汽油、柴油、液化石油氣及天然氣之熱值（來源登記 `moenv_fuel_heat_114`） | 排放係數（燃料熱值） | 環境部事業溫室氣體排放量資訊平台 | 2026-02-10 | 2026-02-10 | 2025（114年） | 114年度熱值（2026-02-10公布） | https://ghgregistry.moenv.gov.tw/epa_ghg/News/NewsList.aspx?Type_ID=1 | 已核實 | 車用汽油 7,586 kcal/L、柴油 8,636 kcal/L、天然氣 NG1 8,067 kcal/m³、液化石油氣（LPG）5,993 kcal/L 或 10,972 kcal/kg；2026-12-24 核對 |
+| 環境部事業溫室氣體排放量資訊平台114年度車用汽油、柴油、液化石油氣及天然氣之熱值（來源登記 `moenv_fuel_heat_114`） | 排放係數（燃料熱值） | 環境部事業溫室氣體排放量資訊平台 | 2026-02-10 | 2026-02-10 | 2025（114年） | 114年度熱值（2026-02-10公布） | https://ghgregistry.moenv.gov.tw/epa_ghg/News/NewsCont.aspx?Type_ID=1&Record_ID=3268 | 已核實 | 車用汽油 7,586 kcal/L、柴油 8,636 kcal/L、天然氣 NG1 8,067 kcal/m³、液化石油氣（LPG）5,993 kcal/L 或 10,972 kcal/kg；2026-12-24 核對 |
 | 環境部溫室氣體排放係數（管理表 6.0.4 及後續公告，來源登記 `moenv_ef_table`） | 排放係數 | 環境部氣候變遷署 | 2024-02-05 | 2024-02-05 | 2024–2025參考 | 6.0.4 | https://ghgregistry.moenv.gov.tw/EPA_GHG/GuideAndCalculation/GuideAndCalculation_02.aspx | 已核實 | 單位熱值排放係數（kg/TJ）：汽油 69,300、柴油 74,100、天然氣 56,100 kgCO₂/TJ；燃料 NCV 另依上一列 114 年度熱值公告 |
 | IPCC AR5 第五次評估報告 (GWP 100年) | 國際標準 | IPCC／環境部採認 | 2014-11-01 | 2024-01-01 | 台灣法定盤查 | AR5 Table 8.A.1 | https://www.ipcc.ch/assessment-report/ar5/ | 已核實 | CO₂=1, 非石化CH₄=28, 石化CH₄=30, N₂O=265, R-134a=1300, R-32=677, R-410A=1924 |
 | GHG Protocol Corporate Standard | 國際標準 | WRI / WBCSD | 2004-03-01 | 2004-03-01 | 現行有效 | Revised Edition | https://ghgprotocol.org/corporate-standard | 已核實 | 組織邊界與 Scope 1/2/3 基礎架構 |
@@ -41,7 +41,7 @@
 
 ## 4. 燃料低位熱值 (NCV) 與單位熱值係數
 
-**數值出處（2026-12-24 核對，已核實）**：114 年度燃料熱值依環境部事業溫室氣體排放量資訊平台「114年度車用汽油、柴油、液化石油氣及天然氣之熱值」，2026-02-10 公布，來源登記 `moenv_fuel_heat_114`（`src/data/source_registry/sources.ts`），官方網址 https://ghgregistry.moenv.gov.tw/epa_ghg/News/NewsList.aspx?Type_ID=1 。公告熱值：車用汽油 `7,586 kcal/L`、柴油 `8,636 kcal/L`、天然氣 NG1 `8,067 kcal/m³`、液化石油氣（LPG）`5,993 kcal/L` 或 `10,972 kcal/kg`。單位熱值係數（kg/TJ）依環境部排放係數表 6.0.4（來源登記 `moenv_ef_table`），GWP 依 IPCC AR5。
+**數值出處（2026-12-24 核對，已核實）**：114 年度燃料熱值依環境部事業溫室氣體排放量資訊平台「114年度車用汽油、柴油、液化石油氣及天然氣之熱值」，2026-02-10 公布，來源登記 `moenv_fuel_heat_114`（`src/data/source_registry/sources.ts`），官方網址 https://ghgregistry.moenv.gov.tw/epa_ghg/News/NewsCont.aspx?Type_ID=1&Record_ID=3268 。公告熱值：車用汽油 `7,586 kcal/L`、柴油 `8,636 kcal/L`、天然氣 NG1 `8,067 kcal/m³`、液化石油氣（LPG）`5,993 kcal/L` 或 `10,972 kcal/kg`。單位熱值係數（kg/TJ）依環境部排放係數表 6.0.4（來源登記 `moenv_ef_table`），GWP 依 IPCC AR5。
 
 本專案程式碼位於 `src/data/emission_factors/factors.ts` 與 `src/engine/calculations/calcEngine.ts`。下列四個燃料係數（天然氣 NG1 固定燃燒、柴油固定燃燒、柴油移動燃燒、車用汽油移動燃燒）的 NCV 與公告值一致，狀態為**已核實**，`sourceId` 為複合來源登記 `moenv_fuel_composite_114`（熱值依 `moenv_fuel_heat_114`、單位熱值係數依 `moenv_ef_table`，兩部分同時追溯）、公告日期 `2026-02-10`、最後核對 `2026-12-24`：
 - 天然氣 NG1：NCV `8,067 kcal/m³`，CO₂ `56,100 kg/TJ`、CH₄ `1 kg/TJ`、N₂O `0.1 kg/TJ`（AR5）。
