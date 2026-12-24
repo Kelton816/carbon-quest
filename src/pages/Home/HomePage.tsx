@@ -6,12 +6,12 @@ export const HomePage: React.FC = () => {
   const { navigate } = useGame();
   const entries = [
     { title: '理論教學', english: 'LEARN THE FUNDAMENTALS', description: '從溫室效應與氣體基礎，到 Scope 分類、組織邊界和排放源辨識。', icon: BookOpen, tone: 'theory', action: () => navigate({ page: 'theory', chapter: 1 }), detail: '三個互動章節' },
-    { title: '工廠盤查', english: 'EXPLORE THE FACTORY', description: '走訪模擬製造廠區，調查能源、製程、運輸和價值鏈排放。', icon: Building2, tone: 'factory', action: () => navigate({ page: 'scene', scene: 'factory', tab: 'area' }), detail: '8 個調查區域' },
-    { title: '學校盤查', english: 'EXPLORE THE CAMPUS', description: '探索教學、宿舍與餐飲設施，分別盤查教職員及學生通勤。', icon: GraduationCap, tone: 'school', action: () => navigate({ page: 'scene', scene: 'school', tab: 'area' }), detail: '9 個調查區域' },
+    { title: '工廠盤查', english: 'EXPLORE THE FACTORY', description: '走訪模擬製造廠區，調查能源、製程、運輸和價值鏈排放。', icon: Building2, tone: 'factory', action: () => navigate({ page: 'scene', scene: 'factory', tab: 'area' }), detail: '8 個調查區域（含通勤）' },
+    { title: '學校盤查', english: 'EXPLORE THE CAMPUS', description: '探索教學、宿舍與餐飲設施，分別盤查教職員及學生通勤。', icon: GraduationCap, tone: 'school', action: () => navigate({ page: 'scene', scene: 'school', tab: 'area' }), detail: '9 個調查區域（含通勤）' },
   ];
 
   return (
-    <main className="home-screen">
+    <div className="home-screen">
       <section className="home-intro">
         <div className="home-eyebrow"><span />互動式盤查模擬・台灣教學情境</div>
         <h2>看見排放，<em>理解氣候行動。</em></h2>
@@ -32,6 +32,6 @@ export const HomePage: React.FC = () => {
         ))}
       </section>
       <p className="home-disclaimer">場景與活動數據均為教學模擬資料，非真實組織數據。各章節與場景可自由切換。</p>
-    </main>
+    </div>
   );
 };

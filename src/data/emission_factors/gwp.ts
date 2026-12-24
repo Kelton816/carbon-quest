@@ -61,7 +61,7 @@ export const GWP_TABLE_AR5: GwpEntry[] = [
     timeHorizon: '100年',
     sourceId: 'ipcc_ar5_gwp',
     status: '已核實',
-    notes: '常用於分離式冷氣與商用空調系統。',
+    notes: '常用於分離式冷氣與商用空調系統。GWP 為無因次比值，單位 kgCO₂e/kg 冷媒。',
   },
   {
     id: 'gwp_r134a',
@@ -73,7 +73,7 @@ export const GWP_TABLE_AR5: GwpEntry[] = [
     timeHorizon: '100年',
     sourceId: 'ipcc_ar5_gwp',
     status: '已核實',
-    notes: '常用於冰水主機（冷凍機）及車用空調。',
+    notes: '常用於冰水主機（冷凍機）及車用空調。GWP 為無因次比值，單位 kgCO₂e/kg 冷媒。',
   },
   {
     id: 'gwp_r32',
@@ -85,7 +85,7 @@ export const GWP_TABLE_AR5: GwpEntry[] = [
     timeHorizon: '100年',
     sourceId: 'ipcc_ar5_gwp',
     status: '已核實',
-    notes: '新一代較低 GWP 變頻冷氣冷媒。',
+    notes: '新一代較低 GWP 變頻冷氣冷媒。GWP 為無因次比值，單位 kgCO₂e/kg 冷媒。',
   },
   {
     id: 'gwp_sf6',

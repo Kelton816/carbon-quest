@@ -10,7 +10,7 @@ import { FACTORY_SOURCES, FACTORY_ZONES } from '../data/scenarios/factoryScenari
 import { SCHOOL_SOURCES, SCHOOL_ZONES } from '../data/scenarios/schoolScenario';
 import { validateSurveyEntry } from '../engine/validation/surveyValidator';
 import { formatIncompleteAlert, getIncompleteFields, guideStepForEntry } from '../engine/validation/incompleteFields';
-import { SESSION_STORAGE_KEY, adoptExternalSessionRotation, flushEvents, getSessionCode, logEvent } from '../services/eventLogger';
+import { SESSION_STORAGE_KEY, adoptExternalSessionRotation, flushEvents, getSessionCode, logEvent, logSessionStart } from '../services/eventLogger';
 import { todayKey } from '../services/aiQuota';
 import { auditFullInventory, auditZone, isEntryPassed, regionalSourcesForZone } from '../engine/inventoryAudit/inventoryAuditor';
 import { calculateSourceEmission, fixedUnitForSource } from '../engine/calculations/sourceCalculator';
@@ -537,6 +537,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { ...recomputed, checkedAt: candidate.inventoryAuditSnapshot!.checkedAt };
   };
 
+  // session_start：每位學生每教材版本記一次（收集 OFF 時不送）。
+  useEffect(() => {
+    const info = getHintModeInfo();
+    logSessionStart({ aiMode: info.mode, aiModeSource: info.source });
+  }, []);
+
   // 存檔：進度內容改變才更新 savedAt（切頁只改 route 不算新進度），
   // 雙分頁以 savedAt 比新舊，舊分頁的寫入不會蓋掉新分頁的進度。
   useEffect(() => {
@@ -823,7 +829,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 比對不依賴 feedback 是否存在：改一格再改回來 feedback 已被清掉，
       // 仍是同答案，照樣擋下。提示文字明說要改答案再試。
       if (current.lastSubmittedFingerprint === fingerprint) {
-        window.alert('答案和上次提交的完全相同：沒有修改答案就重送，不會累計嘗試次數，也不會解鎖下一層提示。請先修改答案再試；卡住可以按「AI 助教」提問。');
+        window.alert(`答案和上次提交的完全相同：沒有修改答案就重送，不會累計嘗試次數，也不會解鎖下一層提示。請先修改答案再試；卡住可以按「${getHintModeInfo().mode === 'off' ? '固定提示' : 'AI 助教'}」求助。`);
         return false;
       }
       // 提交連點：同題同答案 1 秒內重複提交不累計 attempts。
@@ -878,6 +884,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           commuteVehicleCountInput: existing.commuteVehicleCountInput || null,
           answerInput: answer || null,
           selectedFactorId: existing.selectedFactorId || null,
+          isIncluded: existing.isIncluded === true,
           aiMode: aiModeInfo.mode,
           aiModeSource: aiModeInfo.source,
         });
@@ -956,12 +963,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         window.alert('請先到「單據判讀」階段完成 15 類 Scope 3 適用性判斷並按「送出適用性判斷」，再執行完整性檢查。');
         return;
       }
-      // 連點防護：狀態未變 1 秒內重複執行不重跑、不重複記 full_audit 事件
-      // （研究數據不被連點灌水）；答案有改指紋不同，立刻可再稽核。
+      // 連點去重：狀態指紋未變就不再重跑、不重複記 full_audit 事件
+      // （不限 1 秒：同一狀態按幾次都只記一筆，研究數據不被連點灌水）；
+      // 答案/判斷有改指紋不同，立刻可再稽核。重置場景會清此紀錄。
       const auditKey = `${scene}:${JSON.stringify(sceneStates[scene].entries)}:${JSON.stringify(sceneStates[scene].selectedScope3Assessments)}`;
-      const nowAuditMs = Date.now();
-      if (lastFullAuditRef.current?.key === auditKey && nowAuditMs - lastFullAuditRef.current.at < 1000) return;
-      lastFullAuditRef.current = { key: auditKey, at: nowAuditMs };
+      if (lastFullAuditRef.current?.key === auditKey) return;
+      lastFullAuditRef.current = { key: auditKey, at: Date.now() };
       const aiModeInfo = getHintModeInfo();
       setSceneStates((prev) => {
         const curScene = prev[scene];
@@ -1180,6 +1187,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setSceneStates({ factory: createEmptySceneState(), school: createEmptySceneState() });
     setActiveSurveySourceId(null);
     setActiveFactorSourceId(null);
+    const info = getHintModeInfo();
+    logSessionStart({ aiMode: info.mode, aiModeSource: info.source });
   }, []);
 
   const askAiTutor = useCallback(
@@ -1190,13 +1199,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 改答案時 updateEntryDraft 會清掉 feedback，所以未提交/改了未再提交都會被擋；
       // 已通過項目 feedback 存在，照常可問。不發送任何請求。
       if (!entry.feedback) {
-        window.alert('請先點擊提交並檢查此項目');
+        window.alert(getHintModeInfo().mode === 'off'
+          ? '請先點擊提交並檢查此項目，檢查後才能看固定提示。'
+          : '請先點擊提交並檢查此項目，檢查後才能問 AI 助教。');
         return;
       }
       // 已通過題目停用 AI：沒有錯誤可引導，送出空 issues 只會得到
       // 「你答錯了」式誤導回覆還扣次數；改答案後 feedback 清除、重新提交未過才可再問。
       if (isEntryPassed(source, entry)) {
-        window.alert('這一題已通過檢查，不需要再問助教。想複習可看下方計算／解題步驟。');
+        window.alert(getHintModeInfo().mode === 'off' ? '這一題已通過檢查，不需要再看固定提示。想複習可看下方計算／解題步驟。' : '這一題已通過檢查，不需要再問 AI 助教。想複習可看下方計算／解題步驟。');
         return;
       }
       const attemptLevel = entry.feedback?.attemptLevel ?? entry.attempts;
@@ -1253,6 +1264,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           logEvent('ai_hint', {
             scene, sourceId: source.id, attemptLevel,
             hintSource: result.source, hintText: result.text,
+            waitedMs: result.waitedMs ?? null,
+            sawWaitingFixed: result.sawWaitingFixed === true,
+            fallbackReason: result.fallbackReason ?? null,
             model: result.model ?? null, promptVersion: result.promptVersion ?? null,
             aiMode: aiModeInfo.mode, aiModeSource: aiModeInfo.source,
           });

@@ -3,8 +3,35 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-24（Muse，刪遠端舊版檔）
+最後更新：2026-12-24（Muse，審計 A–E 全修）
 規則（沈董定）：GitHub 只保留最新版，每輪推新版時把被取代的舊檔刪掉。
+
+## 2026-12-24 審計 A–E 全修（收集仍 OFF、AI API 未測、架構/UI/玩法未大改）
+A 洩答：理論單位示範改 12,500kWh×0.500 示範係數不洩工廠電題；placeholder 中性；
+區域描述/已知資料/單據中性化（外購高壓電力/冷媒逸散/資本財與上游運輸/零排放/
+對應係數單位/機械設備資本財全清），verify 洩露檢查擴到 name/knownData/
+energyOrFuelType/documentRef/區域描述；單據階段標題說明中性不先講 Scope 3。
+B 事實：學校餐廳明示學校營運控制；Scope3 類別8 補其他租賃（車輛/設備/資產）；
+汽油車明示未控制預設係數、私人通勤組織未控制；貨運判準改「誰付費不是判準」；
+未設題設備（分離式冷氣/接駁車）註明背景；燃料複合來源 moenv_fuel_composite_114
+登記（熱值+單位熱值係數雙追溯，LPG 仍教學示例）；冷媒 GWP 單位 kgCO2e/kg 冷媒；
+分公司改子公司；成果註明學生通勤為校園盤查延伸非類別7原定義。
+C 段測/流程：存檔失敗警告（read-back 驗證）、跨分頁同步 record、理論段測
+進度門檻（第1章檢核+第2章分類完成才解鎖，首次不被未學消耗）、成果頁段測排
+下一場景按鈕前、未送答案本機暫存續答、再測捲頂、區域分母文案統一、Scope3
+改判斷後舊分徽章標不計、固定提示 alert 文案分模式、總量精度統一三位小數。
+D 事件/Worker：ai_hint 補 waitedMs/sawWaitingFixed/fallbackReason；submit 補
+isIncluded；每筆 materialVersion=2026-12-24-audit-fix；session_start 事件；
+full_audit 同狀態連點去重不限時；Worker 回 skippedEventIds、前端不刪不合格
+（重試+隔離保存）；Worker 核心欄位必填+一致性（score<=total、段測題數/答案鍵/
+首次一致等）；payload 截斷保留結構欄位；README 欄位清單補齊、DATA_GOVERNANCE
+第7節研究資料治理、backend README 同步；待送佇列雙分頁合併；理論局部狀態
+換學生重置。改存檔刷分：不做後端判分/簽章（已知限制），已做段測 firstTotal/
+固定 seed 驗證、attempts 與提交指紋一致性（無指紋的舊通過存檔降草稿）。
+E 手機/無障礙：徽章換行不裁、調查表第5步換行、aria-pressed 補齊、送出
+role=status、固定單位 label、巢狀 main 消除、小字對比加深、開關旋鈕放大。
+驗證：verify 1194 項全過（新增第31節逐項防回歸）、tsc、build 通過、密鑰掃描
+乾淨（僅 verify 內 stub 字串）。正式收集前仍須：開收集後 2-3 人端到端試跑查資料庫。
 
 ## 2026-12-24 陳文盛 18:07 回信全改（沈董授權，收集仍 OFF、AI API 未測）
 

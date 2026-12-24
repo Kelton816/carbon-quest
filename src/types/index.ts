@@ -163,7 +163,7 @@ export interface EmissionSourceDefinition {
   documentRef?: {
     docNo: string;
     docTitle: string;
-    docType: '採購單' | '原材料採購紀錄' | '資本財採購紀錄' | '運輸資料' | '商務旅行紀錄' | '廢棄物清運資料' | '員工通勤統計' | '餐飲採購紀錄';
+    docType: '採購單' | '原材料採購紀錄' | '設備購置紀錄' | '運輸資料' | '出差紀錄' | '廢棄物清運資料' | '員工通勤統計' | '餐飲採購紀錄';
     date: string;
     vendorOrUnit: string;
     summary: string;

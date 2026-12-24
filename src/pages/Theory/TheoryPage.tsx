@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -20,6 +20,8 @@ import {
 } from '../../data/theory/theoryData';
 import { ScopeType } from '../../types';
 import { SectionTest } from '../../components/survey/SectionTest';
+import { getSessionCode, SESSION_STORAGE_KEY } from '../../services/eventLogger';
+import { sanitizeSectionTestRecord, sectionTestStorageKey } from '../../data/tests/sectionTests';
 
 const GH_HOTSPOTS = [
   {
@@ -104,6 +106,38 @@ export const TheoryPage: React.FC = () => {
   const [ch2CheckNotice, setCh2CheckNotice] = useState<string>('');
   const [unitAnswers, setUnitAnswers] = useState<Record<string, string>>({});
   const [unitSubmitted, setUnitSubmitted] = useState<Record<string, boolean>>({});
+
+  // 理論局部狀態（單位練習/展開卡片等）換學生重置：本分頁或另一
+  // 分頁換人後，上一位的練習答案與展開狀態不留給下一位。
+  const theorySessionRef = useRef(getSessionCode());
+  useEffect(() => {
+    const resetLocal = () => {
+      const code = getSessionCode();
+      if (code === theorySessionRef.current) return;
+      theorySessionRef.current = code;
+      setExpandedGas('co2'); setGhHotspot('sun'); setDraggedId(null);
+      setDragOverScope(null); setSelectedDiagNode('ac'); setCh2CheckNotice('');
+      setUnitAnswers({}); setUnitSubmitted({});
+    };
+    const onStorage = (e: StorageEvent) => { if (e.key === SESSION_STORAGE_KEY || e.key === null) resetLocal(); };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('focus', resetLocal);
+    return () => { window.removeEventListener('storage', onStorage); window.removeEventListener('focus', resetLocal); };
+  }, []);
+
+  // 理論段測進度門檻（與工廠/學校段一致：未學完不能先測，
+  // 首次固定題組不被未學狀態消耗）：第一章知識檢核全數檢查、
+  // 第二章分類練習已檢查後才解鎖；已測過者（有紀錄）可再測。
+  const ch1Done = CHAPTER1_QUIZ.every((q) => theoryState.ch1QuizSubmitted[q.id]);
+  const ch2Done = theoryState.ch2DragChecked;
+  const hasTheoryRecord = (() => {
+    try {
+      const raw = localStorage.getItem(sectionTestStorageKey('theory', getSessionCode()));
+      return raw !== null && sanitizeSectionTestRecord(JSON.parse(raw), 'theory') !== null;
+    } catch { return false; }
+  })();
+  const theoryTestLocked = !hasTheoryRecord && !(ch1Done && ch2Done);
+  const theoryLockReason = `完成第一章知識檢核（目前${ch1Done ? '已完成' : '尚未全部檢查'}）與第二章 Scope 分類練習檢查（目前${ch2Done ? '已檢查' : '尚未檢查'}）後，才能作答理論段測試；未學完不能先測，首次成績才有意義。`;
 
   const activeHotspot = GH_HOTSPOTS.find((h) => h.id === ghHotspot) ?? GH_HOTSPOTS[0];
   const activeDiag = FACTORY_DIAG_NODES.find((n) => n.id === selectedDiagNode) ?? FACTORY_DIAG_NODES[0];
@@ -342,8 +376,8 @@ export const TheoryPage: React.FC = () => {
             <div className="responsive-grid-2" style={{ gap: 12, marginTop: 14 }}>
               <div style={{ background: 'var(--surface-alt)', border: '1px solid var(--border)', borderRadius: 10, padding: 14, fontSize: 13.5 }}>
                 <div style={{ fontWeight: 700, color: 'var(--primary)', marginBottom: 6 }}>排放量公式兩行換算示範（電力）</div>
-                <div>第一行算排放量：180,000 kWh × 0.466 kgCO₂e/kWh = 83,880 kgCO₂e</div>
-                <div>第二行單獨換單位：單位換算：83,880 kgCO₂e ÷ 1,000 kg/t = 83.880 tCO₂e</div>
+                <div>第一行算排放量：12,500 kWh × 0.500 kgCO₂e/kWh（示範係數） = 6,250 kgCO₂e</div>
+                <div>第二行單獨換單位：單位換算：6,250 kgCO₂e ÷ 1,000 kg/t = 6.250 tCO₂e</div>
                 <div style={{ marginTop: 6, color: 'var(--text-muted)' }}>
                   本教材所有公式都這樣分兩行：第一行只算 kgCO₂e，第二行才換成 tCO₂e，每個數字都帶單位，換算方向一眼看得出來。
                 </div>
@@ -351,7 +385,7 @@ export const TheoryPage: React.FC = () => {
               <div style={{ background: 'var(--amber-light)', border: '1px solid #f59e0b', borderRadius: 10, padding: 14, fontSize: 13.5 }}>
                 <div style={{ fontWeight: 700, color: '#92400e', marginBottom: 6 }}>常見錯誤：差 1,000 倍</div>
                 <ul style={{ margin: 0, paddingLeft: 18 }}>
-                  <li>把 180,000 度選成 MWh：系統照 180,000 MWh 跑，排放量變 1,000 倍（83,880 tCO₂e）。</li>
+                  <li>把 12,500 度選成 MWh：系統照 12,500 MWh 跑，排放量變 1,000 倍（6,250 tCO₂e）。</li>
                   <li>把 kgCO₂e 直接當 tCO₂e 寫進報告：總量放大 1,000 倍；反過來先除再乘係數則縮小 1,000 倍。</li>
                   <li>單據寫 kL 直接填進公升欄：燃料少算 1,000 倍。先乘 1,000 換成公升再填。</li>
                   <li>檢查方法：算完先看量級合不合理——一間學校/工廠年排放多在數百到數萬 tCO₂e，算出幾千萬或零點幾，先回頭查單位。</li>
@@ -809,6 +843,7 @@ export const TheoryPage: React.FC = () => {
                     key={m.id}
                     type="button"
                     className={`btn btn-sm ${theoryState.ch3SelectedBoundaryApproach === m.id ? 'btn-primary' : ''}`}
+                    aria-pressed={theoryState.ch3SelectedBoundaryApproach === m.id}
                     onClick={() =>
                       setTheoryState((prev) => ({ ...prev, ch3SelectedBoundaryApproach: m.id }))
                     }
@@ -837,6 +872,7 @@ export const TheoryPage: React.FC = () => {
                   <button
                     key={u.id}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() =>
                       setTheoryState((prev) => ({ ...prev, ch3SelectedOrgUnit: u.id }))
                     }
@@ -920,8 +956,8 @@ export const TheoryPage: React.FC = () => {
           </div>
         </div>
       )}
-      {/* 理論段測試：三章讀完自己測（隨機抽題、簡單整數） */}
-      {chapter === 3 && <SectionTest section="theory" />}
+      {/* 理論段測試：完成第一、二章檢核後解鎖（首次固定題組、再測隨機） */}
+      {chapter === 3 && <SectionTest section="theory" locked={theoryTestLocked} lockReason={theoryLockReason} />}
       {/* 章底下一步：讀完一章直接接下一章/前往盤查，不必回頂部找按鈕 */}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
         {chapter < 3 ? (

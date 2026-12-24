@@ -19,7 +19,7 @@ function numberFieldIssue(
   // 有填但格式錯誤（如 0x10、12a）明說格式不正確，不說尚未填寫。
   const kind = classifyNumericInput(raw);
   if (kind === 'blank') missing.push({ step, label: `${name}尚未填寫` });
-  else if (kind === 'invalid') missing.push({ step, label: `${name}格式不正確，請填一般數字（例如 180,000 或 1.5）` });
+  else if (kind === 'invalid') missing.push({ step, label: `${name}格式不正確，請填一般數字（例如 1,500 或 1.5）` });
 }
 
 export function getIncompleteFields(

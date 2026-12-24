@@ -271,15 +271,15 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
             </div>
             <div className="calculation-data-note">年度延人公里 (p-km) 由系統計算：人數 (人) × 單程距離 (km/單程) × 2（來回） × 通勤天數 (天)。</div>
           </div> : <div className="form-row">
-            <div className="form-group"><label htmlFor={fid('activity')}>4. 活動數據</label><input id={fid('activity')} type="text" inputMode="decimal" maxLength={32} onPaste={handleNumericPaste} className="form-control" placeholder="輸入數值（可貼上 180,000）" value={entry.activityInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityInput: e.target.value })} /></div>
-            <div className="form-group"><label htmlFor={fid('activity-unit')}>活動數據單位</label>{fixedUnit ? <div className="form-control" aria-label="活動數據單位（固定）" style={{ display: 'flex', alignItems: 'center', background: 'var(--surface-alt)' }}>{formatUnitLabel(fixedUnit)}</div> : <select id={fid('activity-unit')} className="form-control" value={entry.activityUnitInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityUnitInput: e.target.value })}><option value="">-- 選擇單位 --</option>{unitOptions.map((u) => <option key={u} value={u}>{formatUnitLabel(u)}</option>)}</select>}</div>
+            <div className="form-group"><label htmlFor={fid('activity')}>4. 活動數據</label><input id={fid('activity')} type="text" inputMode="decimal" maxLength={32} onPaste={handleNumericPaste} className="form-control" placeholder="輸入數值（可貼上含千分位逗號的數字）" value={entry.activityInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityInput: e.target.value })} /></div>
+            <div className="form-group"><label id={fid('activity-unit-label')} htmlFor={fixedUnit ? undefined : fid('activity-unit')}>活動數據單位{fixedUnit ? '（固定）' : ''}</label>{fixedUnit ? <div id={fid('activity-unit')} className="form-control" role="note" aria-labelledby={fid('activity-unit-label')} style={{ display: 'flex', alignItems: 'center', background: 'var(--surface-alt)' }}>{formatUnitLabel(fixedUnit)}</div> : <select id={fid('activity-unit')} className="form-control" value={entry.activityUnitInput} onChange={(e) => updateEntryDraft(sceneId, source.id, { activityUnitInput: e.target.value })}><option value="">-- 選擇單位 --</option>{unitOptions.map((u) => <option key={u} value={u}>{formatUnitLabel(u)}</option>)}</select>}</div>
           </div>}
 
           {/* 5. 排放係數選擇 */}
           <div className="form-group">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <label htmlFor={fid('factor')}>5. 選擇適用排放係數</label>
-              <span style={{ display: 'flex', gap: 6 }}>
+              <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className="btn btn-sm"
@@ -347,6 +347,7 @@ const SurveyDrawerForm: React.FC<Props & { source: EmissionSourceDefinition }> =
           {/* 檢查回饋區塊 */}
           {entry.feedback && (
             <div
+              role="status"
               style={{
                 borderRadius: 10,
                 padding: 12,

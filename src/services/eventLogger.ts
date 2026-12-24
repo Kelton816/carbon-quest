@@ -13,6 +13,10 @@
 
 export const EVENT_COLLECTION_ENABLED = false;
 
+/** 教材版本：每筆研究事件都帶，分析時可分辨教材改版前後資料。
+ * 改教材內容/題目/判分時必須同步更新此版本（與 HANDOFF 記錄一致）。 */
+export const MATERIAL_VERSION = '2026-12-24-audit-fix';
+
 const EVENT_ENDPOINT =
   "https://carbon-quest-events.1011139867aa.workers.dev/events";
 const SESSION_KEY = 'carbon-quest-session-code';
@@ -172,6 +176,35 @@ export function selectEventBatch(
 }
 
 const pending: LearningEvent[] = loadPending();
+/** 本分頁已確認送達的 eventId：雙分頁合併佇列時不把已送達事件撈回來。 */
+const deliveredEventIds = new Set<string>();
+const DEAD_LETTER_KEY = 'carbon-quest-dead-letter-events';
+
+/** 雙分頁待送佇列合併：把 localStorage 裡另一分頁排入的事件併入
+ * 記憶體佇列（以 eventId 去重），避免 persistPending 整包覆寫
+ * 把另一分頁的待送事件洗掉。已確認送達者不撈回。 */
+export function mergePendingFromStorage(): number {
+  if (!EVENT_COLLECTION_ENABLED) return 0;
+  try {
+    const raw = localStorage.getItem(PENDING_KEY);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw) as LearningEvent[];
+    if (!Array.isArray(parsed)) return 0;
+    const known = new Set(pending.map((e) => String(e.eventId ?? '')));
+    let added = 0;
+    for (const e of parsed) {
+      if (!e || typeof e !== 'object' || Array.isArray(e)) continue;
+      const id = typeof e.eventId === 'string' ? e.eventId : '';
+      if (id && (known.has(id) || deliveredEventIds.has(id))) continue;
+      if (!id && pending.some((p) => JSON.stringify(p) === JSON.stringify(e))) continue;
+      pending.push({ ...e, sessionCode: boundSessionCode(e) });
+      if (id) known.add(id);
+      added += 1;
+    }
+    if (pending.length > MAX_PENDING_EVENTS) pending.splice(0, pending.length - MAX_PENDING_EVENTS);
+    return added;
+  } catch { return 0; }
+}
 let flushing = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryDelayMs = 5000;
@@ -200,6 +233,8 @@ function loadPending(): LearningEvent[] {
 }
 
 function persistPending(): void {
+  // 寫入前先合併另一分頁的待送事件，避免整包覆寫洗掉對方佇列。
+  mergePendingFromStorage();
   if (pending.length === 0) {
     try { localStorage.removeItem(PENDING_KEY); } catch { /* ignore */ }
     return;
@@ -222,7 +257,7 @@ export function logEvent(type: string, detail: Record<string, unknown> = {}): vo
     : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   // 建立當下綁定代碼，且 detail 不可覆寫：之後換學生 flush 時
   // 仍依此代碼分組送出，不用送出當下的目前代碼。
-  pending.push({ type, at: new Date().toISOString(), eventId, ...detail, sessionCode: getSessionCode() });
+  pending.push({ type, at: new Date().toISOString(), eventId, materialVersion: MATERIAL_VERSION, ...detail, sessionCode: getSessionCode() });
   if (pending.length > MAX_PENDING_EVENTS) {
     pending.splice(0, pending.length - MAX_PENDING_EVENTS);
   }
@@ -230,9 +265,25 @@ export function logEvent(type: string, detail: Record<string, unknown> = {}): vo
   void flushEvents();
 }
 
+/** session_start 事件：每位學生（session 代碼）每教材版本只記一次
+ * （sessionStorage 標記，同分頁重新整理不重複；換學生新代碼再記）。
+ * 收集關閉時 logEvent 本身不送，此函式同樣無副作用。 */
+export function logSessionStart(detail: Record<string, unknown> = {}): void {
+  if (!EVENT_COLLECTION_ENABLED) return;
+  const code = getSessionCode();
+  const key = `carbon-quest-session-start-${MATERIAL_VERSION}-${code}`;
+  try {
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, '1');
+  } catch { /* sessionStorage 不可用就照記，後端 eventId 去重只擋重送 */ }
+  logEvent('session_start', detail);
+}
+
 /** 即時送出待送佇列；失敗保留並排程重試（5s → 15s → 60s 上限）。 */
 export async function flushEvents(): Promise<boolean> {
-  if (!EVENT_COLLECTION_ENABLED || pending.length === 0 || flushing) return false;
+  if (!EVENT_COLLECTION_ENABLED || flushing) return false;
+  mergePendingFromStorage();
+  if (pending.length === 0) return false;
   flushing = true;
   // 記憶體佇列中的超大毒丸事件直接剔除，避免卡住後面所有事件。
   for (let i = pending.length - 1; i >= 0; i -= 1) {
@@ -255,14 +306,43 @@ export async function flushEvents(): Promise<boolean> {
       keepalive: new TextEncoder().encode(body).length <= EVENT_BEACON_LIMIT_BYTES,
       signal: controller.signal,
     });
-    if (!res.ok) throw new Error(`events ${res.status}`);
-    // 對帳刪除：只移除本批送出的事件物件，flush 期間新排入的事件保留。
-    // 換學生不影響：本批以事件綁定的舊代碼送出，刪除只認物件身分。
+    if (!res.ok && res.status !== 400) throw new Error(`events ${res.status}`);
+    // 讀後端 skipped：不合格被跳過的事件不可跟著整批刪除。
+    // 後端回 skippedEventIds 指出哪些不合格：合格者（含去重已入庫者）
+    // 才刪除；不合格者保留重試，連續被跳過 5 次移入 dead-letter
+    // 隔離保存（不刪除、不再無限重送），供日後人工回收。
+    const data = (await res.json().catch(() => null)) as
+      { skipped?: number; skippedEventIds?: string[] } | null;
+    if (!res.ok && !Array.isArray(data?.skippedEventIds)) throw new Error(`events ${res.status}`);
+    const skippedIds = new Set(Array.isArray(data?.skippedEventIds) ? data.skippedEventIds : []);
     const sent = new Set(batch);
+    let retainedSkipped = false;
     for (let i = pending.length - 1; i >= 0; i -= 1) {
-      if (sent.has(pending[i])) pending.splice(i, 1);
+      if (!sent.has(pending[i])) continue;
+      const id = typeof pending[i].eventId === 'string' ? pending[i].eventId as string : '';
+      if (id && skippedIds.has(id)) {
+        const count = (typeof pending[i]._skippedCount === 'number' ? pending[i]._skippedCount as number : 0) + 1;
+        if (count >= 5) {
+          try {
+            const raw = localStorage.getItem(DEAD_LETTER_KEY);
+            const list = raw ? JSON.parse(raw) as unknown[] : [];
+            if (Array.isArray(list)) {
+              list.push(pending[i]);
+              localStorage.setItem(DEAD_LETTER_KEY, JSON.stringify(list.slice(-500)));
+            }
+          } catch { /* 隔離保存失敗仍移除，避免佇列卡死；事件已在 console 外無處可去 */ }
+          pending.splice(i, 1);
+        } else {
+          pending[i] = { ...pending[i], _skippedCount: count };
+          retainedSkipped = true;
+        }
+        continue;
+      }
+      if (id) deliveredEventIds.add(id);
+      pending.splice(i, 1);
     }
     persistPending();
+    if (retainedSkipped) { scheduleRetry(); return false; }
     retryDelayMs = 5000;
     return true;
   } catch {

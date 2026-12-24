@@ -149,7 +149,8 @@ function fullState(sources: EmissionSourceDefinition[], scene: 'factory' | 'scho
       e.activityInput = String(calc.activityValue);
       e.activityUnitInput = calc.activityUnit;
     }
-    entries[s.id] = { ...e, status: 'passed' };
+    const fp = answerFingerprint(e, s);
+    entries[s.id] = { ...e, status: 'passed', attempts: 1, lastSubmittedFingerprint: fp, passedFingerprint: fp };
   }
   const assessments: SceneState['selectedScope3Assessments'] = {};
   for (const c of SCOPE3_CATEGORIES) {
@@ -356,7 +357,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   // AI gating：未提交（無 feedback）點 AI 只跳提示、不發請求；改答案清 feedback 重新 gating
   const ctx = fs.readFileSync(process.cwd() + '/src/contexts/GameContext.tsx', 'utf8');
   const askFn = ctx.slice(ctx.indexOf('const askAiTutor'));
-  check('AI gating 未提交跳提示', askFn.includes("if (!entry.feedback)") && askFn.includes("window.alert('請先點擊提交並檢查此項目')") && askFn.indexOf('請先點擊提交並檢查此項目') < askFn.indexOf('requestHint'));
+  check('AI gating 未提交跳提示', askFn.includes("if (!entry.feedback)") && askFn.includes('請先點擊提交並檢查此項目') && askFn.indexOf('請先點擊提交並檢查此項目') < askFn.indexOf('requestHint'));
   check('改答案清 feedback 重新 gating', ctx.includes('feedback: patch.feedback ?? undefined'));
   const css = fs.readFileSync(process.cwd() + '/src/styles/index.css', 'utf8');
   check('AI 框加大字體加大', css.includes('font-size: 15.5px') && css.includes('max-height: 62vh') && css.includes('minmax(330px, 1fr)'));
@@ -565,7 +566,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     const boilerZone = FACTORY_ZONES.find((z) => z.id === 'f_boiler')!;
     const regional = regionalSourcesForZone('f_boiler', FACTORY_SOURCES);
     const entries: Record<string, SurveyEntryState> = {};
-    for (const s of regional) entries[s.id] = { ...correctEntry(s), status: 'passed' };
+    for (const s of regional) { const e = correctEntry(s); const fp = answerFingerprint(e, s); entries[s.id] = { ...e, status: 'passed', attempts: 1, lastSubmittedFingerprint: fp, passedFingerprint: fp }; }
     const st: SceneState = { entries, submittedZones: { f_boiler: true }, zoneAudits: {}, inventoryAudit: null, selectedScope3Assessments: {} };
     const zoneAudit = auditZone(boilerZone, regional, st);
     check('區域稽核通過（實體項目）', zoneAudit.passed && zoneAudit.completedCount === regional.length);
@@ -783,7 +784,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   {
     const regional = regionalSourcesForZone('f_boiler', FACTORY_SOURCES);
     const entries: Record<string, SurveyEntryState> = {};
-    for (const s of regional) entries[s.id] = { ...correctEntry(s), status: 'passed' };
+    for (const s of regional) { const e = correctEntry(s); const fp = answerFingerprint(e, s); entries[s.id] = { ...e, status: 'passed', attempts: 1, lastSubmittedFingerprint: fp, passedFingerprint: fp }; }
     const cleaned = sanitizeSavedProgress({
       version: 1,
       sceneStates: {
@@ -948,7 +949,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       }), env);
       return { status: res.status, body: await res.json() as Record<string, unknown> };
     };
-    const mixed = await post([null, 'x', 42, [], { type: 'submit_attempt' }, { type: 'ai_hint' }]);
+    const mixed = await post([null, 'x', 42, [], { type: 'submit_attempt', scene: 'factory', sourceId: 'f_gen_diesel', passed: false, attempt: 1 }, { type: 'ai_hint', scene: 'factory', sourceId: 'f_gen_diesel', attemptLevel: 1, hintSource: 'fixed', hintText: '提示' }]);
     check('events非物件逐筆跳過', mixed.status === 200 && mixed.body.inserted === 2 && mixed.body.skipped === 4 && insertedRows.length === 2);
     const allBad = await post([null, 'x']);
     check('events全非物件回400不500', allBad.status === 400 && allBad.body.skipped === 2);
@@ -967,7 +968,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   const ev7 = read7('src/services/eventLogger.ts');
   check('flush批次對帳防刪新事件', ev7.includes('boundSessionCode') && ev7.includes('selectEventBatch(pending') && ev7.includes('sessionCode: getSessionCode()'));
   check('Scope3送出連點不重複計數', ctx7.includes('已送出且判斷與送出快照完全相同'));
-  check('整本稽核連點不重複計數', ctx7.includes('lastFullAuditRef') && ctx7.includes('連點防護：狀態未變'));
+  check('整本稽核連點不重複計數', ctx7.includes('lastFullAuditRef') && ctx7.includes('連點去重：狀態指紋未變'));
   // (6) 已通過停用 AI
   check('已通過題目停用AI', ctx7.includes('已通過題目停用 AI') &&
     read7('src/components/survey/AiTutorPanel.tsx').includes('已通過，不需再問') &&
@@ -1033,10 +1034,10 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     };
     const badDb = { prepare: () => ({ bind: (...a: unknown[]) => a }),
       batch: async () => { throw new Error('d1 down'); } };
-    const dbFail = await post8({ sessionCode: 'S-EVENTTEST', events: [{ type: 'submit_attempt' }] },
+    const dbFail = await post8({ sessionCode: 'S-EVENTTEST', events: [{ type: 'submit_attempt', scene: 'factory', sourceId: 'f_gen_diesel', passed: false, attempt: 1 }] },
       { COLLECT_ENABLED: 'true', DB: badDb });
     check('events後端失敗回JSON502', dbFail.status === 502 && dbFail.body.ok === false);
-    const badCode = await post8({ sessionCode: 'garbage!!', events: [{ type: 'submit_attempt' }] },
+    const badCode = await post8({ sessionCode: 'garbage!!', events: [{ type: 'submit_attempt', scene: 'factory', sourceId: 'f_gen_diesel', passed: false, attempt: 1 }] },
       { COLLECT_ENABLED: 'true', DB: badDb });
     check('events假sessionCode回400', badCode.status === 400 && badCode.body.error === 'invalid sessionCode');
     const nullBody = await post8(null, { COLLECT_ENABLED: 'true', DB: badDb });
@@ -1145,7 +1146,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     const db = { prepare: () => ({ bind: (...a: unknown[]) => a }), batch: async (stmts: unknown[][]) => { rows.push(...stmts); } };
     const res = await worker.fetch(new Request('https://worker.test/events', { method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: 'https://kelton816.github.io' },
-      body: JSON.stringify({ sessionCode: 'S-EVENTTEST', events: [{ type: 'ai_hint', at: '2026-12-23T00:00:00.000Z', hintText: 'x'.repeat(9000) }] }) }),
+      body: JSON.stringify({ sessionCode: 'S-EVENTTEST', events: [{ type: 'ai_hint', scene: 'factory', sourceId: 'f_gen_diesel', attemptLevel: 1, hintSource: 'fixed', at: '2026-12-23T00:00:00.000Z', hintText: 'x'.repeat(9000) }] }) }),
       { COLLECT_ENABLED: 'true', DB: db });
     const payload = JSON.parse(String(rows[0][2])) as Record<string, unknown>;
     check('events截斷仍合法JSON', res.status === 200 && payload.truncated === true &&
@@ -1324,15 +1325,15 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       return { status: res.status, body: await res.json() as Record<string, unknown> };
     };
     // 502 筆：前 500 筆含 2 筆非物件 + 超限丟棄 2 筆 => inserted 498、skipped 4
-    const many = [...Array.from({ length: 498 }, (_, i) => ({ type: 'submit_attempt', i })), null, 'bad',
-      { type: 'submit_attempt' }, { type: 'ai_hint' }];
+    const many = [...Array.from({ length: 498 }, () => ({ type: 'submit_attempt', scene: 'factory', sourceId: 'f_gen_diesel', passed: false, attempt: 1 })), null, 'bad',
+      { type: 'submit_attempt', scene: 'factory', sourceId: 'f_gen_diesel', passed: false, attempt: 1 }, { type: 'ai_hint', scene: 'factory', sourceId: 'f_gen_diesel', attemptLevel: 1, hintSource: 'fixed', hintText: '提示' }];
     const overflow = await postJson('/events', { sessionCode: 'S-EVENTTEST', events: many },
       { COLLECT_ENABLED: 'true', DB: stubDb });
     check('events超500計skipped', overflow.status === 200 && overflow.body.inserted === 498 &&
       overflow.body.skipped === 4 && insertedCount === 498,
       JSON.stringify(overflow.body));
     // content-length 超限先拒 413（不讀 body）
-    const declared = await postJson('/events', { sessionCode: 'S-EVENTTEST', events: [{ type: 'submit_attempt' }] },
+    const declared = await postJson('/events', { sessionCode: 'S-EVENTTEST', events: [{ type: 'submit_attempt', scene: 'factory', sourceId: 'f_gen_diesel', passed: false, attempt: 1 }] },
       { COLLECT_ENABLED: 'true', DB: stubDb }, { 'content-length': String(9 * 1024 * 1024) });
     check('events宣告超大body回413', declared.status === 413 && declared.body.error === 'payload too large');
     // /ai-hint 實際超大 body（串流累計超 64KB）回 413 JSON，不進 sanitize/上游
@@ -1519,7 +1520,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       }), env);
       return { status: res.status, body: await res.json() as Record<string, unknown> };
     };
-    const evBody = { sessionCode: 'S-TEST1234', events: [{ type: 'submit_attempt' }] };
+    const evBody = { sessionCode: 'S-TEST1234', events: [{ type: 'submit_attempt', scene: 'factory', sourceId: 'f_gen_diesel', passed: false, attempt: 1 }] };
     const noOrigin = await post12('/events', {}, evBody, { COLLECT_ENABLED: 'false' });
     const badOrigin = await post12('/events', { Origin: 'https://evil.example' }, evBody, { COLLECT_ENABLED: 'false' });
     const goodOrigin = await post12('/events', { Origin: 'https://kelton816.github.io' }, evBody, { COLLECT_ENABLED: 'false' });
@@ -1638,7 +1639,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     const res13 = await worker.fetch(new Request('https://worker.test/events', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: 'https://kelton816.github.io' },
-      body: JSON.stringify({ sessionCode: 'S-EVENTTEST', events: [{ type: 'submit_attempt', eventId: 'evt-1' }] }),
+      body: JSON.stringify({ sessionCode: 'S-EVENTTEST', events: [{ type: 'submit_attempt', eventId: 'evt-1', scene: 'factory', sourceId: 'f_gen_diesel', passed: false, attempt: 1 }] }),
     }), { COLLECT_ENABLED: 'true', DB: db13 });
     const body13 = await res13.json() as { inserted: number; skipped: number };
     check('事件eventId去重', sqls13.some((s) => s.includes('NOT EXISTS')) &&
@@ -1730,13 +1731,13 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     const db14 = { prepare: () => ({ bind: (...a: unknown[]) => a }),
       batch: async (stmts: unknown[]) => stmts.map(() => ({ meta: { changes: 1 } })) };
     const typed = await post14('/events', { sessionCode: 'S-EVENTTEST',
-      events: [{ type: 'submit_attempt' }, { type: 'evil_type' }] }, { COLLECT_ENABLED: 'true', DB: db14 });
+      events: [{ type: 'submit_attempt', scene: 'factory', sourceId: 'f_gen_diesel', passed: false, attempt: 1 }, { type: 'evil_type' }] }, { COLLECT_ENABLED: 'true', DB: db14 });
     check('events型別白名單', typed.body.inserted === 1 && typed.body.skipped === 1);
     // 每 IP 每分鐘以事件筆數計：21 批 × 500 筆 = 10500 > 10000 上限。
     let lastStatus = 0;
     for (let i = 0; i < 21; i++) {
       lastStatus = (await post14('/events', { sessionCode: 'S-EVENTTEST',
-        events: Array(500).fill({ type: 'submit_attempt' }) },
+        events: Array(500).fill({ type: 'submit_attempt', scene: 'factory', sourceId: 'f_gen_diesel', passed: false, attempt: 1 }) },
         { COLLECT_ENABLED: 'true', DB: db14 }, '203.0.113.99')).status;
     }
     check('events每IP rate limit', lastStatus === 429);
@@ -2026,7 +2027,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       { type: 'submit_attempt', eventId: longId15, scene: 'factory', sourceId: 'f_gen_diesel',
         passed: false, attempt: 1, evilField: 'x'.repeat(500) },
       { type: 'submit_attempt', scene: 'mars' },
-      { type: 'ai_hint', hintText: '提示', unknown: 1 },
+      { type: 'ai_hint', scene: 'factory', sourceId: 'f_gen_diesel', attemptLevel: 1, hintSource: 'fixed', hintText: '提示', unknown: 1 },
     ] }, { COLLECT_ENABLED: 'true', DB: db15 }, '203.0.113.61');
     const payload15 = JSON.parse(String(rows15[0][2])) as Record<string, unknown>;
     check('events payload白名單與eventId截斷一致',
@@ -2037,17 +2038,17 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     let smallStatus15 = 0;
     for (let i = 0; i < 301; i++) {
       smallStatus15 = (await post15('/events', { sessionCode: 'S-EVENTTEST',
-        events: [{ type: 'submit_attempt' }] }, { COLLECT_ENABLED: 'true', DB: db15 },
+        events: [{ type: 'submit_attempt', scene: 'factory', sourceId: 'f_gen_diesel', passed: false, attempt: 1 }] }, { COLLECT_ENABLED: 'true', DB: db15 },
         '203.0.113.62')).status;
     }
     let bulkStatus15 = 0;
     for (let i = 0; i < 20; i++) {
       bulkStatus15 = (await post15('/events', { sessionCode: 'S-EVENTTEST',
-        events: Array(500).fill({ type: 'submit_attempt' }) },
+        events: Array(500).fill({ type: 'submit_attempt', scene: 'factory', sourceId: 'f_gen_diesel', passed: false, attempt: 1 }) },
         { COLLECT_ENABLED: 'true', DB: db15 }, '203.0.113.63')).status;
     }
     const overStatus15 = (await post15('/events', { sessionCode: 'S-EVENTTEST',
-      events: [{ type: 'submit_attempt' }] }, { COLLECT_ENABLED: 'true', DB: db15 },
+      events: [{ type: 'submit_attempt', scene: 'factory', sourceId: 'f_gen_diesel', passed: false, attempt: 1 }] }, { COLLECT_ENABLED: 'true', DB: db15 },
       '203.0.113.63')).status;
     check('events每IP每分鐘事件筆數上限',
       smallStatus15 === 200 && bulkStatus15 === 200 && overStatus15 === 429);
@@ -2310,8 +2311,9 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     UNIT_CONVERSIONS.some((r) => r.relation.includes('1 kL') && r.relation.includes('1,000 L')) &&
     UNIT_CONVERSIONS.some((r) => r.relation.includes('1 千元')));
   check('公式兩行示範與差1000倍錯誤在頁面',
-    theory28.includes('180,000 kWh × 0.466 kgCO₂e/kWh = 83,880 kgCO₂e') &&
-    theory28.includes('83,880 kgCO₂e ÷ 1,000 kg/t = 83.880 tCO₂e') &&
+    theory28.includes('12,500 kWh × 0.500 kgCO₂e/kWh（示範係數） = 6,250 kgCO₂e') &&
+    theory28.includes('6,250 kgCO₂e ÷ 1,000 kg/t = 6.250 tCO₂e') &&
+    !theory28.includes('180,000 kWh × 0.466') &&
     theory28.includes('常見錯誤：差 1,000 倍'));
   // 小練習答案與換算函式一致（真行為：用 unitConverter 驗算）
   check('單位小練習答案正確',
@@ -2507,11 +2509,11 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     check('段後測試無合作社題', !data29.includes('合作社') && !comp29.includes('合作社'));
     check('段後測試放置位置',
       theory29.includes("from '../../components/survey/SectionTest'") &&
-      theory29.includes('{chapter === 3 && <SectionTest section="theory" />}') &&
-      theory29.indexOf('<SectionTest section="theory" />') <
+      theory29.includes('<SectionTest section="theory" locked={theoryTestLocked}') &&
+      theory29.indexOf('<SectionTest section="theory"') <
         theory29.indexOf('章底下一步') &&
       scene29.includes("from '../../components/survey/SectionTest'") &&
-      scene29.includes('<ResultsView sceneId={sceneId} /><SectionTest key={sceneId} section={sceneId} locked={sectionTestLocked}'));
+      scene29.includes('<ResultsView sceneId={sceneId}><SectionTest key={sceneId} section={sceneId} locked={sectionTestLocked}'));
     check('段後測試元件接線不洩答案首次成績事件',
       comp29.includes("logEvent('section_test_submit'") &&
       comp29.includes('questionIds: questions.map((q) => q.id)') &&
@@ -2586,7 +2588,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       firstScore: 10, isFirstSubmission: false, submissionCount: 2,
       exclusionCorrect: 4, exclusionTotal: 5, wrongExclusions: [9, 10],
       missedExclusions: [14], precision: 0.8333, recall: 0.8, f1: 0.8163,
-      assessments: { 1: '適用' }, unknownField: 'strip-me',
+      assessments: Object.fromEntries(Array.from({ length: 15 }, (_, i) => [i + 1, '適用'])), unknownField: 'strip-me',
     }]);
     const scope3Payload = captured29.length === 1 ? payloadOf29(captured29[0]) : {};
     check('Worker排除欄位白名單合格保留未知剔除',
@@ -2603,8 +2605,10 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       { type: 'scope3_assessment_submit', scene: 'factory', exclusionCorrect: 99 },
       { type: 'scope3_assessment_submit', scene: 'factory', precision: 'high' },
       { type: 'section_test_submit', section: 'theory', score: 8, total: 10,
-        firstScore: 8, isFirstSubmission: true, attemptCount: 1,
-        questionIds: ['theory-scope-direct'], unknownField: 'strip-me' },
+        firstScore: 8, isFirstSubmission: true, attemptCount: 1, seed: 20261224,
+        questionIds: Array.from({ length: 10 }, (_, i) => `q${i}`),
+        answers: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`q${i}`, 0])),
+        unknownField: 'strip-me' },
     ]);
     const sectionPayload = captured29.length === 1 ? payloadOf29(captured29[0]) : {};
     check('Worker排除欄位不合格整筆跳過',
@@ -2614,7 +2618,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       sectionPayload.type === 'section_test_submit' &&
       sectionPayload.section === 'theory' && sectionPayload.score === 8 &&
       sectionPayload.isFirstSubmission === true &&
-      JSON.stringify(sectionPayload.questionIds) === '["theory-scope-direct"]' &&
+      Array.isArray(sectionPayload.questionIds) && sectionPayload.questionIds.length === 10 &&
       !('unknownField' in sectionPayload));
 
     const sectionBad = await post29([
@@ -2624,7 +2628,10 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       { type: 'section_test_submit', section: 'theory',
         questionIds: Array.from({ length: 21 }, (_, i) => `q${i}`) },
       { type: 'section_test_submit', section: 'theory', questionIds: ['x'.repeat(65)] },
-      { type: 'section_test_submit', section: 'school', score: 5, total: 8 },
+      { type: 'section_test_submit', section: 'school', score: 5, total: 8,
+        firstScore: 5, isFirstSubmission: true, attemptCount: 1, seed: 20261226,
+        questionIds: Array.from({ length: 8 }, (_, i) => `s${i}`),
+        answers: Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`s${i}`, 1])) },
     ]);
     check('Worker section_test_submit不合格整筆跳過',
       sectionBad.status === 200 && sectionBad.body.inserted === 1 &&
@@ -2705,6 +2712,136 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   check('部署workflow先verify', wf30.includes('npm ci') && wf30.includes('npm run verify') &&
     wf30.indexOf('npm run verify') < wf30.indexOf('npm run build'));
 }
+
+// 31. 2026-12-24 審計 A–E 全修防回歸（洩答/事實/段測流程/事件Worker/手機無障礙）
+{
+  const fs31 = await import('node:fs');
+  const read31 = (f: string) => fs31.readFileSync(process.cwd() + '/' + f, 'utf8');
+  // A 洩答：作答前可見欄位擴大檢查 name/knownData/energyOrFuelType/documentRef/區域描述
+  const LEAK31 = /Scope [123]|外購|逸散|資本財|上游|下游|零排放|對應係數|價值鏈排放|商務旅行/;
+  let leak31 = '';
+  for (const src of ALL) {
+    const docText = src.documentRef ? [src.documentRef.docTitle, src.documentRef.docType,
+      src.documentRef.summary, ...src.documentRef.details.flatMap((d) => [d.label, d.value])].join(' ') : '';
+    const visible = [src.name, src.knownDataSummary, src.energyOrFuelType, docText].join(' ');
+    if (LEAK31.test(visible)) leak31 += `${src.id}:${visible.match(LEAK31)?.[0]} `;
+  }
+  for (const zone of [...FACTORY_ZONES, ...SCHOOL_ZONES]) {
+    if (LEAK31.test(zone.description + zone.teachingTip)) leak31 += `${zone.id} `;
+  }
+  check('A作答前欄位洩答擴大檢查', leak31 === '', leak31);
+  const theory31 = read31('src/pages/Theory/TheoryPage.tsx');
+  const theoryData31 = read31('src/data/theory/theoryData.ts');
+  check('A理論單位示範不洩工廠電題', theory31.includes('12,500 kWh × 0.500') &&
+    !theory31.includes('180,000') && !theoryData31.includes('180,000 kWh') &&
+    !theoryData31.includes('83,880') && !theoryData31.includes('2,000 千元 = 2,000,000'));
+  check('A placeholder中性', read31('src/components/survey/SurveyDrawer.tsx').includes('可貼上含千分位逗號的數字') &&
+    !read31('src/components/survey/SurveyDrawer.tsx').includes('可貼上 180,000'));
+  const scene31 = read31('src/pages/Scene/ScenePage.tsx');
+  const scope3View31 = read31('src/components/survey/Scope3View.tsx');
+  check('A單據階段標題說明中性', scene31.includes('不要先假設它屬於哪一類') &&
+    scope3View31.includes('單據與價值鏈調查') &&
+    !scope3View31.includes('GHG Protocol Scope 3（範疇三）單據與價值鏈調查'));
+  // B 事實
+  const school31 = read31('src/data/scenarios/schoolScenario.ts');
+  const factory31 = read31('src/data/scenarios/factoryScenario.ts');
+  check('B學校餐廳營運控制事實', school31.includes('餐廳由學校營運控制') &&
+    school31.includes('菜單、設備開關與營業時間均由學校決定'));
+  check('B Scope3類別8其他租賃補全', SCOPE3_SCENE_FACTS[8].factory.includes('車輛、設備或其他資產') &&
+    SCOPE3_SCENE_FACTS[8].school.includes('車輛、設備或其他資產'));
+  check('B汽油車未控制預設明示', factory31.includes('未取得排放控制技術資料，採未控制／預設保守係數') &&
+    school31.includes('未取得排放控制技術資料，採未控制／預設保守係數') &&
+    factory31.includes('私人車輛，組織未控制'));
+  check('B貨運付費判準修正', factory31.includes('運費由誰付不是判準') &&
+    factory31.includes('不以本廠是否直接付運費為限') && !factory31.includes('本廠付費之第三方'));
+  check('B未設題設備註明', factory31.includes('分離式冷氣僅為背景設備，本教材未另設題') &&
+    school31.includes('接駁車僅為背景描述，本教材未另設題'));
+  const fac31 = read31('src/data/emission_factors/factors.ts');
+  const reg31 = read31('src/data/source_registry/sources.ts');
+  check('B燃料複合來源登記', reg31.includes('moenv_fuel_composite_114') &&
+    (fac31.match(/sourceId: 'moenv_fuel_composite_114'/g) ?? []).length === 4 &&
+    reg31.includes('moenv_ef_table'));
+  check('B冷媒GWP單位', fac31.includes('GWP 為無因次比值（kgCO₂e/kg 冷媒）') &&
+    read31('src/data/emission_factors/gwp.ts').includes('kgCO₂e/kg 冷媒'));
+  check('B分公司改子公司', theoryData31.includes('海外銷售子公司') && !theoryData31.includes('海外銷售分公司'));
+  check('B成果學生通勤延伸註明', read31('src/pages/Results/ResultsView.tsx').includes('學生通勤不是 GHG Protocol 類別 7'));
+  // C 段測/流程
+  const comp31 = read31('src/components/survey/SectionTest.tsx');
+  check('C段測存檔失敗警告', comp31.includes('段測紀錄存檔失敗') && comp31.includes('saveWarning'));
+  check('C段測跨分頁同步record', comp31.includes('另一分頁已送出段測：同步 record') &&
+    comp31.includes('sectionTestStorageKey(section, sessionCodeRef.current)'));
+  check('C理論段測進度門檻', theory31.includes('theoryTestLocked') &&
+    theory31.includes('ch1Done && ch2Done') && theory31.includes('未學完不能先測'));
+  check('C成果段測在下一場景前', scene31.includes('<ResultsView sceneId={sceneId}><SectionTest') &&
+    read31('src/pages/Results/ResultsView.tsx').indexOf('{children}') <
+      read31('src/pages/Results/ResultsView.tsx').indexOf('下一場景：'));
+  check('C再測捲頂與未送答案保留', comp31.includes('scrollIntoView') &&
+    comp31.includes('loadDraft') && comp31.includes('未送出的答案會自動暫存'));
+  check('C區域分母文案統一', scene31.includes('完成進度以此為分母') &&
+    read31('src/pages/Home/HomePage.tsx').includes('（含通勤）'));
+  check('C Scope3舊分徽章', scene31.includes('舊分數不計') && scope3View31.includes('舊送出成績，不代表目前判斷'));
+  const ctx31 = read31('src/contexts/GameContext.tsx');
+  check('C固定提示alert文案', ctx31.includes('檢查後才能看固定提示') &&
+    ctx31.includes('不需要再看固定提示'));
+  const results31 = read31('src/pages/Results/ResultsView.tsx');
+  check('C總量精度一致', !results31.includes('total.toFixed(1)') && results31.includes('total.toFixed(3)'));
+  // D 事件/Worker
+  const hint31 = read31('src/services/hintProvider.ts');
+  const logger31 = read31('src/services/eventLogger.ts');
+  const wk31 = read31('backend/worker.js');
+  check('D ai_hint等待欄位', hint31.includes('waitedMs') && hint31.includes('sawWaitingFixed') &&
+    hint31.includes('fallbackReason') && ctx31.includes('waitedMs: result.waitedMs') &&
+    wk31.includes('"sawWaitingFixed"') || wk31.includes('sawWaitingFixed'));
+  check('D submit補isIncluded', ctx31.includes('isIncluded: existing.isIncluded') && wk31.includes('clean.isIncluded'));
+  check('D教材版本與session_start', logger31.includes('MATERIAL_VERSION') &&
+    logger31.includes('logSessionStart') && wk31.includes('"session_start"') &&
+    wk31.includes('materialVersion') && ctx31.includes('logSessionStart'));
+  check('D full_audit連點去重不限時', ctx31.includes('連點去重：狀態指紋未變') &&
+    !ctx31.includes('nowAuditMs - lastFullAuditRef.current.at < 1000'));
+  check('D前端讀skipped不刪不合格', logger31.includes('skippedEventIds') &&
+    logger31.includes('DEAD_LETTER_KEY') && wk31.includes('skippedEventIds'));
+  check('D Worker必填一致性', wk31.includes('clean.score > clean.total') &&
+    wk31.includes('expectedTotal') && wk31.includes('必填與一致性'));
+  check('D payload截斷保留結構欄位', wk31.includes('截斷仍保留結構欄位') && wk31.includes('structural'));
+  check('D README欄位與治理補齊', read31('README.md').includes('waitedMs') &&
+    read31('README.md').includes('session_start') &&
+    read31('DATA_GOVERNANCE.md').includes('研究資料治理') &&
+    read31('backend/README.md').includes('skippedEventIds'));
+  check('D待送佇列雙分頁合併', logger31.includes('mergePendingFromStorage') &&
+    logger31.includes('deliveredEventIds'));
+  check('D理論局部狀態換學生重置', theory31.includes('理論局部狀態') &&
+    theory31.includes('setUnitAnswers({})'));
+  // 改存檔刷分已知限制的能做部分
+  check('段測firstTotal與seed驗證',
+    sanitizeSectionTestRecord({ firstScore: 5, firstTotal: 9, attemptCount: 1, lastScore: 5, lastTotal: 10 }, 'theory') === null &&
+    sanitizeSectionTestRecord({ firstScore: 5, firstTotal: 10, attemptCount: 1, lastScore: 5, lastTotal: 10, firstSeed: 999 }, 'theory') === null &&
+    sanitizeSectionTestRecord({ firstScore: 5, firstTotal: 10, attemptCount: 1, lastScore: 6, lastTotal: 10 }, 'theory') === null &&
+    sanitizeSectionTestRecord({ firstScore: 5, firstTotal: 10, attemptCount: 1, lastScore: 5, lastTotal: 10, firstSeed: SECTION_TEST_FIRST_SEEDS.theory, lastSeed: SECTION_TEST_FIRST_SEEDS.theory }, 'theory') !== null);
+  {
+    const tamper = sanitizeSavedProgress({ version: 1, sceneStates: {
+      factory: { entries: { [gen.id]: { ...correctEntry(gen), status: 'passed', attempts: 0 } },
+        submittedZones: {}, zoneAudits: {}, inventoryAudit: null, selectedScope3Assessments: {} },
+      school: { entries: {}, submittedZones: {}, zoneAudits: {}, inventoryAudit: null, selectedScope3Assessments: {} },
+    }, scope3Submissions: {} });
+    check('attempts指紋一致性防改存檔通過', tamper?.sceneStates.factory.entries[gen.id].status === 'draft');
+  }
+  // E 手機/無障礙
+  const css31 = read31('src/styles/index.css');
+  const drawer31 = read31('src/components/survey/SurveyDrawer.tsx');
+  check('E徽章換行不裁', css31.includes('white-space: normal') && css31.includes('overflow-wrap: anywhere'));
+  check('E調查表第5步換行', drawer31.includes("flexWrap: 'wrap', gap: 8") &&
+    drawer31.includes('5. 選擇適用排放係數'));
+  check('E aria-pressed補齊', theory31.includes('aria-pressed={theoryState.ch3SelectedBoundaryApproach === m.id}') &&
+    theory31.includes('aria-pressed={selected}'));
+  check('E送出role=status', comp31.includes('role="status"') && drawer31.includes('role="status"') &&
+    scope3View31.includes('role="status"'));
+  check('E固定單位label', drawer31.includes('activity-unit-label') && drawer31.includes('aria-labelledby'));
+  check('E巢狀main消除', !read31('src/pages/Home/HomePage.tsx').includes('<main') &&
+    read31('src/App.tsx').includes('<main className="main-container">'));
+  check('E對比小字與開關旋鈕', !css31.includes('#87968e') && !css31.includes('#74857c') &&
+    css31.includes('.switch-control:focus-visible') && css31.includes('width: 52px; height: 32px'));
+}
+
 
 console.log(failures === 0 ? '\n全部通過' : `\n${failures} 項失敗`);
 if (failures > 0) process.exit(1);

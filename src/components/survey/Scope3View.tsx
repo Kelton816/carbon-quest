@@ -40,8 +40,8 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
         <div className="guide-banner">
           <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />
           <div>
-            <strong>GHG Protocol Scope 3（範疇三）單據與價值鏈調查：</strong>
-            Scope 3 排放源不一定有對應的實體設備。請閱讀以下模擬採購單、運輸單據、差旅及廢棄物聯單，點擊開啟調查表填寫計算，並於下方檢視完整 15 類適用性判定（不強迫計算不適用之類別）。
+            <strong>單據與價值鏈調查：</strong>
+            有些活動沒有對應的實體設備，要靠單據判讀。請先閱讀以下模擬採購單、運輸單據、出差及廢棄物聯單，逐張判斷活動與組織的關係並完成調查表；之後再到下方逐項做完整 15 類適用性判斷。
           </div>
         </div>
       )}
@@ -51,7 +51,7 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
         <div className="scope3-doc-header">
           <h3 style={{ margin: 0, fontSize: 18 }}>組織單據資料調查（點擊開啟調查表）</h3>
           <button type="button" className="btn btn-sm" onClick={() => openSourceModal('ghg_protocol_scope3')}>
-            查看 Scope 3 標準依據
+            查看分類標準依據
           </button>
         </div>
 
@@ -122,14 +122,14 @@ export const Scope3View: React.FC<Props> = ({ sceneId }) => {
           資本財（GHG Protocol 類別 2）於購置年度全額認列，不依使用年限折舊攤提。
         </p>
         {submission.firstScore !== null && (
-          <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)' }}>
+          <p role="status" style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)' }}>
             首次送出成績：{submission.firstScore} / 15
             {assessmentsSubmitted && submission.lastScore !== null ? `・本次送出：${submission.lastScore} / 15` : ''}
             {assessmentsSubmitted ? (() => {
               const s = scoreScope3Assessments(sceneId, sceneStates[sceneId].selectedScope3Assessments);
               return `・排除判斷 ${s.exclusionCorrect}/${s.exclusionTotal} 類正確・亂排除 ${s.wrongExclusions.length} 類（該適用判不適用，已扣分）・F1 ${s.f1.toFixed(2)}`;
             })() : ''}
-            {submission.needsResubmit ? '・已修改答案，請重新送出' : ''}
+            {submission.needsResubmit ? '・已修改答案，請重新送出（上方為舊送出成績，不代表目前判斷）' : ''}
           </p>
         )}
 

@@ -158,21 +158,34 @@ function payloadTooLarge(limitBytes) {
 function serializeEventPayload(e) {
   const raw = JSON.stringify(e);
   if (raw.length <= 4000) return raw;
+  // 截斷仍保留結構欄位（型別/場景/題目/分數/AI 模式等），
+  // 分析時不必只靠 payloadPreview 猜這筆是什麼。
+  const structural = {};
+  for (const field of ["scene", "section", "sourceId", "passed", "attempt",
+      "attemptLevel", "score", "total", "firstScore", "isFirstSubmission",
+      "submissionCount", "attemptCount", "completedCount", "hintSource",
+      "fallbackReason", "sawWaitingFixed", "waitedMs", "isIncluded",
+      "aiMode", "aiModeSource", "materialVersion", "seed"]) {
+    if (e[field] !== undefined && (typeof e[field] !== "object" || e[field] === null)) {
+      structural[field] = typeof e[field] === "string" ? e[field].slice(0, 64) : e[field];
+    }
+  }
   return JSON.stringify({
     type: String(e.type || "unknown").slice(0, 64),
     at: typeof e.at === "string" ? e.at.slice(0, 64) : null,
     eventId: typeof e.eventId === "string" ? e.eventId.slice(0, 64) : null,
     sessionCode: typeof e.sessionCode === "string" ? e.sessionCode.slice(0, 32) : null,
+    ...structural,
     truncated: true,
     originalLength: raw.length,
-    payloadPreview: raw.slice(0, 3400),
+    payloadPreview: raw.slice(0, 3000),
   });
 }
 
 // 研究事件型別白名單：只收教材實際送出的六種事件，任意型別不進資料庫。
 const EVENT_TYPES = new Set([
-  "submit_attempt", "ai_hint", "scope3_assessment_submit", "full_audit", "scene_reset",
-  "section_test_submit",
+  "session_start", "submit_attempt", "ai_hint", "scope3_assessment_submit",
+  "full_audit", "scene_reset", "section_test_submit",
 ]);
 // /events 每 IP 每分鐘「事件筆數」上限（不是請求數：一批 500 筆只算
 // 一次請求的舊算法可被單一 IP 每分鐘灌 300×500 筆）。整班 30 人共用
@@ -249,6 +262,12 @@ function sanitizeEvent(e) {
     }
     return true;
   };
+  // 教材版本（全事件通用）：有帶就嚴格驗格式。
+  if (e.materialVersion !== undefined) {
+    if (typeof e.materialVersion !== "string" ||
+        !/^[A-Za-z0-9._-]{1,64}$/.test(e.materialVersion)) return null;
+    clean.materialVersion = e.materialVersion;
+  }
   const scene = () => {
     if (e.scene === undefined) return true;
     if (e.scene !== "factory" && e.scene !== "school") return false;
@@ -261,7 +280,9 @@ function sanitizeEvent(e) {
     clean.sourceId = e.sourceId;
     return true;
   };
-  if (e.type === "submit_attempt") {
+  if (e.type === "session_start") {
+    if (!aiModeFields()) return null;
+  } else if (e.type === "submit_attempt") {
     if (!scene() || !sourceId()) return null;
     if (e.passed !== undefined) {
       if (typeof e.passed !== "boolean") return null;
@@ -308,6 +329,10 @@ function sanitizeEvent(e) {
       if (e[field] !== null && cleanEventNumericInput(e[field]) === undefined) return null;
       clean[field] = e[field];
     }
+    if (e.isIncluded !== undefined) {
+      if (typeof e.isIncluded !== "boolean") return null;
+      clean.isIncluded = e.isIncluded;
+    }
     if (!aiModeFields()) return null;
   } else if (e.type === "ai_hint") {
     if (!scene() || !sourceId()) return null;
@@ -323,6 +348,20 @@ function sanitizeEvent(e) {
     if (e.hintText !== undefined) {
       if (cleanEventString(e.hintText, 12000) === undefined) return null;
       clean.hintText = e.hintText;
+    }
+    if (e.waitedMs !== undefined) {
+      if (e.waitedMs !== null && cleanEventInt(e.waitedMs, 0, 600000) === undefined) return null;
+      clean.waitedMs = e.waitedMs;
+    }
+    if (e.sawWaitingFixed !== undefined) {
+      if (typeof e.sawWaitingFixed !== "boolean") return null;
+      clean.sawWaitingFixed = e.sawWaitingFixed;
+    }
+    if (e.fallbackReason !== undefined) {
+      if (e.fallbackReason !== null &&
+          !["fixed_mode", "quota_exhausted", "source_quota_exhausted",
+            "global_quota_exhausted", "ai_unavailable"].includes(e.fallbackReason)) return null;
+      clean.fallbackReason = e.fallbackReason;
     }
     for (const field of ["model", "promptVersion"]) {
       if (e[field] === undefined) continue;
@@ -440,6 +479,50 @@ function sanitizeEvent(e) {
     }
     if (!aiModeFields()) return null;
   }
+  // 必填與一致性（score<=total 等）：缺關鍵欄位或互相矛盾整筆跳過，
+  // 不讓半筆/假分數進研究資料。舊佇列事件缺新欄位（materialVersion/
+  // isIncluded/waitedMs 等）仍接受，必填只限各型別核心欄位。
+  const required = {
+    session_start: [],
+    submit_attempt: ["scene", "sourceId", "passed", "attempt"],
+    ai_hint: ["scene", "sourceId", "attemptLevel", "hintSource", "hintText"],
+    scope3_assessment_submit: ["scene", "score", "total", "firstScore",
+      "isFirstSubmission", "submissionCount", "assessments"],
+    full_audit: ["scene", "passed", "completedCount", "total"],
+    scene_reset: ["scene", "submissionCount"],
+    section_test_submit: ["section", "score", "total", "firstScore",
+      "isFirstSubmission", "attemptCount", "questionIds", "answers", "seed"],
+  }[e.type] ?? [];
+  for (const field of required) if (clean[field] === undefined) return null;
+  if (clean.score !== undefined && clean.total !== undefined && clean.score > clean.total) return null;
+  if (clean.firstScore !== undefined && clean.total !== undefined &&
+      clean.firstScore !== null && clean.firstScore > clean.total) return null;
+  if (clean.completedCount !== undefined && clean.total !== undefined &&
+      clean.completedCount > clean.total) return null;
+  if (clean.exclusionCorrect !== undefined && clean.exclusionTotal !== undefined &&
+      clean.exclusionCorrect > clean.exclusionTotal) return null;
+  if (e.type === "scope3_assessment_submit") {
+    if (clean.total !== 15) return null;
+    if (Object.keys(clean.assessments).length !== 15) return null;
+    if (clean.isFirstSubmission && clean.firstScore !== clean.score) return null;
+    if (clean.submissionCount < 1) return null;
+  }
+  if (e.type === "section_test_submit") {
+    const expectedTotal = { theory: 10, factory: 8, school: 8 }[clean.section];
+    if (clean.total !== expectedTotal) return null;
+    if (clean.questionIds.length !== clean.total) return null;
+    if (new Set(clean.questionIds).size !== clean.questionIds.length) return null;
+    const answerKeys = Object.keys(clean.answers);
+    if (answerKeys.length !== clean.total ||
+        !answerKeys.every((k) => clean.questionIds.includes(k))) return null;
+    if (clean.isFirstSubmission &&
+        (clean.firstScore !== clean.score || clean.attemptCount !== 1)) return null;
+    if (!clean.isFirstSubmission && clean.attemptCount < 2) return null;
+  }
+  if (e.type === "ai_hint") {
+    if (clean.hintSource === "ai" && clean.fallbackReason) return null;
+    if (clean.sawWaitingFixed === true && clean.waitedMs === undefined) return null;
+  }
   return clean;
 }
 
@@ -473,10 +556,18 @@ async function handleEvents(request, env) {
   // 逐筆以事件綁定的代碼為準：事件代碼與 batch 不同時仍以事件
   // 代碼入庫（前端依代碼分組送，batch 代碼只是本批標籤）；舊佇列
   // 無代碼事件以 batch 代碼記錄並寫回 payload，分析時不缺代碼。
-  const validEvents = events.map(sanitizeEvent).filter((e) => e !== null)
+  const sanitized = events.map((e) => ({ raw: e, clean: sanitizeEvent(e) }));
+  const validEvents = sanitized.filter((x) => x.clean !== null).map((x) => x.clean)
     .map((e) => ({ ...e, sessionCode: e.sessionCode ?? sessionCode }));
+  // 不合格事件的 eventId 回報前端：前端只刪合格者，不合格保留/隔離，
+  // 不可整批刪除無聲遺失。去重已入庫者不算不合格（可安全刪除）。
+  const skippedEventIds = sanitized.filter((x) => x.clean === null)
+    .map((x) => (x.raw && typeof x.raw.eventId === "string" ? x.raw.eventId.slice(0, 64) : null))
+    .filter((id) => id !== null);
   const skipped = overflowSkipped + (events.length - validEvents.length);
-  if (validEvents.length === 0) return json({ ok: false, error: "no valid events", skipped }, 400);
+  if (validEvents.length === 0) {
+    return json({ ok: false, error: "no valid events", skipped, skippedEventIds }, 400);
+  }
   let inserted = validEvents.length;
   try {
     const stmt = env.DB.prepare(
@@ -506,7 +597,7 @@ async function handleEvents(request, env) {
     // 不讓未捕捉例外變成非 JSON 500、研究事件無聲遺失。
     return json({ ok: false, error: "events storage unavailable" }, 502);
   }
-  return json({ ok: true, inserted, skipped: skipped + (validEvents.length - inserted) });
+  return json({ ok: true, inserted, skipped: skipped + (validEvents.length - inserted), skippedEventIds });
 }
 
 // ---- /ai-hint 輸入驗證（防套話／prompt injection）----

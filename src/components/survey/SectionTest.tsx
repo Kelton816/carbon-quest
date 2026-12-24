@@ -36,12 +36,39 @@ function saveRecord(
   section: SectionTestSection,
   sessionCode: string,
   record: SectionTestRecord,
-): void {
+): boolean {
   try {
     localStorage.setItem(sectionTestStorageKey(section, sessionCode), JSON.stringify(record));
+    return localStorage.getItem(sectionTestStorageKey(section, sessionCode)) === JSON.stringify(record);
   } catch {
-    // 存不進去（容量滿／隱私模式）不擋作答，畫面仍顯示本次與首次成績。
+    return false;
   }
+}
+
+/** 未送出答案草稿：切頁/重新整理不遺失（同學生、同段才還原）。 */
+interface SectionTestDraft { seed: number; answers: Record<string, number>; }
+function draftKey(section: SectionTestSection, sessionCode: string): string {
+  return `carbon-quest-section-test-draft-${section}-${sessionCode}`;
+}
+function loadDraft(section: SectionTestSection, sessionCode: string): SectionTestDraft | null {
+  try {
+    const raw = localStorage.getItem(draftKey(section, sessionCode));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SectionTestDraft>;
+    if (!Number.isInteger(parsed.seed) || !parsed.answers || typeof parsed.answers !== 'object') return null;
+    const answers: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed.answers)) {
+      if (/^[A-Za-z0-9_-]{1,64}$/.test(k) && Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 3) answers[k] = v as number;
+    }
+    return { seed: parsed.seed as number, answers };
+  } catch { return null; }
+}
+function saveDraft(section: SectionTestSection, sessionCode: string, draft: SectionTestDraft | null): boolean {
+  try {
+    if (draft === null || Object.keys(draft.answers).length === 0) localStorage.removeItem(draftKey(section, sessionCode));
+    else localStorage.setItem(draftKey(section, sessionCode), JSON.stringify(draft));
+    return true;
+  } catch { return false; }
 }
 
 function randomSeed(): number {
@@ -76,10 +103,24 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
   const [record, setRecord] = useState<SectionTestRecord | null>(
     () => loadRecord(section, getSessionCode()),
   );
-  const [seed, setSeed] = useState<number>(
-    () => seedForRecord(section, loadRecord(section, getSessionCode())),
-  );
-  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [seed, setSeed] = useState<number>(() => {
+    const code = getSessionCode();
+    const rec = loadRecord(section, code);
+    const draft = loadDraft(section, code);
+    // 首次作答草稿 seed 必須是固定 seed 才還原（防竄改換題組）；
+    // 已測過再測草稿用其隨機 seed 還原同一組題。
+    if (draft && (rec !== null || draft.seed === SECTION_TEST_FIRST_SEEDS[section])) return draft.seed;
+    return seedForRecord(section, rec);
+  });
+  const [answers, setAnswers] = useState<Record<string, number>>(() => {
+    const code = getSessionCode();
+    const rec = loadRecord(section, code);
+    const draft = loadDraft(section, code);
+    if (draft && (rec !== null || draft.seed === SECTION_TEST_FIRST_SEEDS[section])) return draft.answers;
+    return {};
+  });
+  const [saveWarning, setSaveWarning] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
   const [submitted, setSubmitted] = useState(false);
   // 送出當下凍結的答案快照：分數與紅綠標示只認快照，送出後任何
   // 狀態變動（連點、雙分頁、程式誤觸）都改不了已送出的分數。
@@ -93,9 +134,11 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
   // submitted 會讓這一段未作答就顯示講解（洩答案）且分數串場景。
   if (section !== prevSection) {
     const nextRecord = loadRecord(section, sessionCode);
+    const draft = loadDraft(section, sessionCode);
+    const draftOk = draft && (nextRecord !== null || draft.seed === SECTION_TEST_FIRST_SEEDS[section]);
     setPrevSection(section);
-    setSeed(seedForRecord(section, nextRecord));
-    setAnswers({});
+    setSeed(draftOk ? draft.seed : seedForRecord(section, nextRecord));
+    setAnswers(draftOk ? draft.answers : {});
     setSubmitted(false);
     setSubmittedAnswers(null);
     submittedRef.current = false;
@@ -113,20 +156,43 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
   // 首次固定題組（或再測隨機題），不串人、舊成績不帶過來。
   const syncSession = useCallback(() => {
     const code = getSessionCode();
-    if (sessionCodeRef.current === code) return;
+    if (sessionCodeRef.current === code) {
+      // 同一位學生、另一分頁已送出段測：同步 record（首次成績/次數），
+      // 本分頁未送出的答案不動；若本分頁還沒送出而對方已完成首次，
+      // 顯示的首次成績即時更新，不再顯示「首次作答固定題組」舊文案。
+      const stored = loadRecord(section, code);
+      setRecord((prev) => {
+        if (!stored) return prev;
+        if (!prev || stored.attemptCount > prev.attemptCount) return stored;
+        return prev;
+      });
+      return;
+    }
     sessionCodeRef.current = code;
     setSessionCode(code);
     const nextRecord = loadRecord(section, code);
+    const draft = loadDraft(section, code);
+    const draftOk = draft && (nextRecord !== null || draft.seed === SECTION_TEST_FIRST_SEEDS[section]);
     setRecord(nextRecord);
-    setSeed(seedForRecord(section, nextRecord));
-    setAnswers({});
+    setSeed(draftOk ? draft.seed : seedForRecord(section, nextRecord));
+    setAnswers(draftOk ? draft.answers : {});
     setSubmitted(false);
     setSubmittedAnswers(null);
     submittedRef.current = false;
   }, [section]);
 
+  // 未送出答案即時存草稿：切頁、重新整理、誤關分頁後回來可續答；
+  // 送出後清除草稿。存檔失敗顯示警告（不靜默遺失）。
   useEffect(() => {
-    const onStorage = () => syncSession();
+    if (submitted) return;
+    if (!saveDraft(section, sessionCode, { seed, answers })) setSaveWarning(true);
+  }, [section, sessionCode, seed, answers, submitted]);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === sectionTestStorageKey(section, sessionCodeRef.current) ||
+          e.key?.startsWith('carbon-quest-session-code')) syncSession();
+    };
     const onFocus = () => syncSession();
     window.addEventListener('storage', onStorage);
     window.addEventListener('focus', onFocus);
@@ -155,7 +221,8 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
       ? stored : record;
     const { record: nextRecord, isFirstSubmission, firstScore, attemptCount } =
       nextSectionTestRecord(base, frozenScore, total, seed);
-    saveRecord(section, sessionCode, nextRecord);
+    if (!saveRecord(section, sessionCode, nextRecord)) setSaveWarning(true);
+    saveDraft(section, sessionCode, null);
     setRecord(nextRecord);
     setSubmittedAnswers(frozenAnswers);
     setSubmitted(true);
@@ -192,11 +259,13 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
     setSubmitted(false);
     setSubmittedAnswers(null);
     submittedRef.current = false;
+    // 再測捲回段測卡片頂部（新題組從 Q1 開始看，不停在舊講解位置）。
+    requestAnimationFrame(() => cardRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
   };
 
   if (locked) {
     return (
-      <div className="card" style={{ marginTop: 18 }}>
+      <div className="card" style={{ marginTop: 18 }} ref={cardRef}>
         <h2 style={{ margin: '0 0 8px', fontSize: 20 }}>{TITLES[section]}</h2>
         <div
           role="note"
@@ -211,7 +280,7 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
           <span>
             {lockReason ?? '完成本場景全部盤查項目並送出 Scope 3 適用性判斷後，才能作答段後測試。'}
             {record && (
-              <> 首次成績：{record.firstScore} / {record.firstTotal}（已測 {record.attemptCount} 次），完成盤查後可再測一次，首次成績不變。</>
+              <> 首次成績：{record.firstScore} / {record.firstTotal}（已測 {record.attemptCount} 次），解鎖後可再測一次，首次成績不變。</>
             )}
           </span>
         </div>
@@ -220,14 +289,14 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
   }
 
   return (
-    <div className="card" style={{ marginTop: 18 }}>
+    <div className="card" style={{ marginTop: 18 }} ref={cardRef}>
       <h2 style={{ margin: '0 0 8px', fontSize: 20 }}>{TITLES[section]}</h2>
       <p style={{ margin: '0 0 14px', fontSize: 13.5, color: 'var(--text-muted)' }}>
         學完這一段自己測一下：{record === null
           ? `首次作答是固定題組（共 ${SECTION_TEST_DRAW_COUNTS[section]} 題，大家同題），`
           : `從題庫隨機抽 ${SECTION_TEST_DRAW_COUNTS[section]} 題（題庫共 ${SECTION_TEST_POOL_SIZES[section]} 題），題序、選項順序與數字都會變，`}
         數字都是湊整的簡單數字。全部作答後按「送出」看分數與逐題講解；
-        送出前不會顯示答案，送出後答案凍結不能更改。首次成績會保留，
+        送出前不會顯示答案，未送出的答案會自動暫存在此瀏覽器（切頁回來可續答）；送出後答案凍結不能更改。首次成績會保留，
         再測一次換一組題、首次成績不變。
         {record && (
           <>
@@ -236,6 +305,11 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
           </>
         )}
       </p>
+      {saveWarning && (
+        <div role="alert" style={{ margin: '0 0 12px', padding: '10px 14px', borderRadius: 8, background: '#fef3c7', border: '1px solid #f59e0b', color: '#92400e', fontSize: 13.5 }}>
+          ⚠ 段測紀錄存檔失敗（瀏覽器儲存空間不足或隱私模式）：本次成績與未送出答案只保留在這個分頁，重新整理或關閉分頁會遺失。請先不要關閉，並通知老師或清除瀏覽器空間。
+        </div>
+      )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {questions.map((q, idx) => {
           const chosen = displayAnswers[q.id];
@@ -342,7 +416,7 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
           </button>
         ) : (
           <>
-            <strong style={{ fontSize: 15 }}>
+            <strong role="status" style={{ fontSize: 15 }}>
               本次得分：{score} / {questions.length}
               {record ? `・首次成績：${record.firstScore} / ${record.firstTotal}` : ''}
               {score === questions.length ? '，全部正確！' : '，看講解訂正後可再測一次。'}

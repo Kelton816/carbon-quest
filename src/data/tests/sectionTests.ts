@@ -795,11 +795,20 @@ export function sanitizeSectionTestRecord(
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;
   const maxTotal = SECTION_TEST_DRAW_COUNTS[section];
-  if (!isIntIn(r.firstTotal, 1, maxTotal) || !isIntIn(r.lastTotal, 1, maxTotal)) return null;
+  // firstTotal/lastTotal 必須等於該段抽題數（竄改分母不接受）。
+  if (r.firstTotal !== maxTotal || r.lastTotal !== maxTotal) return null;
   if (!isIntIn(r.firstScore, 0, r.firstTotal)) return null;
   if (!isIntIn(r.lastScore, 0, r.lastTotal)) return null;
   if (!isIntIn(r.attemptCount, 1, 100000)) return null;
-  // seed 是稽核輔助欄位：不合格只丟該欄位，不抹除已持久化的首次成績。
+  // seed 驗證：firstSeed 有帶就必須是該段固定首次 seed（首次題組
+  // 不可被竄改換組）；不合格視為竄改整筆不接受，不只丟欄位。
+  if (r.firstSeed !== undefined && r.firstSeed !== SECTION_TEST_FIRST_SEEDS[section]) return null;
+  if (r.lastSeed !== undefined && !isIntIn(r.lastSeed, 0, 2147483647)) return null;
+  // 只測一次時首次=最近（分數與 seed 一致），不一致為竄改。
+  if (r.attemptCount === 1) {
+    if (r.firstScore !== r.lastScore) return null;
+    if (r.firstSeed !== undefined && r.lastSeed !== undefined && r.firstSeed !== r.lastSeed) return null;
+  }
   const firstSeed = isIntIn(r.firstSeed, 0, 2147483647) ? r.firstSeed : undefined;
   const lastSeed = isIntIn(r.lastSeed, 0, 2147483647) ? r.lastSeed : undefined;
   return {

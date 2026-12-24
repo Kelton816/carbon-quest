@@ -43,7 +43,7 @@
 
 **數值出處（2026-12-24 核對，已核實）**：114 年度燃料熱值依環境部事業溫室氣體排放量資訊平台「114年度車用汽油、柴油、液化石油氣及天然氣之熱值」，2026-02-10 公布，來源登記 `moenv_fuel_heat_114`（`src/data/source_registry/sources.ts`），官方網址 https://ghgregistry.moenv.gov.tw/epa_ghg/News/NewsList.aspx?Type_ID=1 。公告熱值：車用汽油 `7,586 kcal/L`、柴油 `8,636 kcal/L`、天然氣 NG1 `8,067 kcal/m³`、液化石油氣（LPG）`5,993 kcal/L` 或 `10,972 kcal/kg`。單位熱值係數（kg/TJ）依環境部排放係數表 6.0.4（來源登記 `moenv_ef_table`），GWP 依 IPCC AR5。
 
-本專案程式碼位於 `src/data/emission_factors/factors.ts` 與 `src/engine/calculations/calcEngine.ts`。下列四個燃料係數（天然氣 NG1 固定燃燒、柴油固定燃燒、柴油移動燃燒、車用汽油移動燃燒）的 NCV 與公告值一致，狀態為**已核實**，`sourceId` 為 `moenv_fuel_heat_114`、公告日期 `2026-02-10`、最後核對 `2026-12-24`：
+本專案程式碼位於 `src/data/emission_factors/factors.ts` 與 `src/engine/calculations/calcEngine.ts`。下列四個燃料係數（天然氣 NG1 固定燃燒、柴油固定燃燒、柴油移動燃燒、車用汽油移動燃燒）的 NCV 與公告值一致，狀態為**已核實**，`sourceId` 為複合來源登記 `moenv_fuel_composite_114`（熱值依 `moenv_fuel_heat_114`、單位熱值係數依 `moenv_ef_table`，兩部分同時追溯）、公告日期 `2026-02-10`、最後核對 `2026-12-24`：
 - 天然氣 NG1：NCV `8,067 kcal/m³`，CO₂ `56,100 kg/TJ`、CH₄ `1 kg/TJ`、N₂O `0.1 kg/TJ`（AR5）。
 - 柴油：NCV `8,636 kcal/L`，CO₂ `74,100 kg/TJ`（AR5）。
   - 固定燃燒（緊急發電機、鍋爐等固定源）：CH₄ `3 kg/TJ`、N₂O `0.6 kg/TJ`，合成係數約 `2.6880 kgCO₂e/L`。
@@ -75,3 +75,12 @@
   與車用汽油四個燃料係數的 114 年度 NCV 已依 2026-02-10 公告核實（已核實），
   其他年度盤查仍應改用該年度公告熱值。仍標待核實者（如問答集版次）即使來源
   登記表有對應項目，實務使用前仍須再核對當年度官方公告。
+
+## 7. 研究資料治理（事件回收，預設關閉）
+
+- **收集開關**：前端 `EVENT_COLLECTION_ENABLED` 與後端 `COLLECT_ENABLED` 預設皆關閉，兩邊都開啟才收集；正式實驗前須經研究倫理/知情同意程序核准，並同步更新本節與 README 欄位清單。
+- **最小化與匿名**：只用匿名 session 代碼，不收集姓名、學號、IP 或位置（IP 僅後端速率/用量限制，不入庫）。事件欄位採白名單（見 README 完整清單），未知欄位剔除、核心欄位必填與一致性檢查（`score<=total` 等）不合格整筆跳過並回報 `skippedEventIds`，前端不刪不合格事件（保留重試、連續不合格移入本機隔離保存供人工回收）。
+- **教材版本**：每筆事件帶 `materialVersion`；改教材內容/題目/判分時必須更新版本，分析時依版本分層，不可混算不同版本成績。`session_start` 每位學生每版本記一次。
+- **完整性與去重**：每筆唯一 `eventId`，後端以 (session_code, eventId) 去重；待送佇列雙分頁合併不互洗；超長 payload 截斷保留結構欄位與合法 JSON 並標記 `truncated`，分析時須排除或另行處理截斷筆。
+- **已知限制**：不做後端判分與簽章 token，改本機存檔刷分無法完全防範；前端以段測 firstTotal/固定 seed 驗證、attempts 與提交指紋一致性等提高竄改成本。正式研究應以首次成績（固定題組）為主、交叉檢查事件序列異常，並在論文方法節揭露此限制。
+- **保存與刪除**：研究資料保存期限、存取權限與銷毀方式依研究計畫與倫理審查規定執行；學生要求刪除時以匿名代碼定位其全部事件刪除。AI 提示全文（`hintText`）屬研究資料，同受本節規範。

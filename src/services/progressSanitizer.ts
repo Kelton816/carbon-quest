@@ -349,7 +349,14 @@ function sanitizeSceneState(
       // feedback 一律以 attempts 重算（attemptLevel=attempts），存檔裡的
       // hint/solutionSteps/attemptLevel 不信任，竄改不能提前解鎖步驟。
       const fb = validateSurveyEntry(source, { ...entry, attempts: Math.max(0, entry.attempts - 1) });
-      if (entry.isIncluded === true && fb.passed) {
+      // attempts 與指紋一致性：通過必須有真實提交紀錄（attempts>=1）
+      // 且 lastSubmitted/passed 指紋都等於目前答案指紋；只改存檔
+      // status=passed+正確答案、無提交指紋者不認通過（防改存檔刷分）。
+      const currentFp = answerFingerprint(entry, source);
+      const fingerprintOk = entry.attempts >= 1 &&
+        entry.lastSubmittedFingerprint === currentFp &&
+        entry.passedFingerprint === currentFp;
+      if (entry.isIncluded === true && fb.passed && fingerprintOk) {
         entry.feedback = fb;
         entry.lastSubmittedFingerprint = answerFingerprint(entry, source);
         entry.passedFingerprint = entry.lastSubmittedFingerprint;
@@ -375,6 +382,12 @@ function sanitizeSceneState(
           entry.status = 'draft';
           entry.feedback = undefined;
         }
+      } else if (entry.lastSubmittedFingerprint !== answerFingerprint(entry, source)) {
+        // error 狀態的提交指紋必須等於目前答案：指紋不符代表答案
+        // 已改或存檔竄改 attempts，降級草稿，不以目前答案覆寫指紋
+        // 冒充已提交（提示層級只認真實提交）。
+        entry.status = 'draft';
+        entry.feedback = undefined;
       } else {
         const fb = validateSurveyEntry(source, { ...entry, attempts: entry.attempts - 1 });
         if (fb.passed || fb.issues.length === 0) {
@@ -382,7 +395,6 @@ function sanitizeSceneState(
           entry.feedback = undefined;
         } else {
           entry.feedback = fb;
-          entry.lastSubmittedFingerprint = answerFingerprint(entry, source);
         }
       }
     } else {

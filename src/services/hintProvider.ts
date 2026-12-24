@@ -80,6 +80,13 @@ export interface HintResult {
    * callback 後才解除。最終結果（即時或晚到）不帶此欄位。
    */
   aiPending?: boolean;
+  /** 從按下求助到最終結果的等待毫秒（研究分析等待體驗用）。 */
+  waitedMs?: number;
+  /** 是否曾先看到「等待中固定提示」（soft timeout）才拿到最終結果。 */
+  sawWaitingFixed?: boolean;
+  /** 固定提示 fallback 原因（AI 成功時為 null/undefined）。 */
+  fallbackReason?: 'fixed_mode' | 'quota_exhausted' | 'source_quota_exhausted' |
+    'global_quota_exhausted' | 'ai_unavailable' | null;
 }
 
 /** AI soft timeout：等超過這個時間先給固定提示，背景續查（預設 10 秒）。 */
@@ -142,6 +149,7 @@ function quotaExhaustedResult(context: HintContext): HintResult {
     text: `今日 AI 助教次數已用完（每天 ${AI_DAILY_LIMIT} 次），以下改給固定提示：\n${context.fixedHint}`,
     source: 'fixed',
     label: '固定提示（今日 AI 次數已用完）',
+    fallbackReason: 'quota_exhausted',
   };
 }
 
@@ -151,6 +159,7 @@ function sourceQuotaExhaustedResult(context: HintContext): HintResult {
     text: `這一題今日 AI 助教次數已用完（同一題每天 ${AI_SOURCE_DAILY_LIMIT} 次），以下改給固定提示；其他題目仍可問 AI 助教：\n${context.fixedHint}`,
     source: 'fixed',
     label: '固定提示（本題今日 AI 次數已用完）',
+    fallbackReason: 'source_quota_exhausted',
   };
 }
 
@@ -216,14 +225,21 @@ function waitingFixedResult(context: HintContext): HintResult {
  *   一次、失敗不扣，不會因先給固定提示而重複扣次。
  */
 export async function requestHint(context: HintContext, options: RequestHintOptions = {}): Promise<HintResult> {
+  const startedAt = Date.now();
+  const stamp = (result: HintResult, sawWaitingFixed = false): HintResult => ({
+    ...result,
+    waitedMs: Math.max(0, Date.now() - startedAt),
+    sawWaitingFixed,
+    fallbackReason: result.source === 'ai' ? null : (result.fallbackReason ?? 'ai_unavailable'),
+  });
   if (getHintMode() === 'fixed') {
-    return { text: context.fixedHint, source: 'fixed', label: '固定提示' };
+    return stamp({ text: context.fixedHint, source: 'fixed', label: '固定提示', fallbackReason: 'fixed_mode' });
   }
   // 每人每天 10 次（匿名 sessionCode 計數；換一位學生新代碼重新計數）。
   // 本地已知用完就即時給固定提示，不進 soft timeout 等待。
   const sessionCode = getSessionCode();
   if (isAiQuotaExhausted(getAiDailyUsage(sessionCode))) {
-    return quotaExhaustedResult(context);
+    return stamp(quotaExhaustedResult(context));
   }
   // 冪等鍵：同一次按鈕的所有重試（含 soft timeout 後的背景續查）
   // 沿用同一鍵，伺服器去重——成功才扣次、重試不重複扣
@@ -247,7 +263,7 @@ export async function requestHint(context: HintContext, options: RequestHintOpti
     try {
       return await requestAiHintInBackground(context, sessionCode, requestId, options);
     } catch {
-      return { text: context.fixedHint, source: 'fixed', label: '固定提示（AI 助教連不上）' };
+      return { text: context.fixedHint, source: 'fixed', label: '固定提示（AI 助教連不上）', fallbackReason: 'ai_unavailable' };
     }
   })();
   let softTimer: ReturnType<typeof setTimeout> | undefined;
@@ -260,18 +276,18 @@ export async function requestHint(context: HintContext, options: RequestHintOpti
   ]);
   if (winner.kind === 'result') {
     if (softTimer !== undefined) clearTimeout(softTimer);
-    return winner.result;
+    return stamp(winner.result, false);
   }
   // 先給固定提示，背景以同一冪等鍵續查；最終結果恰好回報一次。
   // 上層若沒接 callback，背景照常完成（成功仍扣一次），只是沒人更新畫面。
   void backgroundPromise.then((lateResult) => {
     try {
-      options.onLateAiResult?.(lateResult);
+      options.onLateAiResult?.(stamp(lateResult, true));
     } catch {
       // 上層更新畫面失敗不影響已完成的請求與扣次，也不產生 unhandled rejection。
     }
   });
-  return waitingFixedResult(context);
+  return { ...waitingFixedResult(context), waitedMs: Math.max(0, Date.now() - startedAt), sawWaitingFixed: true };
 }
 
 /**
@@ -357,6 +373,7 @@ async function requestAiHintInBackground(
         text: `全站今日 AI 助教次數已達上限（全班共用額度），不是你的個人次數用完，也不是連線問題；以下改給固定提示，明天可再問 AI 助教：\n${context.fixedHint}`,
         source: 'fixed',
         label: '固定提示（全站今日 AI 次數已達上限）',
+        fallbackReason: 'global_quota_exhausted',
       };
     }
     const rateLimited =
@@ -397,7 +414,7 @@ async function requestAiHintInBackground(
       await new Promise((r) => setTimeout(r, wait));
       continue;
     }
-    return { text: context.fixedHint, source: 'fixed', label: '固定提示（AI 助教連不上）' };
+    return { text: context.fixedHint, source: 'fixed', label: '固定提示（AI 助教連不上）', fallbackReason: 'ai_unavailable' };
   } finally {
     clearTimeout(timer);
   }

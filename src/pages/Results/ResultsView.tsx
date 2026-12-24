@@ -13,9 +13,11 @@ import { getPassedSources, scope3CategoryLists } from '../../engine/inventoryAud
 
 interface Props {
   sceneId: SceneId;
+  /** 段後測試等內容：排在「下一場景」按鈕之前，先測再換場景。 */
+  children?: React.ReactNode;
 }
 
-export const ResultsView: React.FC<Props> = ({ sceneId }) => {
+export const ResultsView: React.FC<Props> = ({ sceneId, children }) => {
   const { getSceneData, sceneStates, getEntry, openSourceModal, navigate, scope3Submissions } = useGame();
   const { zones, sources } = getSceneData(sceneId);
   const state = sceneStates[sceneId];
@@ -97,6 +99,11 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
               即使全部通過，也不等同完整組織盤查總量，
               正式報告須依實際邊界補齊未量化類別。活動數據量級經教學縮小調整，與真實組織量級不同。
             </div>
+            {sceneId === 'school' && (
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                註：學生通勤不是 GHG Protocol 類別 7（員工通勤）的原定義，是校園盤查的延伸作法，本教材比照類別 7 與教職員通勤分列；合計含學生通勤時，跨校比較須先確認對方是否也納入學生通勤。
+              </div>
+            )}
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
               電力防重複計算：本教材各電力項目以互不重疊的用電範圍列計——總表／主電表項目只計該生產線或該大樓的用電，
               分表項目是其他區域的用電，同一度電只計一次。實務盤查若總表讀數已包含分表範圍，必須二擇一（用總表就不再加分表），不可重複加總。
@@ -171,7 +178,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
                 />
                 <text x="90" y="86" textAnchor="middle" fontSize="12" fill="#4b6155">{'已量化合計'}</text>
                 <text x="90" y="106" textAnchor="middle" fontSize="16" fontWeight="800" fill="#16241d">
-                  {total.toFixed(1)} tCO₂e
+                  {total.toFixed(3)} tCO₂e
                 </text>
               </svg>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13.5 }}>
@@ -305,6 +312,7 @@ export const ResultsView: React.FC<Props> = ({ sceneId }) => {
           </table>
         </div>
       </div>
+      {children}
       {/* 下一步：換場景或回首頁，不留死路 */}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
         <button type="button" className="btn" onClick={() => navigate({ page: 'home' })}>回首頁</button>

@@ -193,9 +193,9 @@ export const SCOPE3_CATEGORIES: Scope3CategoryInfo[] = [
     shortDesc: '組織承租且未納入 Scope 1、2（例如依選定之控制法已排除）的資產運作排放。',
     example: '向外部房東承租但未納入營運控制邊界之倉庫用電。',
     factoryStatus: '不適用',
-    factoryReason: '本廠所有廠區與倉庫皆屬自有且納入營運控制，確認無額外排除之承租資產，活動不存在，故不適用。',
+    factoryReason: '本廠所有廠區與倉庫皆屬自有且納入營運控制，並確認無承租廠房、倉庫、車輛、設備或其他資產被排除在 Scope 1、2 之外，活動不存在，故不適用。',
     schoolStatus: '不適用',
-    schoolReason: '模擬校舍與宿舍皆在學校營運控制範圍內，確認無額外上游租賃資產，活動不存在，故不適用。',
+    schoolReason: '模擬校舍與宿舍皆在學校營運控制範圍內，並確認無承租校舍、宿舍、車輛、設備或其他資產被排除在 Scope 1、2 之外，活動不存在，故不適用。',
   },
   {
     number: 9,
@@ -318,8 +318,8 @@ export const SCOPE3_SCENE_FACTS: Record<number, { factory: string; school: strin
     school: '教職員與學生以步行、自行車、機車、汽車、公車與捷運往返住家與校園，已分組完成通勤調查。',
   },
   8: {
-    factory: '所有廠區與倉庫均為本廠自有並由本廠營運管理；本廠未向外承租廠房或倉庫。',
-    school: '校舍與宿舍均由學校營運管理；學校未向外承租校舍或宿舍空間。',
+    factory: '所有廠區與倉庫均為本廠自有並由本廠營運管理；本廠未向外承租廠房、倉庫、車輛、設備或其他資產。',
+    school: '校舍與宿舍均由學校營運管理；學校未向外承租校舍、宿舍空間、車輛、設備或其他資產。',
   },
   9: {
     factory: '成品主要由客戶自行派車到廠提貨，再運往其後續市場；配送里程尚未調查。',
@@ -544,7 +544,7 @@ export const ORG_BOUNDARY_UNITS: OrgUnitNode[] = [
   },
   {
     id: 'branch_sub',
-    name: '海外銷售分公司',
+    name: '海外銷售子公司',
     ownershipPct: 35,
     financialControl: false,
     operationalControl: false,
@@ -567,13 +567,13 @@ export const UNIT_CONVERSIONS: UnitConversionRow[] = [
   {
     quantity: '電力（度）',
     relation: '1 MWh（千度）= 1,000 kWh（度）',
-    example: '180 MWh = 180,000 kWh；反過來 180,000 kWh = 180 MWh',
+    example: '12.5 MWh = 12,500 kWh；反過來 12,500 kWh = 12.5 MWh',
     inventoryNote: '電費單常用「度」（kWh），大型用電統計常用 MWh。數字相同、單位選錯，排放量立刻差 1,000 倍。',
   },
   {
     quantity: '質量（排放量）',
     relation: '1 t（公噸）= 1,000 kg（公斤）',
-    example: '83,880 kgCO₂e = 83.880 tCO₂e；3.2 t = 3,200 kg',
+    example: '6,250 kgCO₂e = 6.250 tCO₂e；3.2 t = 3,200 kg',
     inventoryNote: '係數算出的多半是 kgCO₂e，報告總量用 tCO₂e：最後一步才除以 1,000，不要在活動數據就先除。',
   },
   {
@@ -585,7 +585,7 @@ export const UNIT_CONVERSIONS: UnitConversionRow[] = [
   {
     quantity: '金額（採購）',
     relation: '1 千元 = 1,000 元',
-    example: '2,000 千元 = 2,000,000 元',
+    example: '3,500 千元 = 3,500,000 元',
     inventoryNote: '資本財係數以千元為內部計算單位，但調查表請選「元」填完整金額，系統會自行換算，不要自己先除以 1,000。',
   },
 ];

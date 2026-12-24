@@ -188,14 +188,14 @@ textarea {
 .home-entry.factory { --entry-accent: #267d69; --entry-wash: #dfefe5; }
 .home-entry.school { --entry-accent: #3f7895; --entry-wash: #e0edf3; }
 .home-entry-index { color: var(--entry-accent); font-size: 12px; font-weight: 800; letter-spacing: .08em; }
-.home-entry-index span { color: #87968e; font-weight: 550; letter-spacing: 0; margin-left: 5px; }
+.home-entry-index span { color: #4b6155; font-weight: 550; letter-spacing: 0; margin-left: 5px; }
 .home-entry-art { display: grid; place-items: center; width: 90px; height: 90px; margin: 20px 0 16px; border-radius: 26px 26px 26px 8px; color: var(--entry-accent); background: radial-gradient(circle at 35% 28%, white, var(--entry-wash) 78%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.75), 0 10px 22px rgba(27,58,45,.08); }
 .home-entry-copy { display: flex; flex-direction: column; gap: 5px; }
 .home-entry-english { color: var(--entry-accent); font-size: 12px; font-weight: 800; letter-spacing: .14em; }
 .home-entry-copy strong { font-size: 23px; letter-spacing: -.025em; }
 .home-entry-description { min-height: 44px; color: var(--text-muted); font-size: 13px; line-height: 1.7; }
 .home-entry-action { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-top: auto; padding-top: 16px; color: var(--entry-accent); font-size: 13px; font-weight: 750; }
-.home-disclaimer { margin: 18px 0 0; text-align: center; color: #74857c; font-size: 12px; }
+.home-disclaimer { margin: 18px 0 0; text-align: center; color: #43584c; font-size: 12px; }
 
 .settings-screen { max-width: 800px; margin: 28px auto; }
 .settings-heading { margin-bottom: 22px; }
@@ -210,10 +210,13 @@ textarea {
 .settings-label strong { font-size: 14px; }
 .settings-label small { color: var(--text-muted); font-size: 12px; }
 .settings-row select { min-width: 245px; max-width: 50%; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 9px; color: var(--text); background: #fff; font-size: 12px; }
-.switch-control { width: 48px; height: 28px; flex: 0 0 48px; padding: 3px; border: 0; border-radius: 999px; background: #cbd5d0; cursor: pointer; transition: background .2s; }
-.switch-control span { display: block; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px #0002; transition: transform .2s; }
+.switch-control { width: 52px; height: 32px; min-height: 32px; flex: 0 0 52px; padding: 3px; border: 2px solid #94a89c; border-radius: 999px; background: #dbe4de; cursor: pointer; transition: background .2s; }
+.switch-control:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.switch-control:disabled { opacity: .55; cursor: not-allowed; }
+.switch-control span { display: block; width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 1px solid #94a89c; box-shadow: 0 1px 4px #0003; transition: transform .2s; }
 .switch-control.enabled { background: var(--primary); }
 .switch-control.enabled span { transform: translateX(20px); }
+.switch-control.enabled { border-color: var(--primary); }
 .reset-row .settings-icon { color: var(--red); background: var(--red-light); }
 .reset-row .btn { flex: 0 0 auto; }
 .reset-confirm-card { max-width: 470px; }
@@ -248,13 +251,13 @@ textarea {
 .workflow-step.active { border-color: #afd1c4; background: #eaf5ef; color: #116d60; }
 .workflow-step.done .workflow-step-icon { color: #16804e; background: #dff3e7; }
 .workflow-step.in-progress .workflow-step-icon { color: #a36517; background: #fff2d9; }
-.workflow-step-icon { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px; background: #edf1ee; color: #687a70; }
+.workflow-step-icon { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px; background: #edf1ee; color: #43584c; }
 .workflow-connector { min-width: 12px; flex: 1 1 22px; height: 1px; margin: 0 3px; background: #dbe4de; }
 .workflow-connector.done { background: #6ab18a; }
 .workflow-panel { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .area-step-strip { display: flex; align-items: stretch; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; }
 .area-step { flex: 0 0 130px; display: grid; grid-template-columns: 24px 1fr; gap: 1px 7px; align-content: center; text-align: left; min-height: 63px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: #fff; color: var(--text); cursor: pointer; }
-.area-step > span { grid-row: 1 / span 2; align-self: center; width: 23px; height: 23px; display: grid; place-items: center; border-radius: 50%; background: #edf1ee; color: #66776e; font-size: 12px; }
+.area-step > span { grid-row: 1 / span 2; align-self: center; width: 23px; height: 23px; display: grid; place-items: center; border-radius: 50%; background: #edf1ee; color: #43584c; font-size: 12px; }
 .area-step strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .area-step small { color: var(--text-muted); font-size: 12px; }
 .area-step.active { border-color: var(--primary); box-shadow: inset 0 -3px var(--primary); background: #f5faf7; }
@@ -400,7 +403,12 @@ textarea {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
-  white-space: nowrap;
+  /* 手機徽章換行不裁切：長徽章可折行、寬度不超出容器 */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  height: auto;
+  line-height: 1.45;
 }
 
 .badge-s1 {
