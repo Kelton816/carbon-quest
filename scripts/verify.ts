@@ -17,6 +17,7 @@ import { SCOPE3_CATEGORIES, SCOPE3_SCENE_FACTS, TAIWAN_CATEGORIES, UNIT_CONVERSI
 import { exactIntegerMatch, validateSurveyEntry, withinTolerance } from '../src/engine/validation/surveyValidator';
 import { auditFullInventory, auditZone, canRevealScope3CategoryLists, getPassedSources, getSourceAuditStatus, isEntryPassed, ownScope3AssessmentCounts, quantifiedScope3Categories, regionalSourcesForZone, scope3CategoryLists } from '../src/engine/inventoryAudit/inventoryAuditor';
 import { EMISSION_FACTORS } from '../src/data/emission_factors/factors';
+import { GWP_TABLE_AR5 } from '../src/data/emission_factors/gwp';
 import { factorOptionsForSource } from '../src/engine/validation/factorOptions';
 import { restoredErrorFeedback, sanitizeSavedProgress } from '../src/services/progressSanitizer';
 import { getHintModeInfo, requestHint } from '../src/services/hintProvider';
@@ -33,6 +34,11 @@ import { formatIncompleteAlert, getIncompleteFields, guideStepForEntry } from '.
 import { AI_DAILY_LIMIT, getAiDailyUsage, isAiQuotaExhausted, recordAiUse, setAiDailyUsage, todayKey } from '../src/services/aiQuota';
 import { scoreScope3Assessments } from '../src/engine/validation/exclusionScoring';
 import { SECTION_TEST_DRAW_COUNTS, SECTION_TEST_FIRST_SEEDS, SECTION_TEST_POOL_SIZES, buildSectionTest, nextSectionTestRecord, sanitizeSectionTestRecord, scoreSectionTest, sectionTestDraftKey, sectionTestStorageKey, sectionTestViewKey } from '../src/data/tests/sectionTests';
+import fsTop from 'node:fs';
+/** 讀檔比對前正規化換行：Windows CRLF checkout 不假失敗。 */
+function readTextSync(path: string, _encoding?: string): string {
+  return fsTop.readFileSync(path, 'utf8').replace(/\r\n?/g, '\n');
+}
 import { TAB_HEARTBEAT_MS, TAB_LOCK_STALE_MS, canAcquireTabLock, hasLostTabLock, isTabLockStale, makeTabLockRecord, parseTabLockRecord } from '../src/services/tabLock';
 
 let failures = 0;
@@ -320,7 +326,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   check('貨運/出差/通勤為類別3', catOf('f_s3_freight')===3 && catOf('f_s3_travel')===3 && catOf('f_com_moto')===3 && catOf('s_stu_bus')===3);
   check('採購/資本財/廢棄物為類別4', catOf('f_s3_steel')===4 && catOf('f_s3_capital')===4 && catOf('f_waste_incin')===4 && catOf('s_cafe_food')===4 && catOf('s_waste_incin')===4);
   // 步驟編號：讀 SurveyDrawer 原始碼確認 1-6 順序與總步數
-  const drawer = await import('node:fs').then(fs=>fs.readFileSync(process.cwd() + '/src/components/survey/SurveyDrawer.tsx','utf8'));
+  const drawer = await import('node:fs').then(fs=>readTextSync(process.cwd() + '/src/components/survey/SurveyDrawer.tsx','utf8'));
   const labels = ['1. 辨識排放源','2. 排放活動 Scope 分類（範疇）','3. ISO 14064-1 類別（台灣盤查類別 1–6）','4. 活動數據','5. 選擇適用排放係數','6. 系統計算結果'];
   check('步驟編號 1-6 順序正確', labels.every((l,i)=> drawer.indexOf(l) > (i===0?-1:drawer.indexOf(labels[i-1]))) && drawer.includes('步 / 6'));
 }
@@ -352,17 +358,17 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   const fixed3 = buildFixedHintText(hintIssues, '方向提示', 3);
   check('固定提示第三次附分層提示', fixed3.includes('方向提示'));
   const fs = await import('node:fs');
-  const scene = fs.readFileSync(process.cwd() + '/src/pages/Scene/ScenePage.tsx', 'utf8');
+  const scene = readTextSync(process.cwd() + '/src/pages/Scene/ScenePage.tsx', 'utf8');
   const leftCol = scene.slice(scene.indexOf('area-reference-column'), scene.indexOf('area-task-column'));
   check('AI 助教面板在左欄', leftCol.includes('AiTutorPanel'));
   // AI gating：未提交（無 feedback）點 AI 只跳提示、不發請求；改答案清 feedback 重新 gating
-  const ctx = fs.readFileSync(process.cwd() + '/src/contexts/GameContext.tsx', 'utf8');
+  const ctx = readTextSync(process.cwd() + '/src/contexts/GameContext.tsx', 'utf8');
   const askFn = ctx.slice(ctx.indexOf('const askAiTutor'));
   check('AI gating 未提交跳提示', askFn.includes("if (!entry.feedback)") && askFn.includes('請先點擊提交並檢查此項目') && askFn.indexOf('請先點擊提交並檢查此項目') < askFn.indexOf('requestHint'));
   check('改答案清 feedback 重新 gating', ctx.includes('feedback: patch.feedback ?? undefined'));
-  const css = fs.readFileSync(process.cwd() + '/src/styles/index.css', 'utf8');
+  const css = readTextSync(process.cwd() + '/src/styles/index.css', 'utf8');
   check('AI 框加大字體加大', css.includes('font-size: 15.5px') && css.includes('max-height: 62vh') && css.includes('minmax(330px, 1fr)'));
-  const worker = fs.readFileSync(process.cwd() + '/backend/worker.js', 'utf8');
+  const worker = readTextSync(process.cwd() + '/backend/worker.js', 'utf8');
   check('Worker prompt 逐項對應 v4', worker.includes('ai-hint-v4') && worker.includes('逐項對應') && worker.includes('studentAnswer'));
 }
 
@@ -401,7 +407,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   check('43題填完未完成清單皆空', ALL.every((s) => getIncompleteFields(s, correctEntry(s)).length === 0));
   // gating 在判分/累計次數之前 return：不產生 feedback、不累計 attempts、不解鎖 AI
   const fs2 = await import('node:fs');
-  const ctx2 = fs2.readFileSync(process.cwd() + '/src/contexts/GameContext.tsx', 'utf8');
+  const ctx2 = readTextSync(process.cwd() + '/src/contexts/GameContext.tsx', 'utf8');
   const submitFn = ctx2.slice(ctx2.indexOf('const submitEntry'), ctx2.indexOf('const runZoneAudit'));
   check('提交gating在判分前擋下', submitFn.includes('getIncompleteFields') && submitFn.includes('window.alert(formatIncompleteAlert(incomplete))') &&
     submitFn.indexOf('formatIncompleteAlert') < submitFn.indexOf('validateSurveyEntry') &&
@@ -423,10 +429,10 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
   setAiDailyUsage({ date: '2026-12-23', sessionCode: 'S-CCC', count: 3 }, storage);
   check('後端used同步不倒退', recordAiUse('S-CCC', 7, storage, now).count === 7 && recordAiUse('S-CCC', 2, storage, now).count === 7);
   const fs3 = await import('node:fs');
-  const hp = fs3.readFileSync(process.cwd() + '/src/services/hintProvider.ts', 'utf8');
+  const hp = readTextSync(process.cwd() + '/src/services/hintProvider.ts', 'utf8');
   check('前端超限轉固定提示明示', hp.includes('今日 AI 助教次數已用完') && hp.includes('固定提示（今日 AI 次數已用完）') && hp.includes('sessionCode'));
   check('前端先查計數才發請求', hp.indexOf('isAiQuotaExhausted') < hp.indexOf('fetch(AI_HINT_ENDPOINT'));
-  const wk = fs3.readFileSync(process.cwd() + '/backend/worker.js', 'utf8');
+  const wk = readTextSync(process.cwd() + '/backend/worker.js', 'utf8');
   check('後端session每日10次防繞過', wk.includes('perSessionPerDay: 10') && wk.includes('ai_daily_limit_exceeded') && wk.includes('bySession'));
   check('後端IP/全站每日450', wk.includes('perIpPerDay: 450') && wk.includes('globalPerDay: 450'));
 }
@@ -434,7 +440,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 // 14. 全面檢查 15 項修復防回歸（2026-12-23，Shen 授權全修）
 {
   const fs4 = await import('node:fs');
-  const read = (f: string) => fs4.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
   const drawer = read('src/components/survey/SurveyDrawer.tsx');
   check('白屏修復:表單本體hooks恆定', drawer.includes('SurveyDrawerForm') && drawer.includes('key={source.id}'));
   const ctx4 = read('src/contexts/GameContext.tsx');
@@ -531,7 +537,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 // 16. 2026-12-23 十項 bug 修復防回歸
 {
   const fs5 = await import('node:fs');
-  const read5 = (f: string) => fs5.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read5 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
 
   // (2) 燃料係數顯示值 = NCV 公式計算值（四捨五入 4 位），含天然氣與柴油移動
   for (const f of EMISSION_FACTORS.filter((x) => x.ncv && x.co2FactorKgTJ)) {
@@ -753,7 +759,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 // 17. 2026-12-23 本輪 10 項 bug 修復防回歸
 {
   const fs6 = await import('node:fs');
-  const read6 = (f: string) => fs6.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read6 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
   const ctx6 = read6('src/contexts/GameContext.tsx');
   const drawer6 = read6('src/components/survey/SurveyDrawer.tsx');
 
@@ -889,7 +895,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 // 18. 2026-12-23 本輪 10 項 bug 修復防回歸（第二輪）
 {
   const fs7 = await import('node:fs');
-  const read7 = (f: string) => fs7.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read7 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
   const wk7 = read7('backend/worker.js');
   const ctx7 = read7('src/contexts/GameContext.tsx');
   const scene7 = read7('src/pages/Scene/ScenePage.tsx');
@@ -987,7 +993,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
       e.isDirectory() ? walk(dir + '/' + e.name) : [dir + '/' + e.name]);
     const smallFont = walk(process.cwd() + '/src')
       .filter((f) => /\.(tsx|ts|css)$/.test(f))
-      .filter((f) => /fontSize: 1[01](\.\d)?\b|fontSize="1[01]"|font-size: 1[01](\.\d)?px/.test(fs7.readFileSync(f, 'utf8')));
+      .filter((f) => /fontSize: 1[01](\.\d)?\b|fontSize="1[01]"|font-size: 1[01](\.\d)?px/.test(readTextSync(f, 'utf8')));
     check('inline小字字級>=12px', smallFont.length === 0, smallFont.join(','));
   }
   // (8) 階段完成定義一致
@@ -1004,7 +1010,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 // 19. 2026-12-23 第三輪 10 項 bug 修復防回歸
 {
   const fs8 = await import('node:fs');
-  const read8 = (f: string) => fs8.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read8 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
   const css8 = read8('src/styles/index.css');
   const drawer8 = read8('src/components/survey/SurveyDrawer.tsx');
   const ctx8 = read8('src/contexts/GameContext.tsx');
@@ -1111,7 +1117,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 // 20. 2026-12-23 第四輪 10 項 bug + 教授清單全量回歸（stub，不調 Gemini）
 {
   const fs9 = await import('node:fs');
-  const read9 = (f: string) => fs9.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read9 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
   const ctx9 = read9('src/contexts/GameContext.tsx');
   const scene9 = read9('src/pages/Scene/ScenePage.tsx');
   const ev9 = read9('src/services/eventLogger.ts');
@@ -1290,7 +1296,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 // 21. 2026-12-23 第五輪 6 項 bug 防回歸（stub，不調 Gemini；教授清單回歸在第 20 節）
 {
   const fs10 = await import('node:fs');
-  const read10 = (f: string) => fs10.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read10 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
 
   // (1) 成果頁追溯表公式逐行顯示（與清冊頁一致），不以「；」併成一行
   const results10 = read10('src/pages/Results/ResultsView.tsx');
@@ -1398,7 +1404,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 // 22. 2026-12-23 第六輪 16 項 bug 防回歸（stub，不調 Gemini；教授清單回歸在第 20 節）
 {
   const fs11 = await import('node:fs');
-  const read11 = (f: string) => fs11.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read11 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
   const ctx11 = read11('src/contexts/GameContext.tsx');
 
   // (1) 雙分頁內容相同不採用/不重寫（防乒乓寫入與誤殺 AI）
@@ -1508,7 +1514,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 // 23. 2026-12-23 第七輪 12 組 bug 防回歸（stub，不調 Gemini；教授清單回歸在第 20 節）
 {
   const fs12 = await import('node:fs');
-  const read12 = (f: string) => fs12.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read12 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
   const ctx12 = read12('src/contexts/GameContext.tsx');
   const css12 = read12('src/styles/index.css');
 
@@ -1608,7 +1614,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 // 24. 2026-12-23 第八輪 12 項 bug 防回歸（額外循環第 3 輪；教授清單回歸在第 20 節）
 {
   const fs13 = await import('node:fs');
-  const read13 = (f: string) => fs13.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read13 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
   const logger13 = read13('src/services/eventLogger.ts');
   const ctx13 = read13('src/contexts/GameContext.tsx');
   const scene13 = read13('src/pages/Scene/ScenePage.tsx');
@@ -1655,7 +1661,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 // 25. 2026-12-23 三身份審計 18 項修復防回歸（破解/學生/教授；教授清單回歸在第 20 節）
 {
   const fs14 = await import('node:fs');
-  const read14 = (f: string) => fs14.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read14 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
   const ctx14 = read14('src/contexts/GameContext.tsx');
   const drawer14 = read14('src/components/survey/SurveyDrawer.tsx');
 
@@ -1860,7 +1866,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 // 26. 2026-12-23 複審 12 項修復防回歸（真行為為主，教授清單在第 20 節）
 {
   const fs15 = await import('node:fs');
-  const read15 = (f: string) => fs15.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read15 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
   const ctx15 = read15('src/contexts/GameContext.tsx');
 
   // (1) 同答案連送繞過：數值寫法/無關欄位/改回原答案指紋不變，
@@ -2201,7 +2207,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 // 27. 2026-12-23 最終複審 3+1 項修復防回歸（真行為）
 {
   const fs16 = await import('node:fs');
-  const read16 = (f: string) => fs16.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read16 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
 
   // (1) 答錯改一格改回死路：指紋回 lastSubmitted、attempts>0 重算
   // 恢復 error feedback（不累計、不記事件），feedback 存在即可問 AI；
@@ -2303,7 +2309,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 // 28. 單位換算教學（第一章單元四，Shen 決定加進理論教學；真行為）
 {
   const fs28 = await import('node:fs');
-  const theory28 = fs28.readFileSync(process.cwd() + '/src/pages/Theory/TheoryPage.tsx', 'utf8');
+  const theory28 = readTextSync(process.cwd() + '/src/pages/Theory/TheoryPage.tsx', 'utf8');
   check('單位換算單元在第一章知識檢核前',
     theory28.includes('單元四：單位換算') &&
     theory28.includes('單元五：為什麼要盤查') &&
@@ -2331,7 +2337,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 // 29. 排除判斷計分接線 + 每段後測試（楊教授 理論+測試/工廠+測試/學校+測試）
 {
   const fs29 = await import('node:fs');
-  const read29 = (f: string) => fs29.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read29 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
 
   // (1) 排除計分真行為：全對滿分／全判不適用亂排除扣分／全判適用排除 0 分
   for (const scene of ['factory', 'school'] as const) {
@@ -2651,7 +2657,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 // 30. 陳教授 2026-12-24 18:07 回信逐點防回歸
 {
   const fs30 = await import('node:fs');
-  const read30 = (f: string) => fs30.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read30 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
   // 首次固定題組：同 seed 兩次完全同題同序同選項（兩組可比）
   for (const section of ['theory', 'factory', 'school'] as const) {
     const a = buildSectionTest(section, SECTION_TEST_FIRST_SEEDS[section]);
@@ -2668,8 +2674,10 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     comp30.includes('submittedAnswers'));
   const data30 = read30('src/data/tests/sectionTests.ts');
   check('委外餐廳營運控制判準', data30.includes('廠商決定菜單、設備開關與營業時間') &&
-    data30.includes('誰代付電費不決定歸屬') && data30.includes('廠商只派人操作並自行繳電費') &&
-    data30.includes('廠商繳電費不改變歸屬'));
+    data30.includes('廠商有營運控制，學校不列 Scope 2') &&
+    data30.includes('不是誰付電費、誰收租金或地點') &&
+    data30.includes('廠商只派人操作並自行繳電費') &&
+    data30.includes('學校控制營運，算學校 Scope 2'));
   check('段後測試事件含答案seed與AI模式', comp30.includes('answers: frozenAnswers') &&
     comp30.includes('seed,') && comp30.includes('aiMode: aiModeInfo.mode'));
   // Scope 3 場景資料 15x2、中性不寫結論、未知項明示
@@ -2720,7 +2728,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 // 31. 2026-12-24 審計 A–E 全修防回歸（洩答/事實/段測流程/事件Worker/手機無障礙）
 {
   const fs31 = await import('node:fs');
-  const read31 = (f: string) => fs31.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read31 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
   // A 洩答：作答前可見欄位擴大檢查 name/knownData/energyOrFuelType/documentRef/區域描述
   const LEAK31 = /Scope [123]|外購|逸散|資本財|上游|下游|零排放|對應係數|價值鏈排放|商務旅行/;
   let leak31 = '';
@@ -2850,7 +2858,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 // ---- 32. 第二輪教授角度 8 項防回歸 ----
 {
   const fs32 = await import('node:fs');
-  const read32 = (f: string) => fs32.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read32 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
   const ctx32 = read32('src/contexts/GameContext.tsx');
   // 1 事件不在 setState updater 內（updater 純函式，StrictMode 不重複記）
   const submitSeg = ctx32.slice(ctx32.indexOf('const submitEntry'), ctx32.indexOf('const runZoneAudit'));
@@ -2922,7 +2930,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 // ---- 33. 陳文盛 2026-12-24 21:24 回信防回歸 ----
 {
   const fs33 = await import('node:fs');
-  const read33 = (f: string) => fs33.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read33 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
   const wk33 = read33('backend/worker.js');
   const ctx33 = read33('src/contexts/GameContext.tsx');
   const comp33 = read33('src/components/survey/SectionTest.tsx');
@@ -2945,7 +2953,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 
 {
   const fs34 = await import('node:fs');
-  const read34 = (f: string) => fs34.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read34 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
   check('34-段測曝光threshold0清零', read34('src/components/survey/SectionTest.tsx').includes('threshold: 0') && read34('src/components/survey/SectionTest.tsx').includes('viewedAtRef.current = null'));
   check('34-通勤舊存檔重算', read34('src/services/progressSanitizer.ts').includes('hc * km * 2 * days'));
   check('34-sawWaitingFixed未顯示不記', read34('src/contexts/GameContext.tsx').includes('sawWaitingFixed: result.sawWaitingFixed === true && displayed'));
@@ -2971,7 +2979,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     parseTabLockRecord(null) === null);
   check('35-時間異常失效', isTabLockStale({ tabId: 'tab-a', heartbeatAt: now35 + 60_000 }, now35));
   const fs35 = await import('node:fs');
-  const read35 = (f: string) => fs35.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read35 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
   const gate35 = read35('src/components/common/SingleTabGate.tsx');
   const app35 = read35('src/App.tsx');
   check('35-閘門在作答程式外', app35.indexOf('<SingleTabGate>') < app35.indexOf('<GameProvider>') &&
@@ -2987,7 +2995,7 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
 // ---- 36. 單分頁競態 A1–A7＋成果頁洩判定 B＋beacon C＋hooks D＋重置清理 E＋理論門檻文案 F ----
 {
   const fs36 = await import('node:fs');
-  const read36 = (f: string) => fs36.readFileSync(process.cwd() + '/' + f, 'utf8');
+  const read36 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
   const gate36 = read36('src/components/common/SingleTabGate.tsx');
   const seg36 = (from: string, to: string) =>
     gate36.slice(gate36.indexOf(from), gate36.indexOf(to, gate36.indexOf(from)));
@@ -3125,6 +3133,57 @@ check('學校學生通勤 6 項', SCHOOL_SOURCES.filter((s) => s.commuteGroup ==
     theory36.includes('完成第一章知識檢核並全部答對') &&
     theory36.includes('第二章 Scope 分類練習並全部分類正確') &&
     theory36.includes('!(ch1Done && ch2Done)'));
+}
+// ---- 37. Antigravity 2026-12-25 四項防回歸 ----
+{
+  const read37 = (f: string) => readTextSync(process.cwd() + '/' + f, 'utf8');
+  // 1 燃燒甲烷不標非石化：nameZh/methaneType/型別一致，notes 保留判準
+  const combustion37 = GWP_TABLE_AR5.find((g) => g.id === 'gwp_ch4_combustion');
+  const fossil37 = GWP_TABLE_AR5.find((g) => g.id === 'gwp_ch4_fossil');
+  const gwp37 = read37('src/data/emission_factors/gwp.ts');
+  check('37-1燃燒甲烷標示一致',
+    combustion37?.nameZh === '燃燒甲烷' && combustion37?.methaneType === '燃燒甲烷' &&
+    combustion37?.gwpAR5 === 28 &&
+    (combustion37?.notes ?? '').includes('判準是燃燒/逸散與碳來源') &&
+    fossil37?.methaneType === '石化甲烷' && fossil37?.gwpAR5 === 30 &&
+    !gwp37.includes('非石化') && !gwp37.includes('nonfossil') &&
+    read37('src/types/index.ts').includes("methaneType?: '燃燒甲烷' | '石化甲烷'"));
+  // 2 首次固定題組最長選項偏差：含並列最長率接近隨機 25%（實算+門檻），
+  //    正解長度不可明顯壓過干擾項（學校餐廳題 54 字對 19–25 字防回歸）
+  for (const sec of ['theory', 'factory', 'school'] as const) {
+    const qs = buildSectionTest(sec, SECTION_TEST_FIRST_SEEDS[sec]);
+    let incl = 0; let unique = 0; let maxExcess = 0;
+    for (const q of qs) {
+      const lens = q.options.map((o) => [...o].length);
+      const max = Math.max(...lens);
+      if (lens[q.correctIndex] === max) {
+        incl += 1;
+        if (lens.filter((x) => x === max).length === 1) unique += 1;
+      }
+      const maxDistractor = Math.max(...lens.filter((_, i) => i !== q.correctIndex));
+      maxExcess = Math.max(maxExcess, lens[q.correctIndex] - maxDistractor);
+    }
+    check(`37-2首次題組最長率-${sec}`,
+      incl <= Math.floor(qs.length / 4) && maxExcess <= 5,
+      `含並列 ${incl}/${qs.length}（${(incl / qs.length * 100).toFixed(1)}%）唯一 ${unique}/${qs.length} 正解最長超出干擾 ${maxExcess} 字`);
+  }
+  // 3 IntersectionObserver 不存在時掛載即記曝光（同去重），durationMs 不恆 null
+  const comp37 = read37('src/components/survey/SectionTest.tsx');
+  const fallback37 = comp37.slice(comp37.indexOf("typeof IntersectionObserver === 'undefined'"));
+  check('37-3曝光備援掛載即記',
+    comp37.includes('const markViewed = () => {') &&
+    fallback37.startsWith("typeof IntersectionObserver === 'undefined') {\n      markViewed();") &&
+    !comp37.includes("if (!el || typeof IntersectionObserver === 'undefined') return;") &&
+    (comp37.match(/markViewed\(\);/g) ?? []).length === 2 &&
+    comp37.includes('viewedAtRef.current = now;'));
+  // 4 verify 跨平台：讀檔正規化 CRLF、package.json 不寫死 /tmp
+  const pkg37 = read37('package.json');
+  const runner37 = read37('scripts/run-verify.mjs');
+  check('37-4 verify跨平台與CRLF正規化',
+    pkg37.includes('"verify": "node scripts/run-verify.mjs"') &&
+    !pkg37.includes('/tmp') &&
+    runner37.includes("from 'node:os'") && runner37.includes('tmpdir()') &&
+    read37('scripts/verify.ts').includes("replace(/\\r\\n?/g, '\\n')"));
 }
 console.log(failures === 0 ? '\n全部通過' : `\n${failures} 項失敗`);
 if (failures > 0) process.exit(1);

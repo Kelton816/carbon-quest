@@ -261,15 +261,15 @@ const THEORY_TEMPLATES: SectionTestTemplate[] = [
   concept('theory-gwp-co2e', [
     {
       prompt: '排放係數單位已經是 kgCO₂e/kWh，算完排放量後還要再乘 CO₂ 的 GWP 嗎？',
-      correct: '不用，CO₂e 已包含 GWP 折算，再乘會重複計算',
-      distractors: ['要，所有排放量最後都要再乘一次 GWP', '要，但只乘一半', '看心情，乘不乘都可以'],
+      correct: '不用，CO₂e 已含 GWP 折算，再乘會重複計算',
+      distractors: ['要，所有排放量算完後都要再乘一次 GWP 才完整', '要，但只乘一半，另一半已經算在排放係數裡了', '看心情，乘不乘都可以，反正結果差不多就好'],
       explanation: '單位中的 e（equivalent）表示已依 GWP 換算成等效二氧化碳，不可重複乘。台灣法定盤查用 IPCC AR5 的 GWP，且不可與其他版本混用。',
     },
   ]),
   concept('theory-boundary', [
     {
       prompt: '「組織邊界」和「盤查邊界（報告邊界）」分別決定什麼？',
-      correct: '組織邊界決定納入哪些公司／廠區／單位；盤查邊界決定這些單位內哪些排放活動納入',
+      correct: '組織邊界決定納入哪些單位；盤查邊界決定單位內哪些排放活動納入',
       distractors: [
         '組織邊界決定用哪一版 GWP 數值；盤查邊界決定基準年與比較方式',
         '兩者意思完全相同，寫報告時隨便用哪一個詞都可以互換',
@@ -279,18 +279,18 @@ const THEORY_TEMPLATES: SectionTestTemplate[] = [
     },
     {
       prompt: '空調同時用電又漏冷媒，盤查時怎麼處理？',
-      correct: '拆成兩種活動：用電算 Scope 2、冷媒逸散算 Scope 1',
-      distractors: ['整台算 Scope 1，用電與冷媒都算直接排放', '整台算 Scope 2，冷媒逸散也算輸入能源', '兩種都算會重複，所以兩種活動都不算'],
+      correct: '分開算：用電 Scope 2、冷媒逸散 Scope 1',
+      distractors: ['整台算 Scope 1，用電與冷媒都算組織直接排放', '整台算 Scope 2，冷媒逸散也算輸入能源間接排放', '兩種都算會重複計算，所以兩種活動都不用盤查記錄'],
       explanation: '先辨識排放活動再判斷 Scope：同一設備的兩種活動要分開認列，不可只看設備名稱。',
     },
   ]),
   concept('theory-base-year', [
     {
       prompt: '基準年（base year）的主要用途是什麼？',
-      correct: '作為往後年度比較減量成效的固定參照點，應選具代表性的年度',
+      correct: '往後比較減量成效的固定參照，應選具代表性年度',
       distractors: [
-        '選排放量最高的一年，之後隨便減都好看',
-        '每年都可以換基準年，挑對自己有利的',
+        '選排放量最高的一年，之後隨便減一點都很好看',
+        '每年都可以換基準年，挑對自己最有利的年度來比較',
         '基準年就是盤查當年，不用另外設定',
       ],
       explanation: '基準年是比較的錨點，要具代表性且方法一致；組織結構有重大變化（併購、出售）時，基準年排放量要依政策重算。',
@@ -299,21 +299,21 @@ const THEORY_TEMPLATES: SectionTestTemplate[] = [
   concept('theory-materiality-exclusion', [
     {
       prompt: '某個 Scope 3 類別的活動確實存在，只是還沒收集到數據，應該怎麼判斷？',
-      correct: '判「適用」，之後補收集數據；不能因為沒資料就判不適用',
+      correct: '判「適用」之後補數據；沒資料不能判不適用',
       distractors: [
         '判「不適用」，沒收集到資料的類別都不用算也不用說明',
         '直接從清冊與報告中刪掉這一類，不用留下任何說明',
-        '全部類別都判不適用最省事',
+        '全部類別都判不適用最省事，省下收集數據的時間',
       ],
       explanation: '適用性看活動存不存在，與資料齊不齊是兩回事。排除判斷也要計分：該適用卻判不適用（亂排除）會扣分；判不適用前要逐項檢視活動與邊界並留下理由。',
     },
     {
       prompt: '關於重大性（materiality）與排除，下列哪個說法正確？',
-      correct: '可用重大性門檻決定量化優先順序，但排除要有依據並揭露，不能把未檢視當不適用',
+      correct: '重大性排量化優先順序；排除要有依據並揭露',
       distractors: [
         '覺得不重要的類別都可以不檢視、不量化，也不必在報告中說明理由',
         '只要排放量看起來比較小，該類別就一律可以判為不適用',
-        '重大性就是只算 Scope 1，其他都不用管',
+        '重大性就是只算 Scope 1，其他 Scope 都不用管',
       ],
       explanation: '重大性幫忙排優先順序，不等於可以任意排除；每一類都要檢視，排除理由要能說明。',
     },
@@ -325,13 +325,13 @@ const FACTORY_TEMPLATES: SectionTestTemplate[] = [
     {
       prompt: '工廠緊急發電機燒柴油發電，選柴油係數時應該選哪一種？',
       correct: '固定燃燒係數（設備固定不動燃燒）',
-      distractors: ['移動燃燒係數（車輛行駛燃燒）', '電力係數', '不用選係數，柴油不算排放'],
+      distractors: ['移動燃燒係數（車輛行駛燃燒）', '外購電力係數（買電才用這個係數）', '不用選係數，柴油不算排放'],
       explanation: '發電機、鍋爐是固定設備，屬 Scope 1 固定燃燒；堆高機、貨車這類車輛才是移動燃燒，兩者係數不同不可混用。',
     },
     {
       prompt: '工廠柴油堆高機在廠內搬貨，選柴油係數時應該選哪一種？',
       correct: '移動燃燒係數（車輛移動燃燒）',
-      distractors: ['固定燃燒係數（設備固定不動燃燒）', '電力係數', '不用選係數，廠內移動不算排放'],
+      distractors: ['固定燃燒係數（設備固定不動燃燒）', '外購電力係數（買電才用這個係數）', '不用選係數，廠內移動燃燒不算溫室氣體排放'],
       explanation: '堆高機是車輛，屬 Scope 1 移動燃燒；發電機、鍋爐等固定設備才是固定燃燒。',
     },
   ]),
@@ -408,7 +408,7 @@ const FACTORY_TEMPLATES: SectionTestTemplate[] = [
   concept('factory-waste-category', [
     {
       prompt: '工廠一般事業廢棄物委外清運焚化，屬於哪一類？',
-      correct: 'Scope 3 類別 5（營運產生的廢棄物），ISO 類別 4',
+      correct: 'Scope 3 類別 5（營運產生的廢棄物），ISO 類別 4 組織使用產品',
       distractors: [
         'Scope 1，ISO 類別 1',
         'Scope 3 類別 12（售出產品生命終期處理），ISO 類別 5',
@@ -434,7 +434,7 @@ const FACTORY_TEMPLATES: SectionTestTemplate[] = [
   concept('factory-capital-goods', [
     {
       prompt: '工廠今年新購一台用 8 年的自動化設備，資本財排放怎麼認列？',
-      correct: 'Scope 3 類別 2（資本財），購置年度全額認列，不依使用年限攤提',
+      correct: 'Scope 3 類別 2 資本財，購置年全額認列不攤提',
       distractors: [
         'Scope 3 類別 1（購買商品與服務），分 8 年攤提',
         'Scope 1，因為設備在廠內',
@@ -476,9 +476,9 @@ const FACTORY_TEMPLATES: SectionTestTemplate[] = [
   concept('factory-category-judgment', [
     {
       prompt: '工廠沒有加盟業務、也沒有金融投資組合，Scope 3 類別 14（特許經營）與 15（投資）怎麼判？',
-      correct: '逐項檢視確認無此活動後，判「不適用」並留下理由',
+      correct: '逐項檢視確認無此活動後，判「不適用」並留下理由說明',
       distractors: [
-        '判「適用」，15 類全部都判適用最安全、不會被扣分',
+        '判「適用」，15 類全部都判適用最安全',
         '不用檢視，沒聽過的類別直接跳過',
         '判「尚待判斷」就好，不用實際確認公司有沒有這些活動',
       ],
@@ -486,8 +486,8 @@ const FACTORY_TEMPLATES: SectionTestTemplate[] = [
     },
     {
       prompt: '廠房冷氣用電又漏冷媒，怎麼判斷？',
-      correct: '用電 Scope 2、冷媒逸散 Scope 1，分開算',
-      distractors: ['整台算 Scope 1，用電與冷媒都算直接排放', '整台算 Scope 2，冷媒逸散也算輸入能源間接排放', '都不算，冷氣排放量小可以整台忽略不盤查'],
+      correct: '用電 Scope 2、冷媒逸散 Scope 1',
+      distractors: ['整台算 Scope 1，用電與冷媒都算組織直接排放', '整台都算 Scope 2，冷媒逸散也算輸入能源的間接排放', '都不算，冷氣排放量小可以整台忽略不盤查'],
       explanation: '先辨識活動再判斷 Scope：同一設備兩種活動拆開認列。',
     },
   ]),
@@ -529,7 +529,7 @@ const SCHOOL_TEMPLATES: SectionTestTemplate[] = [
       prompt: '學生騎機車通勤上學，在校園盤查中怎麼歸類？',
       correct: 'Scope 3，比照類別 7 分列學生通勤（校園延伸）',
       distractors: [
-        'Scope 1，機車只要進了校園停車場就算學校直接排放',
+        'Scope 1，機車只要進了校園停車場就算學校的直接排放',
         '不用盤查，學生不是學校員工，通勤排放完全不用記錄',
         'Scope 2，因為要加油買能源',
       ],
@@ -541,9 +541,9 @@ const SCHOOL_TEMPLATES: SectionTestTemplate[] = [
       prompt: '步行、自行車通勤排放係數為零，盤查時怎麼記錄？',
       correct: '照常記錄人數與延人公里，係數選零排放，排放量為 0',
       distractors: [
-        '不用記錄人數與距離，反正排放量是零、寫了也沒用',
+        '完全不用記錄人數與距離，反正排放量是零、寫了也沒用',
         '用機車通勤的排放係數替步行與自行車估一個排放值',
-        '算 Scope 1',
+        '算 Scope 1 直接排放，自己走路騎車也算',
       ],
       explanation: '零排放也要記錄，才能證明有調查過、不是遺漏；教職員與學生通勤也要分開統計，不要混在一起。',
     },
@@ -575,21 +575,21 @@ const SCHOOL_TEMPLATES: SectionTestTemplate[] = [
   concept('school-outsourced-restaurant-control', [
     {
       prompt: '學校餐廳委外經營：廠商決定菜單、設備開關與營業時間，學校只收租金，電費由學校先代付再向廠商收回。採營運控制法，餐廳用電怎麼判斷？',
-      correct: '看誰有權決定營運：廠商有營運控制，學校不列 Scope 2，改在 Scope 3 評估；誰代付電費不決定歸屬',
+      correct: '廠商有營運控制，學校不列 Scope 2，改 Scope 3 評估',
       distractors: [
-        '看誰付電費：學校先代付，所以算學校 Scope 2',
-        '看地點：餐廳在校園裡，一律算學校 Scope 1',
+        '看誰付電費：學校先代付電費，所以餐廳用電算學校 Scope 2',
+        '看地點：餐廳在校園裡面營業，一律算學校 Scope 1 直接排放',
         '看誰收租金：學校收租金，所以餐廳排放全部算學校 Scope 1',
       ],
       explanation: '營運控制法的判準是誰有權力決定營運政策與設備運轉（菜單、開關機、營業時間），不是誰付電費、誰收租金或地點。廠商控制營運時學校不列 Scope 2，改在 Scope 3 依合約性質評估（如出租資產相關類別）；反之學校能決定營運時，即使廠商付電費仍屬學校 Scope 2。',
     },
     {
       prompt: '學校餐廳委外人力：菜單、設備運轉與營業時間都由學校決定，廠商只派人操作並自行繳電費。採營運控制法，餐廳用電怎麼判斷？',
-      correct: '看誰有權決定營運：學校有營運控制，算學校 Scope 2；廠商繳電費不改變歸屬',
+      correct: '學校控制營運，算學校 Scope 2',
       distractors: [
-        '看誰付電費：廠商繳電費，所以不算學校的排放',
-        '看人力是誰的：操作人員是廠商的，算 Scope 3',
-        '委外就是別人的事，學校不用盤查餐廳用電',
+        '看誰付電費：廠商自己繳電費，所以不算學校的排放',
+        '看人力是誰的：操作人員是廠商派的，所以算 Scope 3',
+        '委外就是別人的事，學校完全不用盤查餐廳用電排放',
       ],
       explanation: '營運控制法的判準是誰有權力決定營運政策與設備運轉，不是誰付電費或人力屬於誰。學校決定營運就列學校 Scope 2（外購電力）；若改由廠商決定營運，學校才改在 Scope 3 評估。',
     },
@@ -637,7 +637,7 @@ const SCHOOL_TEMPLATES: SectionTestTemplate[] = [
   concept('school-travel-vs-commute', [
     {
       prompt: '老師搭高鐵去外地參加研討會，與每天騎機車上下班，分類上有何不同？',
-      correct: '出差類別 6 商務旅行；上下班類別 7 通勤',
+      correct: '因公出差類別 6 商務旅行；日常上下班類別 7 員工通勤',
       distractors: [
         '兩者都是類別 7 員工通勤，出差也算通勤的一種',
         '兩者都是類別 6 商務旅行，上下班也算商務行程',
@@ -661,7 +661,7 @@ const SCHOOL_TEMPLATES: SectionTestTemplate[] = [
   concept('school-vehicle-scope', [
     {
       prompt: '學校自有公務車燒汽油，與學生自己騎機車通勤，Scope 有何不同？',
-      correct: '公務車 Scope 1；學生通勤 Scope 3',
+      correct: '學校公務車 Scope 1；學生自己通勤 Scope 3',
       distractors: [
         '兩者都是 Scope 1，因為車輛都會進到校園裡面停放',
         '兩者都是 Scope 3，因為兩種都屬於交通運輸類活動',

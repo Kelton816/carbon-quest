@@ -36,7 +36,7 @@ export interface GwpEntry {
   gwpAR5: number;
   version: 'IPCC AR5';
   timeHorizon: '100年';
-  methaneType?: '石化甲烷' | '非石化甲烷';
+  methaneType?: '燃燒甲烷' | '石化甲烷' | '非石化甲烷';
   sourceId: string;
   status: VerificationStatus;
   notes?: string;

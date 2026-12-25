@@ -209,11 +209,10 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
       }
     } catch { /* 儲存不可用退回記憶體去重 */ }
     if (viewedKeyRef.current === key) return;
-    const el = cardRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((e) => e.isIntersecting)) return;
-      observer.disconnect();
+    // 記曝光一次（同去重邏輯）：捲入視窗才記；瀏覽器沒有
+    // IntersectionObserver 時備援為掛載即記，否則永遠不記
+    // section_test_view、送出 durationMs 恆為 null。
+    const markViewed = () => {
       if (viewedKeyRef.current === key) return;
       viewedKeyRef.current = key;
       const now = Date.now();
@@ -230,6 +229,16 @@ export const SectionTest: React.FC<SectionTestProps> = ({ section, locked = fals
         aiModeSource: aiModeInfo.source,
         sessionCode,
       });
+    };
+    const el = cardRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      markViewed();
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      observer.disconnect();
+      markViewed();
     }, { threshold: 0 });
     observer.observe(el);
     return () => observer.disconnect();

@@ -3,8 +3,28 @@
 > 給接手的人／AI（Antigravity、Codex、Muse 都適用）：先讀這份，再動程式。
 > 每次改完程式，請更新這份文件（進度、修了什麼、還剩什麼）並一起推上 GitHub。
 
-最後更新：2026-12-24（Muse，單分頁競態 A–F 修復，未 push/deploy）
+最後更新：2026-12-25（Muse，Antigravity 四項修復）
 規則（沈董定）：GitHub 只保留最新版，每輪推新版時把被取代的舊檔刪掉。
+
+## 2026-12-25 Antigravity 四項全修（收集OFF、AI未測）
+1 gwp.ts 燃燒甲烷不再標非石化：nameZh「燃燒甲烷」、methaneType「燃燒甲烷」
+（types 擴充 '燃燒甲烷'|'石化甲烷'|'非石化甲烷'，全查引用僅 gwp.ts 本身）、
+id 改 gwp_ch4_combustion（無外部引用），notes 判準（燃燒/逸散與碳來源）保留；
+石化逸散仍 30。verify 37-1 掃描防回歸（gwp.ts 不得再出現非石化/nonfossil）。
+2 段測首次固定題組最長選項偏差：保留首次 seed（不失效既有首次紀錄），
+平衡選項長度（縮正解/加長干擾，答案正確性不變）。含並列最長率
+理論 40%→20%（2/10）、工廠 37.5%→25%（2/8）、學校 25%（2/8）；
+學校餐廳題正解 54 字→33 字（干擾 31–32 字）。500 seed 唯一最長率
+理論 18.4%、工廠 8.8%、學校 13.1%。verify 37-2 實算三段首次題組
+含並列最長率設門檻（≤題數/4）＋正解超出干擾 ≤5 字。
+3 SectionTest 無 IntersectionObserver 時備援掛載即記 section_test_view
+（markViewed 共用同一去重邏輯），durationMs 不再恆 null。
+4 verify 跨平台：讀檔比對正規化 CRLF（readTextSync 統一 31 處讀檔）；
+package.json verify 改 node scripts/run-verify.mjs（esbuild 打包至
+os.tmpdir()，不寫死 /tmp）。CRLF 整棵樹實測 verify 全過（舊版 CRLF 假失敗）。
+教材版本 2026-12-25-antigravity-fix。後端未改、未重新部署，
+/health collectEnabled=false、aiConfigured=true。
+驗證：verify 1251 項全過（新增第37節 6 項）、tsc、build 通過。
 
 ## 2026-12-24 單分頁競態 A–F 全修（收集OFF、AI未測、未push/deploy，交回統一）
 A單分頁：pagehide/pageshow(persisted)先降checking遮住作答再釋放/搶鎖；
